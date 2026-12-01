@@ -47,6 +47,9 @@ export type FireKind =
   | 'orbital' // удар с орбиты по площади с задержкой
   | 'erase'; // кольцо от бобра стирает всё, до чего дойдёт
 
+/** У этих видов стрельбы есть отдельный снаряд, которому есть от чего отскочить (перк «Рикошет»). */
+export const RICOCHET_KINDS: readonly FireKind[] = ['bullet', 'fan', 'pierce', 'boomerang', 'swarm'];
+
 export const RARITY_NAMES = ['Обычное', 'Редкое', 'Эпическое', 'Легендарное'] as const;
 export const RARITY_COLORS = ['#8a9a6a', '#4aa3e0', '#b06be0', '#f0a020'] as const;
 const RARITY_K = [1, 1.1, 1.22, 1.38] as const;
@@ -60,6 +63,9 @@ export interface WeaponDef {
   name: string;
   /** шутка в карточке */
   joke: string;
+  /** как у этого оружия называются бонусы урона и темпа на уровне (перки heavy и rapid) */
+  heavy: string;
+  rapid: string;
   /** что делает, одной строкой */
   how: string;
   rarity: 0 | 1 | 2 | 3;
@@ -94,6 +100,8 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     short: 'Шишкострел',
     name: 'Шишкострел',
     joke: 'Классика. Шишки бесплатные, лес сам виноват.',
+    heavy: 'Тяжёлые шишки',
+    rapid: 'Скорострельность',
     how: 'Точные очереди по ближайшему дереву.',
     rarity: 0,
     kind: 'bullet',
@@ -110,6 +118,8 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     short: 'Дробовик',
     name: 'Дробовик «Жёлудь в лоб»',
     joke: 'Стреляет желудями. Дубы считают это каннибализмом и подали жалобу.',
+    heavy: 'Жёлуди покрупнее',
+    rapid: 'Быстрая перезарядка',
     how: 'Веер дроби. Чем ближе, тем больнее.',
     rarity: 0,
     kind: 'fan',
@@ -127,6 +137,8 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     short: 'Арбалет',
     name: 'Арбалет «Зубочистка»',
     joke: 'Прошивает лес насквозь, как неловкая пауза — семейный ужин.',
+    heavy: 'Зубочистка из дуба',
+    rapid: 'Лёгкий взвод',
     how: 'Болт пробивает все деревья на линии. Бьёт далеко.',
     rarity: 0,
     kind: 'pierce',
@@ -143,6 +155,8 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     short: 'Смоломёт',
     name: 'Смоломёт «Липкий четверг»',
     joke: 'Плюётся горящей смолой. Отстирать нельзя, проще сжечь лес.',
+    heavy: 'Смола погуще',
+    rapid: 'Насос помощнее',
     how: 'Сгусток поджигает дерево и всех соседей.',
     rarity: 0,
     kind: 'lob',
@@ -161,6 +175,8 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     short: 'Бензопила',
     name: 'Бензопила «Нежность»',
     joke: 'Только ближний бой, только объятия. Прежний владелец машет вам оставшейся рукой.',
+    heavy: 'Заточенная цепь',
+    rapid: 'Больше оборотов',
     how: 'Пилит всё вплотную вокруг бобра. Очень больно, очень близко.',
     rarity: 0,
     kind: 'aura',
@@ -178,6 +194,8 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     short: 'Тапок',
     name: 'Бабушкин тапок',
     joke: 'Летит, бьёт, возвращается. От него ещё никто не уходил.',
+    heavy: 'Подошва со свинцом',
+    rapid: 'Лёгкая рука',
     how: 'Бумеранг: бьёт всех на пути туда и обратно.',
     rarity: 0,
     kind: 'boomerang',
@@ -194,6 +212,8 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     short: 'Гусь',
     name: 'Гусь возмездия',
     joke: 'Гусь не патрон. Гусь — образ жизни. Клюёт всех по очереди и ни о чём не жалеет.',
+    heavy: 'Гусь не в духе',
+    rapid: 'Гусь на кофе',
     how: 'Гусь сам находит цель, клюёт и летит к следующей.',
     rarity: 1,
     kind: 'swarm',
@@ -211,6 +231,8 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     short: 'Сосулька',
     name: 'Сосулька судьбы',
     joke: 'Упала с крыши ЖЭКа, обрела сознание и цель. Замораживает и врагов, и разговор.',
+    heavy: 'Сосулька потолще',
+    rapid: 'Сквозняк',
     how: 'Ледяные осколки замораживают: дерево не атакует и получает больше урона.',
     rarity: 1,
     kind: 'bullet',
@@ -229,6 +251,8 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     short: 'Розетка',
     name: 'Розетка Зевса',
     joke: '220 вольт божественного гнева. Заземления нет, совести тоже.',
+    heavy: '380 вольт',
+    rapid: 'Розеток побольше',
     how: 'Молния прыгает с дерева на дерево.',
     rarity: 1,
     kind: 'chain',
@@ -246,6 +270,8 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     short: 'Микроволновка',
     name: 'Микроволновка «Разогрев»',
     joke: 'Дверца сломана, поэтому греет всё впереди. Не кладите в неё лес. Хотя кладите.',
+    heavy: '900 ватт',
+    rapid: 'Режим «Попкорн»',
     how: 'Конус перед бобром: жарит и поджигает всех, кто близко.',
     rarity: 1,
     kind: 'stream',
@@ -263,6 +289,8 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     short: 'Кот в мешке',
     name: 'Кот в мешке',
     joke: 'Вы не знаете, что внутри. Кот тоже. Взрыв, лёд, огонь или истошный ор — как повезёт.',
+    heavy: 'Кот покрупнее',
+    rapid: 'Мешков побольше',
     how: 'Мешок летит навесом. Эффект каждый раз случайный.',
     rarity: 1,
     kind: 'lob',
@@ -280,6 +308,8 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     short: 'Кладенец',
     name: 'Меч-кладенец, б/у',
     joke: 'Один владелец, богатырь. Не бит, не крашен, торг у дуба.',
+    heavy: 'Свежая заточка',
+    rapid: 'Лёгкая рукоять',
     how: 'Рубящая волна проходит сквозь всех перед бобром.',
     rarity: 1,
     kind: 'pierce',
@@ -297,6 +327,8 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     short: 'Дискошар',
     name: 'Дискошар',
     joke: 'Деревья не танцуют. Деревья падают. В ритм.',
+    heavy: 'Басы погромче',
+    rapid: 'Темп 180',
     how: 'Лучи бьют сразу по нескольким деревьям.',
     rarity: 2,
     kind: 'rays',
@@ -314,6 +346,8 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     short: 'Бластер',
     name: 'Бластер «Гарантия истекла»',
     joke: 'Из будущего. Чек потерян, плазма настоящая. Сервисный центр ещё не построили.',
+    heavy: 'Плазма погорячее',
+    rapid: 'Разгон',
     how: 'Скорострельная плазма, брызги задевают соседей.',
     rarity: 2,
     kind: 'bullet',
@@ -331,6 +365,8 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     short: 'Указка',
     name: 'Указка для очень большого кота',
     joke: 'Обычная лазерная указка. Просто кот был ОЧЕНЬ большой.',
+    heavy: 'Указка помощнее',
+    rapid: 'Свежие батарейки',
     how: 'Сплошной луч прожигает всех на линии.',
     rarity: 2,
     kind: 'beam',
@@ -347,6 +383,8 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     short: 'Рельсотрон',
     name: 'Рельсотрон из трамвая',
     joke: 'Стреляет рельсами. Трамвай №7 больше не придёт. Никогда.',
+    heavy: 'Рельс потяжелее',
+    rapid: 'Трамвай по расписанию',
     how: 'Редкий, но страшный выстрел через весь экран.',
     rarity: 2,
     kind: 'pierce',
@@ -364,6 +402,8 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     short: 'Чёрная дыра',
     name: 'Карманная чёрная дыра',
     joke: 'Не открывать в помещении, в лесу и вообще. Носки из стирки пропадали именно сюда.',
+    heavy: 'Дыра поглубже',
+    rapid: 'Дыры почаще',
     how: 'Дыра висит на месте и перемалывает всё вокруг.',
     rarity: 3,
     kind: 'hole',
@@ -381,6 +421,8 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     short: 'Ядрёна шишка',
     name: 'Ядрёна шишка',
     joke: 'Шишка, которая слишком много о себе думала. Один выстрел — одна поляна.',
+    heavy: 'Шишка позлее',
+    rapid: 'Конвейер шишек',
     how: 'Огромный взрыв. Долго заряжается.',
     rarity: 3,
     kind: 'lob',
@@ -398,6 +440,8 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     short: 'Луна-грызун',
     name: 'Луна-грызун',
     joke: 'Личная луна с зубами. Висит над бобром и грызёт лес с орбиты. Приливы теперь по расписанию бобра.',
+    heavy: 'Зубы поострее',
+    rapid: 'Лунный аппетит',
     how: 'Удар с неба по площади.',
     rarity: 3,
     kind: 'orbital',
@@ -415,6 +459,8 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     short: 'Ластик',
     name: 'Ластик вселенных',
     joke: 'Школьный ластик, три рубля. Оказалось, вселенная нарисована карандашом.',
+    heavy: 'Ластик пожёстче',
+    rapid: 'Стираем чаще',
     how: 'Раз в несколько секунд стирает всё вокруг бобра.',
     rarity: 3,
     kind: 'erase',

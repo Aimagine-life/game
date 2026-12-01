@@ -9,7 +9,7 @@ import { sfx } from '../audio';
 import { fmt } from '../util';
 import { drawHero } from './characters';
 import { drawPerkIcon, drawWeaponIcon } from './icons';
-import { coin, drawFlat, groundEllipse, plate, text } from './util';
+import { PRESS_SINK, coin, drawFlat, groundEllipse, isPressed, plate, pressTint, text } from './util';
 import type { Rect, UiRects } from './hud';
 
 export type ShopTab = 'arsenal' | 'beaver';
@@ -66,17 +66,24 @@ const BTN: Record<BtnMode, { fill: string; shade: string; ink: string; stroke: b
 /** Кнопка действия: подпись и (если есть) цена с монеткой. */
 function actBtn(ctx: CanvasRenderingContext2D, r: Rect, label: string, cost: number | null, mode: BtnMode, pulse: number): void {
   const c = BTN[mode];
+  // неактивные кнопки («Максимум», «В лапах») не нажимаются
+  const down = mode !== 'off' && mode !== 'on' && isPressed(ctx, r.x, r.y, r.w, r.h + 4);
   ctx.save();
   ctx.translate(r.x + r.w / 2, r.y + r.h / 2);
-  ctx.scale(pulse, pulse);
+  if (down) ctx.translate(0, PRESS_SINK);
+  else ctx.scale(pulse, pulse);
   ctx.beginPath();
-  ctx.roundRect(-r.w / 2, -r.h / 2 + 4, r.w, r.h, 14);
+  ctx.roundRect(-r.w / 2, -r.h / 2 + (down ? 4 - PRESS_SINK : 4), r.w, r.h, 14);
   ctx.fillStyle = c.shade;
   ctx.fill();
   ctx.beginPath();
   ctx.roundRect(-r.w / 2, -r.h / 2, r.w, r.h, 14);
   ctx.fillStyle = c.fill;
   ctx.fill();
+  if (down) {
+    ctx.fillStyle = 'rgba(20,12,4,0.16)';
+    ctx.fill();
+  }
   ctx.lineWidth = 3;
   ctx.strokeStyle = COLORS.outline;
   ctx.stroke();
@@ -156,6 +163,7 @@ export function drawShop(ctx: CanvasRenderingContext2D, g: Game, ui: UiRects, W:
       ctx.stroke();
     }
     text(ctx, id === 'arsenal' ? 'Арсенал' : 'Бобёр', r.x + r.w / 2, r.y + r.h / 2 + 1, 16, on ? '#ffffff' : '#8a6a3b', on ? { lw: 4, maxW: r.w - 16 } : { stroke: null, maxW: r.w - 16 });
+    pressTint(ctx, r.x, r.y, r.w, r.h, 12);
     ui.shopTabs.push({ r, id });
   });
 
@@ -372,6 +380,7 @@ function drawArsenal(ctx: CanvasRenderingContext2D, g: Game, ui: UiRects, x0: nu
       lock(ctx, r.x + r.w - 12, r.y + r.h - 11, 0.8);
       if (canUnlock(sv, id)) badge(ctx, r.x + r.w - 9, r.y + 9, t);
     }
+    pressTint(ctx, r.x, r.y, r.w, r.h, 11);
     ui.shopWeapons.push({ r, id });
   });
 }

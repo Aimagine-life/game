@@ -1,4 +1,5 @@
 import { CFG } from './config';
+import { pressAt, pressMove, pressUp } from './press';
 
 /** Плавающий джойстик + клавиатура. Вектор — в экранных координатах. */
 export class Input {
@@ -23,6 +24,7 @@ export class Input {
   ) {
     el.addEventListener('pointerdown', (e) => {
       e.preventDefault();
+      pressAt(e.clientX, e.clientY);
       this.onFirst();
       if (e.pointerType === 'touch') this.touchUsed = true;
       if (this.onDown(e.clientX, e.clientY)) return;
@@ -38,12 +40,14 @@ export class Input {
       }
     });
     el.addEventListener('pointermove', (e) => {
+      pressMove(e.clientX, e.clientY);
       this.onMove?.(e.clientX, e.clientY);
       if (!this.active || e.pointerId !== this.id) return;
       this.x = e.clientX;
       this.y = e.clientY;
     });
     const up = (e: PointerEvent): void => {
+      pressUp();
       if (e.type === 'pointerup') this.onUp?.(e.clientX, e.clientY);
       if (e.pointerId !== this.id) return;
       this.active = false;

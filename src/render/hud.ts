@@ -2,7 +2,7 @@ import { CFG, COLORS, FONT } from '../config';
 import { hintTarget, type Game } from '../state';
 import { hasHp } from '../entities/hero';
 import { CARDS, cardView } from '../entities/perks';
-import { drawAllyIcon, drawPerkIcon } from './icons';
+import { drawAllyIcon, drawPerkIcon, drawWeaponIcon } from './icons';
 import { LEVELS, WORLD1 } from '../levels';
 import { LEVEL_DMG, LEVEL_HP, shopHasOffer, unlocked, xpNeed, type UpgId } from '../meta';
 import type { WeaponId } from '../arsenal';
@@ -12,7 +12,7 @@ import type { VolumeKind } from '../settings';
 import type { Input } from '../input';
 import { sfx } from '../audio';
 import { fmt, easeOutBack } from '../util';
-import { button, coin, plate, text } from './util';
+import { button, coin, plate, pressTint, text } from './util';
 import { drawBill, type SpriteBank } from './sprites';
 import { drawChest } from './characters';
 import { drawInfoCard, drawMineButtons } from './info';
@@ -161,6 +161,7 @@ export function drawHud(ctx: CanvasRenderingContext2D, g: Game, input: Input, ui
     ctx.arc(cx, cy, r, 0, Math.PI * 2);
     ctx.fillStyle = 'rgba(30,22,14,0.78)';
     ctx.fill();
+    pressTint(ctx, cx - r, cy - r, r * 2, r * 2, r);
     if (isGame(g)) drawGear(ctx, cx, cy);
     else {
       ctx.fillStyle = '#ffffff';
@@ -206,6 +207,7 @@ export function drawHud(ctx: CanvasRenderingContext2D, g: Game, input: Input, ui
     ctx.arc(cx, cy, r, 0, Math.PI * 2);
     ctx.fillStyle = 'rgba(30,22,14,0.78)';
     ctx.fill();
+    pressTint(ctx, cx - r, cy - r, r * 2, r * 2, r);
     ctx.beginPath();
     ctx.moveTo(cx - 11, cy - 1);
     ctx.lineTo(cx, cy - 11);
@@ -761,6 +763,7 @@ function drawMap(ctx: CanvasRenderingContext2D, g: Game, ui: UiRects, W: number,
     const label = boss ? `${lv.number}. ${lv.name} · босс` : `${lv.number}. ${lv.name}`;
     text(ctx, label, lx, ly, 17, open ? '#ffffff' : '#c9c2b0', { align: boss ? 'center' : right ? 'left' : 'right', lw: 4 });
     if (open && g.panel === null && y > L.viewTop && y < L.viewTop + L.viewH) {
+      pressTint(ctx, p.x - R, y - R, R * 2, R * 2, R);
       ui.levels.push({ r: { x: p.x - R - 10, y: y - R - 10, w: R * 2 + 20, h: R * 2 + 34 }, id: p.id });
     }
   });
@@ -817,6 +820,35 @@ function drawMap(ctx: CanvasRenderingContext2D, g: Game, ui: UiRects, W: number,
     }
     if (g.panel === null) ui.shopBtn = { x: W / 2 - bw / 2, y: by, w: bw, h: bh };
   }
+}
+
+/** Значок на карточке бонуса: «+» — урон, «»» — темп. */
+function boostBadge(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, perk: 'heavy' | 'rapid'): void {
+  ctx.beginPath();
+  ctx.arc(x, y, r, 0, Math.PI * 2);
+  ctx.fillStyle = perk === 'heavy' ? '#ff5a6a' : '#f0a020';
+  ctx.fill();
+  ctx.lineWidth = 2.5;
+  ctx.strokeStyle = COLORS.outline;
+  ctx.stroke();
+  ctx.lineWidth = r * 0.3;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  ctx.strokeStyle = '#ffffff';
+  ctx.beginPath();
+  if (perk === 'heavy') {
+    ctx.moveTo(x - r * 0.5, y);
+    ctx.lineTo(x + r * 0.5, y);
+    ctx.moveTo(x, y - r * 0.5);
+    ctx.lineTo(x, y + r * 0.5);
+  } else {
+    for (const dx of [-r * 0.32, r * 0.22]) {
+      ctx.moveTo(x + dx - r * 0.18, y - r * 0.42);
+      ctx.lineTo(x + dx + r * 0.22, y);
+      ctx.lineTo(x + dx - r * 0.18, y + r * 0.42);
+    }
+  }
+  ctx.stroke();
 }
 
 function wrap(ctx: CanvasRenderingContext2D, s: string, maxW: number): string[] {
@@ -908,7 +940,11 @@ function drawChoice(ctx: CanvasRenderingContext2D, g: Game, ui: UiRects, W: numb
     // картинка (в экранных координатах)
     const ax = x + (tileX + tile / 2) * s;
     const size = 82 * s;
-    if (view.art.kind === 'ally') drawAllyIcon(ctx, view.art.level, ax, y, size, dpr, g.time);
+    if (view.art.kind === 'boost') {
+      drawWeaponIcon(ctx, view.art.weapon, view.art.tier, ax, y - 2 * s, size * 0.9, dpr, g.time, g.hero.trim);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      boostBadge(ctx, ax + size * 0.34, y + size * 0.3, 12 * s, view.art.perk);
+    } else if (view.art.kind === 'ally') drawAllyIcon(ctx, view.art.level, ax, y, size, dpr, g.time);
     else drawPerkIcon(ctx, view.art.id, ax, y, size * 0.95, dpr, g.time);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     // тексты
@@ -948,6 +984,7 @@ function drawChoice(ctx: CanvasRenderingContext2D, g: Game, ui: UiRects, W: numb
       ctx.stroke();
       text(ctx, `есть ×${view.owned}`, cw / 2 - 38, -cardH / 2 + 1, 11, COLORS.outline, { stroke: null, maxW: 46 });
     }
+    pressTint(ctx, -cw / 2, -cardH / 2, cw, cardH, 18);
     ctx.restore();
     if (k >= 1) ui.cards[i] = { x: x - cw / 2, y: y - cardH / 2, w: cw, h: cardH };
   });

@@ -4,7 +4,7 @@ import { sfx } from '../audio';
 import { addAlly } from './allies';
 import { spawnRing, spawnSparks, spawnText, P_STAR } from './effects';
 import { zoneOf } from './trees';
-import { WEAPONS, tierName } from '../arsenal';
+import { RICOCHET_KINDS, WEAPONS, tierName, type WeaponId } from '../arsenal';
 import { logEvent } from '../log';
 
 /** Счётчики взятых перков (стакаются). */
@@ -39,16 +39,16 @@ export interface CardDef {
 
 export const CARDS: Record<CardId, CardDef> = {
   ally: { title: 'Союзник', desc: 'Енот с базукой: ракеты бьют по площади', power: true, color: '#5fd0ff' },
-  ricochet: { title: 'Рикошет', desc: 'Пуля отскакивает в соседнее дерево (50% урона)', power: false, color: '#9ad0ff' },
+  ricochet: { title: 'Рикошет', desc: 'Снаряд отскакивает в соседнее дерево (50% урона)', power: false, color: '#9ad0ff' },
   burn: { title: 'Поджог', desc: 'Попадания поджигают: дерево горит и теряет 40% твоего урона в секунду', power: false, color: '#ff7a3d' },
-  rapid: { title: 'Скорострельность', desc: '+30% к скорости стрельбы', power: false, color: '#ffd23f' },
+  rapid: { title: 'Скорострельность', desc: 'Срабатывает на 30% чаще', power: false, color: '#ffd23f' },
   eye: { title: 'Меткий глаз', desc: 'Шанс крита +15%, сила крита +50%', power: false, color: '#ffe14a' },
   greed: { title: 'Жадность', desc: '+40% денег с деревьев', power: false, color: '#7ee05a' },
   hide: { title: 'Толстая шкура', desc: '+40 к здоровью и полное лечение', power: false, color: '#ff6b7a' },
   regen: { title: 'Регенерация', desc: '+4 здоровья в секунду, если 2 с без урона', power: false, color: '#ff8fa0' },
   paws: { title: 'Быстрые лапы', desc: '+15% к скорости бега', power: false, color: '#c7f06a' },
   bark: { title: 'Щит из коры', desc: 'Блокирует один удар раз в 6 с', power: false, color: '#c89a5a' },
-  heavy: { title: 'Тяжёлые пули', desc: '+35% урона пуль', power: false, color: '#ff5a8a' },
+  heavy: { title: 'Тяжёлые пули', desc: '+35% урона', power: false, color: '#ff5a8a' },
   sap: { title: 'Сок жизни', desc: 'Каждое срубленное дерево лечит 3', power: false, color: '#9be07a' },
   mineBlast: { title: 'Мины', desc: 'Кнопка мины: взрыв по площади', power: false, color: '#ff7a3d' },
   mineFrost: { title: 'Ледяные мины', desc: 'Замораживают: деревья не атакуют, пни стоят', power: false, color: '#7ad8ff' },
@@ -106,8 +106,17 @@ export interface Choice {
   t: number;
 }
 
+/**
+ * Работает ли бонус с оружием в лапах. В карточки попадают только работающие:
+ * рикошет нужен снаряду, а микроволновке, пиле или молнии отскакивать нечем.
+ */
+export function perkFits(id: PerkId, weapon: WeaponId): boolean {
+  if (id === 'ricochet') return RICOCHET_KINDS.includes(WEAPONS[weapon].kind);
+  return true;
+}
+
 function randomPerks(g: Game, n: number, exclude: CardId[]): CardId[] {
-  const pool = PERK_IDS.filter((p) => !exclude.includes(p));
+  const pool = PERK_IDS.filter((p) => !exclude.includes(p) && perkFits(p, g.hero.weapon));
   const out: CardId[] = [];
   while (out.length < n && pool.length) {
     const ws = pool.map((p) => PERK_WEIGHT[p] ?? 1);
@@ -175,7 +184,7 @@ export function applyCard(g: Game, id: CardId, station: number): void {
     if (id === 'bark') h.shieldT = 0;
   }
   const c = CARDS[id];
-  spawnText(g, h.u, h.v, 70, c.title + '!', COLORS.crit, 22, 1.2);
+  spawnText(g, h.u, h.v, 70, cardView(g, id, station).title + '!', COLORS.crit, 22, 1.2);
   spawnRing(g, h.u, h.v, 16, 110, 0.5, '#ffffff', 6);
   spawnSparks(g, h.u, h.v, 20, 18, [c.color, '#ffffff'], 240, P_STAR);
   g.stats.purchases.push(id);
@@ -194,7 +203,8 @@ export function choose(g: Game, i: number): void {
 }
 
 /** Что показать на плитке: картинка, название, описание, звёзды уровня. */
-export type CardArt = { kind: 'ally'; level: number } | { kind: 'perk'; id: PerkId };
+/** boost — бонус урона или темпа: рисуется самим оружием со значком */
+export type CardArt = { kind: 'ally'; level: number } | { kind: 'perk'; id: PerkId } | { kind: 'boost'; weapon: WeaponId; tier: number; perk: 'heavy' | 'rapid' };
 
 export interface CardView {
   title: string;
@@ -219,5 +229,10 @@ export function cardView(g: Game, id: CardId, station: number): CardView {
     };
   }
   const c = CARDS[id];
+  if (id === 'heavy' || id === 'rapid') {
+    // урон и темп называются и рисуются под оружие в лапах: у микроволновки нет «тяжёлых пуль»
+    const w = WEAPONS[g.hero.weapon];
+    return { title: w[id], desc: c.desc, art: { kind: 'boost', weapon: w.id, tier: g.hero.level, perk: id }, stars: 0, owned: g.perks[id] };
+  }
   return { title: c.title, desc: c.desc, art: { kind: 'perk', id }, stars: 0, owned: g.perks[id] };
 }

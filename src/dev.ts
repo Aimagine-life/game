@@ -4,7 +4,7 @@ import { CFG } from './config';
 import { groundDist, scrX, scrY } from './proj';
 import { skipIntro, hintTarget, revive, closeInfo, type Game } from './state';
 import { dropMine, type MineKind } from './entities/mines';
-import { choose } from './entities/perks';
+import { cardView, choose, rollStationCards, type CardId } from './entities/perks';
 import type { Input } from './input';
 import type { UiRects } from './render/hud';
 import { sfx } from './audio';
@@ -59,6 +59,9 @@ export function installDevHook(api: DevApi): void {
     setMove: (x: number | null, y = 0) => {
       api.input.forced = x === null ? null : { x, y };
     },
+    /** Какие карточки выпали бы на станции сейчас и как они называются (для теста бонусов под оружие). */
+    rollCards: () => rollStationCards(api.game()),
+    cardTitle: (id: CardId) => cardView(api.game(), id, -1).title,
     /** Арсенал: описания оружия (для тестов баланса). */
     WEAPONS,
     WEAPON_IDS,

@@ -11,7 +11,7 @@ import type { Hero } from '../entities/hero';
 import { drawCache, drawHero, drawStump } from './characters';
 import { drawPerkIcon } from './icons';
 import type { Sprite, SpriteBank } from './sprites';
-import { button, drawFlat, groundEllipse, plate, starPath, text } from './util';
+import { button, drawFlat, groundEllipse, plate, pressTint, starPath, text } from './util';
 import type { Rect } from './hud';
 
 // ---------- кнопки мин ----------
@@ -51,6 +51,7 @@ export function drawMineButton(
   ctx.lineWidth = 3;
   ctx.strokeStyle = COLORS.outline;
   ctx.stroke();
+  pressTint(ctx, cx - r, cy - r, r * 2, r * 2, r);
   // дорожка и заполнение
   ctx.lineCap = 'round';
   circle(cx, cy, r - 6);

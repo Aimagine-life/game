@@ -1,5 +1,6 @@
 import { COLORS, FONT } from '../config';
 import { TILT } from '../proj';
+import { pressedIn } from '../press';
 
 /**
  * Путь плоского круглого предмета на земле (тень, мина, лужа) в локальных экранных координатах:
@@ -9,6 +10,34 @@ export function groundEllipse(ctx: CanvasRenderingContext2D, x: number, y: numbe
   ctx.beginPath();
   ctx.ellipse(x, y, Math.max(0.5, rx), Math.max(0.5, rx * TILT), 0, 0, Math.PI * 2);
 }
+
+/**
+ * ПРАВИЛО ОФОРМЛЕНИЯ: у любой кнопки есть вид «нажата». Нажат ли прямоугольник, заданный в ТЕКУЩИХ
+ * координатах ctx (сдвиги и масштаб учитываются): под пальцем сейчас или только что.
+ */
+export function isPressed(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number): boolean {
+  const m = ctx.getTransform();
+  if (m.b !== 0 || m.c !== 0) return false;
+  // холст рисуется в пикселях устройства, палец — в CSS-пикселях
+  const k = ctx.canvas.width / (ctx.canvas.clientWidth || ctx.canvas.width);
+  const x0 = (m.a * x + m.e) / k;
+  const y0 = (m.d * y + m.f) / k;
+  const x1 = (m.a * (x + w) + m.e) / k;
+  const y1 = (m.d * (y + h) + m.f) / k;
+  return pressedIn(Math.min(x0, x1), Math.min(y0, y1), Math.abs(x1 - x0), Math.abs(y1 - y0));
+}
+
+/** Затемнить нажатый плоский элемент (плитку, вкладку, круглую кнопку): вызвать сразу после его отрисовки. */
+export function pressTint(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number): void {
+  if (!isPressed(ctx, x, y, w, h)) return;
+  ctx.beginPath();
+  ctx.roundRect(x, y, w, h, r);
+  ctx.fillStyle = 'rgba(20,12,4,0.24)';
+  ctx.fill();
+}
+
+/** Сдвиг объёмной кнопки вниз при нажатии: она «садится» на свою тень. */
+export const PRESS_SINK = 3;
 
 let scratch: HTMLCanvasElement | null = null;
 
@@ -174,17 +203,23 @@ export function plate(ctx: CanvasRenderingContext2D, x: number, y: number, w: nu
 
 /** Кнопка: объёмная (тень снизу), с обводкой и белой надписью. */
 export function button(ctx: CanvasRenderingContext2D, cx: number, cy: number, w: number, h: number, label: string, fill: string, shade: string, pulse: number, size = 22): void {
+  const down = isPressed(ctx, cx - w / 2, cy - h / 2, w, h + 4);
   ctx.save();
   ctx.translate(cx, cy);
-  ctx.scale(pulse, pulse);
+  if (down) ctx.translate(0, PRESS_SINK);
+  else ctx.scale(pulse, pulse);
   ctx.beginPath();
-  ctx.roundRect(-w / 2, -h / 2 + 4, w, h, 16);
+  ctx.roundRect(-w / 2, -h / 2 + (down ? 4 - PRESS_SINK : 4), w, h, 16);
   ctx.fillStyle = shade;
   ctx.fill();
   ctx.beginPath();
   ctx.roundRect(-w / 2, -h / 2, w, h, 16);
   ctx.fillStyle = fill;
   ctx.fill();
+  if (down) {
+    ctx.fillStyle = 'rgba(20,12,4,0.16)';
+    ctx.fill();
+  }
   ctx.lineWidth = 3.5;
   ctx.strokeStyle = COLORS.outline;
   ctx.stroke();

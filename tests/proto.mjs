@@ -227,7 +227,16 @@ console.log('Настройки и журнал');
   await page.waitForFunction(() => !!window.__game);
   await page.mouse.click(195, 500); // пропустить интро
   await page.waitForTimeout(400);
-  await tap(page, () => window.__game.ui().sound);
+  // кнопка срабатывает при отпускании: пока палец на ней, она только выглядит нажатой
+  const gear = await page.evaluate(() => window.__game.ui().sound);
+  await page.mouse.move(gear.x + gear.w / 2, gear.y + gear.h / 2);
+  await page.mouse.down();
+  await page.waitForTimeout(150);
+  const held = await page.evaluate(() => window.__game.ui().volume.length);
+  await page.mouse.up();
+  await page.waitForTimeout(150);
+  const released = await page.evaluate(() => window.__game.ui().volume.length);
+  check('кнопка срабатывает при отпускании, а не при касании', held === 0 && released === 2);
   const tracks = await page.evaluate(() => window.__game.ui().volume.map((v) => ({ kind: v.kind, x: v.x, w: v.w, y: v.r.y + v.r.h / 2 })));
   check('шестерёнка открывает настройки с двумя бегунками', tracks.length === 2 && tracks[0].kind === 'sfx' && tracks[1].kind === 'music');
   const t0 = await page.evaluate(() => window.__game.g.playTime);
@@ -246,6 +255,21 @@ console.log('Настройки и журнал');
   const t2 = await page.evaluate(() => ({ t: window.__game.g.playTime, open: window.__game.ui().volume.length }));
   check('«Готово» закрывает настройки, игра продолжается', t2.t > t1 && t2.open === 0);
   const log = await page.evaluate(() => JSON.parse(localStorage.getItem('lesoproryv.log.v1') ?? '[]'));
+  // бонусы под оружие: рикошет нужен снаряду, названия урона и темпа — свои у каждого оружия
+  const fit = await page.evaluate(() => {
+    const G = window.__game;
+    const roll = (weapon) => {
+      G.g.hero.weapon = weapon;
+      const seen = new Set();
+      for (let i = 0; i < 300; i++) for (const c of G.rollCards()) seen.add(c);
+      return { ricochet: seen.has('ricochet'), heavy: G.cardTitle('heavy'), rapid: G.cardTitle('rapid') };
+    };
+    const out = { micro: roll('micro'), saw: roll('saw'), cone: roll('cone'), goose: roll('goose') };
+    G.g.hero.weapon = 'cone';
+    return out;
+  });
+  check('рикошет не предлагается оружию без снаряда (микроволновка, пила), но предлагается Шишкострелу и гусю', !fit.micro.ricochet && !fit.saw.ricochet && fit.cone.ricochet && fit.goose.ricochet);
+  check('бонусы урона и темпа названы под оружие', fit.micro.heavy === '900 ватт' && fit.micro.rapid === 'Режим «Попкорн»' && fit.cone.heavy === 'Тяжёлые шишки' && fit.goose.rapid === 'Гусь на кофе', JSON.stringify(fit.micro));
   check('журнал пишет старт уровня и снимки боя', log.some((l) => l.includes(' level ') && l.includes('"id":"w1-1"')) && log.some((l) => l.includes(' snap ')), `записей: ${log.length}`);
   check('нет ошибок в консоли', errors.length === 0, errors.join(' | '));
   await page.close();

@@ -68,22 +68,20 @@ function leaveLevel(): void {
   }
 }
 
+/** Нажатие экранной кнопки, которое сработает при отпускании пальца (так видно, что кнопка нажалась). */
+let tapAt: { x: number; y: number } | null = null;
+
 const input = new Input(
   canvas,
   (x, y) => {
-    if (settings.open) {
-      settingsDown(x, y);
-      return true;
-    }
-    if (hit(renderer.ui.sound, x, y)) {
-      // в игре — настройки громкости, в рекламном демо — простой выключатель звука
-      if (isGame(g)) settings.open = true;
-      else sfx.setMuted(!sfx.muted);
-      return true;
-    }
     const ui = renderer.ui;
-    if (hit(ui.home, x, y)) {
-      goMap();
+    if (settings.open) {
+      // бегунок берётся сразу, «Готово» — по отпусканию
+      const track = ui.volume.find((v) => hit(v.r, x, y));
+      if (track) {
+        settings.drag = track.kind;
+        slide(track.kind, x);
+      } else tapAt = { x, y };
       return true;
     }
     if (g.phase === 'menu') {
@@ -92,49 +90,67 @@ const input = new Input(
       g.mapVel = 0;
       return true;
     }
-    if (g.phase === 'intro') {
-      skipIntro(g);
-      return true;
-    }
-    if (g.phase === 'won') {
-      if (hit(ui.next, x, y) && level.next) restart(g.seed, LEVELS[level.next]);
-      else if (hit(ui.map, x, y)) leaveLevel();
-      else if (hit(ui.replay, x, y)) restart();
-      return true;
-    }
-    if (g.phase === 'lost') {
-      if (hit(ui.revive, x, y)) revive(g);
-      else if (hit(ui.replay, x, y)) restart();
-      else if (hit(ui.map, x, y)) leaveLevel();
-      return true;
-    }
-    if (g.phase === 'cards') {
-      renderer.ui.cards.forEach((r, i) => {
-        if (hit(r, x, y)) choose(g, i);
-      });
-      return true;
-    }
-    if (g.phase === 'info') {
-      if (hit(ui.info, x, y)) closeInfo(g);
-      return true;
-    }
     if (g.phase === 'play') {
-      // кнопки мин: тап ставит мину, джойстик при этом не начинается
+      // в бою мины ставятся сразу; настройки и домик — по отпусканию; всё остальное — джойстик
       for (const b of ui.mines) {
         if (hit(b.r, x, y)) {
           dropMine(g, b.kind);
           return true;
         }
       }
+      if (!hit(ui.sound, x, y) && !hit(ui.home, x, y)) return false;
     }
-    return false;
+    tapAt = { x, y };
+    return true;
   },
   () => sfx.unlock(),
 );
 
+/** Левый верхний угол: в игре — настройки громкости, в рекламном демо — простой выключатель звука. */
+function cornerTap(x: number, y: number): boolean {
+  if (!hit(renderer.ui.sound, x, y)) return false;
+  if (isGame(g)) settings.open = true;
+  else sfx.setMuted(!sfx.muted);
+  return true;
+}
+
+/** Тап по экранной кнопке вне карты мира (срабатывает при отпускании). */
+function uiTap(x: number, y: number): void {
+  const ui = renderer.ui;
+  if (settings.open) {
+    if (hit(ui.settingsClose, x, y)) {
+      settings.open = false;
+      saveSettings();
+    }
+    return;
+  }
+  if (cornerTap(x, y)) return;
+  if (hit(ui.home, x, y)) {
+    goMap();
+    return;
+  }
+  if (g.phase === 'intro') skipIntro(g);
+  else if (g.phase === 'won') {
+    if (hit(ui.next, x, y) && level.next) restart(g.seed, LEVELS[level.next]);
+    else if (hit(ui.map, x, y)) leaveLevel();
+    else if (hit(ui.replay, x, y)) restart();
+  } else if (g.phase === 'lost') {
+    if (hit(ui.revive, x, y)) revive(g);
+    else if (hit(ui.replay, x, y)) restart();
+    else if (hit(ui.map, x, y)) leaveLevel();
+  } else if (g.phase === 'cards') {
+    ui.cards.forEach((r, i) => {
+      if (hit(r, x, y)) choose(g, i);
+    });
+  } else if (g.phase === 'info') {
+    if (hit(ui.info, x, y)) closeInfo(g);
+  }
+}
+
 /** Тап по карте мира или мастерской. */
 function menuTap(x: number, y: number): void {
   const ui = renderer.ui;
+  if (cornerTap(x, y)) return;
   if (__GAME__ && g.panel === 'shop') {
     shopTap(g, ui, x, y);
     return;
@@ -157,22 +173,6 @@ function menuTap(x: number, y: number): void {
 function slide(kind: VolumeKind, x: number): void {
   const track = renderer.ui.volume.find((v) => v.kind === kind);
   if (track) setVolume(kind, (x - track.x) / track.w);
-}
-
-/** Нажатие при открытых настройках: взяться за бегунок или закрыть панель. */
-function settingsDown(x: number, y: number): void {
-  const ui = renderer.ui;
-  for (const v of ui.volume) {
-    if (hit(v.r, x, y)) {
-      settings.drag = v.kind;
-      slide(v.kind, x);
-      return;
-    }
-  }
-  if (hit(ui.settingsClose, x, y)) {
-    settings.open = false;
-    saveSettings();
-  }
 }
 
 let drag: { x0: number; y0: number; y: number; t: number; moved: boolean } | null = null;
@@ -199,6 +199,13 @@ input.onUp = (x, y) => {
     if (settings.drag === 'sfx') sfx.card();
     settings.drag = null;
     saveSettings();
+    return;
+  }
+  if (tapAt) {
+    // кнопка срабатывает, если палец отпустили там же, где нажали
+    const t = tapAt;
+    tapAt = null;
+    if (Math.hypot(x - t.x, y - t.y) < 30) uiTap(t.x, t.y);
     return;
   }
   if (!drag) return;
