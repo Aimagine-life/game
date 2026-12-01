@@ -19,6 +19,8 @@ export interface Bullet {
   target: Tree;
   life: number;
   delay: number;
+  /** сколько ещё раз пуля может отскочить (перк «Рикошет») */
+  bounces: number;
 }
 
 export interface Rocket {
@@ -46,9 +48,11 @@ export interface Blast {
 
 export function rollHeroDamage(g: Game, base: number): { dmg: number; crit: boolean } {
   const D = CFG.damage;
-  let dmg = base * (1 + rr(g.rng, -D.spread, D.spread));
-  const crit = g.rng() < D.critChance;
-  if (crit) dmg *= rr(g.rng, D.critMin, D.critMax);
+  const P = CFG.perks;
+  const pk = g.perks;
+  let dmg = base * (1 + P.heavy * pk.heavy) * (1 + rr(g.rng, -D.spread, D.spread));
+  const crit = g.rng() < D.critChance + P.critChance * pk.eye;
+  if (crit) dmg *= rr(g.rng, D.critMin, D.critMax) + P.critPower * pk.eye;
   return { dmg: Math.max(1, Math.round(dmg)), crit };
 }
 
@@ -92,6 +96,7 @@ export function fireBullets(g: Game, fromU: number, fromV: number, target: Tree,
       target,
       life: CFG.bullet.life,
       delay: i * 0.035,
+      bounces: g.perks.ricochet,
     });
   }
 }
@@ -116,7 +121,7 @@ export function fireRocket(g: Game, fromU: number, fromV: number, target: Tree, 
   });
 }
 
-/** Первое живое дерево на отрезке (u0,v0)-(u1,v1). */
+/** Первое живое дерево (или пень) на отрезке (u0,v0)-(u1,v1). */
 function firstTreeOnSegment(g: Game, u0: number, v0: number, u1: number, v1: number, r: number): Tree | null {
   const trees = g.trees;
   const lo = Math.min(u0, u1) - r;
@@ -133,7 +138,67 @@ function firstTreeOnSegment(g: Game, u0: number, v0: number, u1: number, v1: num
       best = t;
     }
   }
+  for (const t of g.stumps) {
+    if (t.state !== ALIVE) continue;
+    const k = segCircle(u0, v0, u1, v1, t.u, t.v, r * 0.7);
+    if (k >= 0 && k < bt) {
+      bt = k;
+      best = t;
+    }
+  }
   return best;
+}
+
+/** Ближайшая живая цель рядом с точкой, кроме exclude (для рикошета). */
+function nearestOther(g: Game, u: number, v: number, range: number, exclude: Tree): Tree | null {
+  let best: Tree | null = null;
+  let bd = range * range;
+  const consider = (t: Tree): void => {
+    if (t === exclude || t.state !== ALIVE) return;
+    const d = (t.u - u) * (t.u - u) + (t.v - v) * (t.v - v);
+    if (d < bd) {
+      bd = d;
+      best = t;
+    }
+  };
+  const trees = g.trees;
+  for (let i = lowerBound(trees, u - range); i < trees.length && trees[i].u <= u + range; i++) consider(trees[i]);
+  for (const t of g.stumps) consider(t);
+  return best;
+}
+
+/** Эффекты перков при попадании пули: поджог и рикошет. */
+function onBulletHit(g: Game, b: Bullet, hit: Tree): void {
+  const P = CFG.perks;
+  if (g.perks.burn > 0 && hit.state === ALIVE) {
+    const dps = (b.dmg * P.burnK * g.perks.burn) / P.burnDur;
+    hit.burnDps = Math.max(hit.burnT > 0 ? hit.burnDps : 0, dps);
+    if (hit.burnT <= 0) hit.burnTick = 0.5;
+    hit.burnT = P.burnDur;
+  }
+  if (b.bounces > 0) {
+    const next = nearestOther(g, hit.u, hit.v, P.ricochetRange, hit);
+    if (next) {
+      const du = next.u - hit.u;
+      const dv = next.v - hit.v;
+      const d = Math.hypot(du, dv) || 1;
+      g.bullets.push({
+        u: hit.u + (du / d) * 26,
+        v: hit.v + (dv / d) * 26,
+        pu: hit.u,
+        pv: hit.v,
+        du: du / d,
+        dv: dv / d,
+        dmg: Math.max(1, Math.round(b.dmg * P.ricochetK)),
+        crit: false,
+        level: b.level,
+        target: next,
+        life: CFG.bullet.life,
+        delay: 0,
+        bounces: b.bounces - 1,
+      });
+    }
+  }
 }
 
 export function explode(g: Game, u: number, v: number, level: number): void {
@@ -148,6 +213,13 @@ export function explode(g: Game, u: number, v: number, level: number): void {
     const du = t.u - u;
     const dv = t.v - v;
     if (du * du + dv * dv <= R * R) {
+      const { dmg, crit } = rollRocketDamage(g, level);
+      damageTree(g, t, dmg, crit);
+    }
+  }
+  for (const t of g.stumps) {
+    if (t.state !== ALIVE) continue;
+    if ((t.u - u) * (t.u - u) + (t.v - v) * (t.v - v) <= R * R) {
       const { dmg, crit } = rollRocketDamage(g, level);
       damageTree(g, t, dmg, crit);
     }
@@ -183,6 +255,7 @@ export function updateProjectiles(g: Game, dt: number): void {
     }
     if (hit) {
       damageTree(g, hit, b.dmg, b.crit);
+      onBulletHit(g, b, hit);
       const W = CFG.weapons[b.level];
       spawnSparks(g, b.u, b.v, B.height, 3, [W.color, W.core], 120);
       continue;

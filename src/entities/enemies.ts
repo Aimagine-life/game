@@ -1,0 +1,221 @@
+// Угрозы прототипа: шишкомёты, корнеломы, дупла с пнями-бегунами.
+// Все атаки телеграфируются красным кругом на земле.
+import { CFG } from '../config';
+import type { Game } from '../state';
+import { rr } from '../rng';
+import { sfx } from '../audio';
+import {
+  ALIVE,
+  DEAD,
+  K_SHOOTER,
+  K_SLAMMER,
+  K_SPAWNER,
+  K_STUMP,
+  lowerBound,
+  pushOutOfTrees,
+  updateTreeTimers,
+  type Tree,
+} from './trees';
+import { constrain, damageHero } from './hero';
+import { spawnSparks, spawnSmoke } from './effects';
+
+/** Шишка в полёте: летит из (u0,v0) в (u1,v1), там красный круг. */
+export interface Cone {
+  u0: number;
+  v0: number;
+  u1: number;
+  v1: number;
+  t: number;
+  dur: number;
+  r: number;
+  dmg: number;
+  rot: number;
+}
+
+/** Удар корнями вокруг дерева: круг заполняется, затем бьёт. */
+export interface Slam {
+  u: number;
+  v: number;
+  t: number;
+  dur: number;
+  r: number;
+  dmg: number;
+  tree: Tree;
+}
+
+/** Пень-бегун: цель для стрельбы, бежит к герою и бьёт при касании. */
+export interface Stump extends Tree {
+  vu: number;
+  vv: number;
+  hitCd: number;
+  walk: number;
+  face: number;
+  spawner: Tree;
+}
+
+function spawnStump(g: Game, src: Tree): void {
+  const E = CFG.enemies;
+  const z = src.zone;
+  const zd = g.level.zones[z];
+  const a = g.rng() * Math.PI * 2;
+  const hp = Math.round(((zd.hp[0] + zd.hp[1]) / 2) * E.spawner.hpK);
+  const st: Stump = {
+    id: -1,
+    u: src.u + Math.cos(a) * 30,
+    v: src.v + Math.sin(a) * 30,
+    species: 1,
+    variant: 0,
+    scale: 1,
+    flip: false,
+    hp,
+    maxHp: hp,
+    reward: Math.round(zd.reward * E.spawner.rewardK),
+    zone: z,
+    state: ALIVE,
+    hitT: 0,
+    dieT: 0,
+    bar: false,
+    deco: false,
+    lift: 0,
+    kind: K_STUMP,
+    atkT: 0,
+    wind: 0,
+    burnT: 0,
+    burnDps: 0,
+    burnTick: 0,
+    withered: false,
+    vu: 0,
+    vv: 0,
+    hitCd: 0.6,
+    walk: 0,
+    face: 1,
+    spawner: src,
+  };
+  g.stumps.push(st);
+  spawnSmoke(g, st.u, st.v, 10, 9);
+}
+
+export function updateEnemies(g: Game, dt: number): void {
+  if (g.level.heroHp === null) return;
+  const E = CFG.enemies;
+  const h = g.hero;
+  const active = g.phase === 'play' && !g.chest.opened && !h.dead;
+
+  // Атакующие деревья рядом с героем
+  const trees = g.trees;
+  const R = 340;
+  for (let i = lowerBound(trees, h.u - R); i < trees.length; i++) {
+    const t = trees[i];
+    if (t.u > h.u + R) break;
+    if (t.state !== ALIVE || t.kind === 0) continue;
+    const z = t.zone;
+    const d = Math.hypot(t.u - h.u, t.v - h.v);
+    if (t.wind > 0) {
+      t.wind -= dt;
+      if (t.wind <= 0) {
+        t.wind = 0;
+        if (t.kind === K_SHOOTER && active) {
+          // Бросок в точку, где герой сейчас: стоишь — попадёт, идёшь — увернулся.
+          g.cones.push({
+            u0: t.u,
+            v0: t.v,
+            u1: h.u,
+            v1: h.v,
+            t: 0,
+            dur: E.shooter.flight,
+            r: E.shooter.radius,
+            dmg: E.shooter.dmg[z],
+            rot: g.fx() * 6,
+          });
+          g.tipQueue.push('telegraph');
+        }
+      }
+      continue;
+    }
+    t.atkT -= dt;
+    if (t.atkT > 0 || !active) continue;
+    if (t.kind === K_SHOOTER && d < E.shooter.range && g.cones.length < E.maxCones) {
+      t.wind = E.shooter.windup;
+      t.atkT = rr(g.rng, E.shooter.cd[0], E.shooter.cd[1]);
+    } else if (t.kind === K_SLAMMER && d < E.slammer.trigger) {
+      t.wind = E.slammer.windup;
+      t.atkT = E.slammer.cd + E.slammer.windup;
+      g.slams.push({ u: t.u, v: t.v, t: 0, dur: E.slammer.windup, r: E.slammer.radius, dmg: E.slammer.dmg[z], tree: t });
+      g.tipQueue.push('telegraph');
+    } else if (t.kind === K_SPAWNER && d < E.spawner.range) {
+      let alive = 0;
+      for (const s of g.stumps) if (s.spawner === t && s.state === ALIVE) alive++;
+      if (alive < E.spawner.maxAlive) spawnStump(g, t);
+      t.atkT = E.spawner.cd;
+    }
+  }
+
+  // Шишки
+  let w = 0;
+  for (let i = 0; i < g.cones.length; i++) {
+    const c = g.cones[i];
+    c.t += dt;
+    c.rot += dt * 9;
+    if (c.t >= c.dur) {
+      if (Math.hypot(h.u - c.u1, h.v - c.v1) < c.r + CFG.hero.radius * 0.5) damageHero(g, c.dmg, c.u1, c.v1, 'cone');
+      spawnSparks(g, c.u1, c.v1, 4, 7, ['#8a5a33', '#c08a4a', '#5a3a20'], 150);
+      sfx.thud();
+      continue;
+    }
+    g.cones[w++] = c;
+  }
+  g.cones.length = w;
+
+  // Удары корнями
+  w = 0;
+  for (let i = 0; i < g.slams.length; i++) {
+    const s = g.slams[i];
+    if (s.tree.state !== ALIVE) continue; // дерево срублено — удар отменён
+    s.t += dt;
+    if (s.t >= s.dur) {
+      if (Math.hypot(h.u - s.u, h.v - s.v) < s.r + CFG.hero.radius * 0.5) damageHero(g, s.dmg, s.u, s.v, 'slam');
+      for (let k = 0; k < 10; k++) {
+        const a = (k / 10) * Math.PI * 2;
+        spawnSparks(g, s.u + Math.cos(a) * s.r * 0.75, s.v + Math.sin(a) * s.r * 0.75, 2, 1, ['#6b4426', '#8a5a33'], 90);
+      }
+      g.shake = Math.max(g.shake, 0.12);
+      sfx.slam();
+      continue;
+    }
+    g.slams[w++] = s;
+  }
+  g.slams.length = w;
+
+  // Пни-бегуны
+  const SR = CFG.enemies.stumpRadius;
+  w = 0;
+  for (let i = 0; i < g.stumps.length; i++) {
+    const s = g.stumps[i];
+    updateTreeTimers(g, s, dt);
+    if (s.state === DEAD) continue;
+    if (s.state === ALIVE) {
+      s.hitCd = Math.max(0, s.hitCd - dt);
+      const du = h.u - s.u;
+      const dv = h.v - s.v;
+      const d = Math.hypot(du, dv) || 1;
+      const sp = active && !h.dead ? CFG.enemies.spawner.speed[s.zone] : 0;
+      // отскок затухает, затем бег к герою
+      s.vu *= Math.exp(-6 * dt);
+      s.vv *= Math.exp(-6 * dt);
+      s.u += ((du / d) * sp + s.vu) * dt;
+      s.v += ((dv / d) * sp + s.vv) * dt;
+      pushOutOfTrees(g, s, SR);
+      constrain(g, s, SR);
+      if (sp > 0) s.walk += dt * 14;
+      s.face = du >= 0 ? 1 : -1;
+      if (d < SR + CFG.hero.radius + 3 && s.hitCd <= 0 && active) {
+        damageHero(g, CFG.enemies.spawner.dmg[s.zone], s.u, s.v, 'stump');
+        s.hitCd = 0.9;
+        s.vu = (-du / d) * 260;
+        s.vv = (-dv / d) * 260;
+      }
+    }
+    g.stumps[w++] = s;
+  }
+  g.stumps.length = w;
+}

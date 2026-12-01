@@ -1,10 +1,12 @@
 import { CFG } from '../config';
 import type { Game } from '../state';
+import type { LevelDef } from '../levels';
 import { clamp } from '../util';
 import { scrX, scrY, wldU, wldV } from '../proj';
 import { sfx } from '../audio';
 import { nearestTree, pushOutOfTrees, type Tree } from './trees';
 import { fireBullets } from './projectiles';
+import { spawnRing, spawnSparks, spawnText } from './effects';
 
 export interface Hero {
   u: number;
@@ -23,12 +25,26 @@ export interface Hero {
   walk: number;
   moving: boolean;
   spin: number;
+  // --- здоровье (прототип) ---
+  hp: number;
+  maxHp: number;
+  /** неуязвимость после удара */
+  inv: number;
+  /** время с последнего урона (для регенерации) */
+  calm: number;
+  /** красная вспышка урона */
+  hurtT: number;
+  /** перезарядка щита из коры (0 — щит готов) */
+  shieldT: number;
+  dead: boolean;
+  deadT: number;
 }
 
-export function createHero(): Hero {
+export function createHero(level: LevelDef): Hero {
+  const hp = level.heroHp ?? 0;
   return {
-    u: CFG.hero.startU,
-    v: CFG.hero.startV,
+    u: level.start.u,
+    v: level.start.v,
     vu: 0,
     vv: 0,
     level: 0,
@@ -42,6 +58,14 @@ export function createHero(): Hero {
     walk: 0,
     moving: false,
     spin: 0,
+    hp,
+    maxHp: hp,
+    inv: 0,
+    calm: 0,
+    hurtT: 0,
+    shieldT: 0,
+    dead: false,
+    deadT: 0,
   };
 }
 
@@ -49,7 +73,7 @@ export function createHero(): Hero {
 export function constrain(g: Game, o: { u: number; v: number }, r: number): void {
   const hw = CFG.path.halfWidth;
   o.v = clamp(o.v, -hw + r - 2, hw - r + 2);
-  o.u = clamp(o.u, CFG.hero.minU, CFG.hero.maxU);
+  o.u = clamp(o.u, CFG.hero.minU, g.level.length - 12);
   const c = g.chest;
   const du = o.u - c.u;
   const dv = o.v - c.v;
@@ -62,16 +86,86 @@ export function constrain(g: Game, o: { u: number; v: number }, r: number): void
   }
 }
 
+export function hasHp(g: Game): boolean {
+  return g.level.heroHp !== null;
+}
+
+export function healHero(g: Game, n: number): void {
+  const h = g.hero;
+  if (!hasHp(g) || h.dead) return;
+  h.hp = Math.min(h.maxHp, h.hp + n);
+}
+
+function die(g: Game): void {
+  const h = g.hero;
+  h.hp = 0;
+  h.dead = true;
+  h.deadT = 0;
+  g.phase = 'lost';
+  g.lostT = 0;
+  g.stats.time = g.playTime;
+  sfx.lose();
+}
+
+/** Удар по герою из точки (fu, fv). Учитывает неуязвимость и щит. */
+export function damageHero(g: Game, dmg: number, fu: number, fv: number, src = 'hit'): void {
+  const h = g.hero;
+  if (!hasHp(g) || h.dead || g.phase !== 'play' || g.chest.opened || h.inv > 0) return;
+  if (g.perks.bark > 0 && h.shieldT <= 0) {
+    h.shieldT = CFG.perks.barkCd / g.perks.bark;
+    h.inv = 0.35;
+    spawnRing(g, h.u, h.v, 14, 46, 0.3, '#e0b070', 5);
+    spawnText(g, h.u, h.v, 60, 'Блок!', '#f0c070', 18, 0.7);
+    sfx.block();
+    return;
+  }
+  h.hp -= dmg;
+  h.inv = CFG.hero.iframes;
+  h.hurtT = 0.35;
+  h.calm = 0;
+  g.stats.dmgTaken += dmg;
+  g.stats.dmgBy[src] = (g.stats.dmgBy[src] || 0) + dmg;
+  // отталкивание от источника
+  const du = h.u - fu;
+  const dv = h.v - fv;
+  const d = Math.hypot(du, dv);
+  if (d > 1) {
+    h.u += (du / d) * CFG.hero.knockback;
+    h.v += (dv / d) * CFG.hero.knockback;
+    pushOutOfTrees(g, h, CFG.hero.radius);
+    constrain(g, h, CFG.hero.radius);
+  }
+  spawnText(g, h.u, h.v, 64, '-' + Math.round(dmg), '#ff5a4a', 22, 0.8);
+  spawnSparks(g, h.u, h.v, 24, 6, ['#ff5a4a', '#ffffff'], 140);
+  g.shake = Math.max(g.shake, 0.2);
+  sfx.hurt();
+  if (h.hp <= 0) die(g);
+}
+
+/** Непрерывный урон (стена Поросли): без неуязвимости и щита. */
+export function drainHero(g: Game, dps: number, dt: number): void {
+  const h = g.hero;
+  if (!hasHp(g) || h.dead || g.phase !== 'play' || g.chest.opened) return;
+  h.hp -= dps * dt;
+  h.calm = 0;
+  h.hurtT = Math.max(h.hurtT, 0.2);
+  g.stats.dmgTaken += dps * dt;
+  g.stats.dmgBy.wall = (g.stats.dmgBy.wall || 0) + dps * dt;
+  if (h.hp <= 0) die(g);
+}
+
 export function updateHero(g: Game, dt: number): void {
   const h = g.hero;
-  const active = g.phase === 'play' && !g.chest.opened;
+  const P = CFG.perks;
+  const active = g.phase === 'play' && !g.chest.opened && !h.dead;
   const mx = active ? g.move.x : 0;
   const my = active ? g.move.y : 0;
   const mag = Math.hypot(mx, my);
+  const speed = CFG.hero.speed * (1 + P.paws * g.perks.paws);
   if (mag > 0.001) {
     // Экранное направление -> мировое обратным поворотом.
-    h.vu = wldU(mx, my) * CFG.hero.speed;
-    h.vv = wldV(mx, my) * CFG.hero.speed;
+    h.vu = wldU(mx, my) * speed;
+    h.vv = wldV(mx, my) * speed;
     h.moving = true;
     g.movedOnce = true;
   } else {
@@ -85,12 +179,20 @@ export function updateHero(g: Game, dt: number): void {
   constrain(g, h, CFG.hero.radius);
   if (h.moving) h.walk += dt * 13 * Math.min(1, mag + 0.3);
 
+  // Здоровье: неуязвимость, регенерация, щит
+  h.inv = Math.max(0, h.inv - dt);
+  h.hurtT = Math.max(0, h.hurtT - dt);
+  h.shieldT = Math.max(0, h.shieldT - dt);
+  h.calm += dt;
+  if (h.dead) h.deadT += dt;
+  if (hasHp(g) && !h.dead && g.perks.regen > 0 && h.calm > P.regenDelay) healHero(g, P.regen * g.perks.regen * dt);
+
   // Автострельба по ближайшему живому дереву.
-  h.target = nearestTree(g, h.u, h.v, CFG.bullet.range);
+  h.target = h.dead ? null : nearestTree(g, h.u, h.v, CFG.bullet.range);
   h.cd = Math.max(0, h.cd - dt);
   if (active && h.target && h.cd <= 0) {
     fireBullets(g, h.u, h.v, h.target, h.level);
-    h.cd = CFG.weapons[h.level].cd;
+    h.cd = CFG.weapons[h.level].cd / (1 + P.rapid * g.perks.rapid);
     h.recoil = 1;
     h.flashT = 0.05;
     sfx.shot(h.level);

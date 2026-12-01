@@ -1,0 +1,129 @@
+import { CFG, COLORS } from '../config';
+import type { Game } from '../state';
+import { sfx } from '../audio';
+import { addAlly } from './allies';
+import { spawnRing, spawnSparks, spawnText, P_STAR } from './effects';
+import { zoneOf } from './trees';
+
+/** Счётчики взятых перков (стакаются). */
+export interface Perks {
+  ricochet: number;
+  burn: number;
+  rapid: number;
+  eye: number;
+  greed: number;
+  hide: number;
+  regen: number;
+  paws: number;
+  bark: number;
+  heavy: number;
+  sap: number;
+}
+
+export type PerkId = keyof Perks;
+export type CardId = 'weapon' | 'ally' | PerkId;
+
+export interface CardDef {
+  title: string;
+  desc: string;
+  /** «силовая» карточка станции (оружие/союзник) */
+  power: boolean;
+  color: string;
+}
+
+export const CARDS: Record<CardId, CardDef> = {
+  weapon: { title: 'Новое оружие', desc: 'Больше урона и пуль за залп', power: true, color: '#ff9a2e' },
+  ally: { title: 'Союзник', desc: 'Енот с базукой: ракеты бьют по площади', power: true, color: '#5fd0ff' },
+  ricochet: { title: 'Рикошет', desc: 'Пуля отскакивает в соседнее дерево (50% урона)', power: false, color: '#9ad0ff' },
+  burn: { title: 'Поджог', desc: 'Попадания поджигают: +40% урона за 2 с', power: false, color: '#ff7a3d' },
+  rapid: { title: 'Скорострельность', desc: '+30% к скорости стрельбы', power: false, color: '#ffd23f' },
+  eye: { title: 'Меткий глаз', desc: 'Шанс крита +15%, сила крита +50%', power: false, color: '#ffe14a' },
+  greed: { title: 'Жадность', desc: '+40% денег с деревьев', power: false, color: '#7ee05a' },
+  hide: { title: 'Толстая шкура', desc: '+40 к здоровью и полное лечение', power: false, color: '#ff6b7a' },
+  regen: { title: 'Регенерация', desc: '+4 здоровья в секунду, если 2 с без урона', power: false, color: '#ff8fa0' },
+  paws: { title: 'Быстрые лапы', desc: '+15% к скорости бега', power: false, color: '#c7f06a' },
+  bark: { title: 'Щит из коры', desc: 'Блокирует один удар раз в 6 с', power: false, color: '#c89a5a' },
+  heavy: { title: 'Тяжёлые пули', desc: '+35% урона пуль', power: false, color: '#ff5a8a' },
+  sap: { title: 'Сок жизни', desc: 'Каждое срубленное дерево лечит 3', power: false, color: '#9be07a' },
+};
+
+export const PERK_IDS: PerkId[] = ['ricochet', 'burn', 'rapid', 'eye', 'greed', 'hide', 'regen', 'paws', 'bark', 'heavy', 'sap'];
+
+export function emptyPerks(): Perks {
+  return { ricochet: 0, burn: 0, rapid: 0, eye: 0, greed: 0, hide: 0, regen: 0, paws: 0, bark: 0, heavy: 0, sap: 0 };
+}
+
+export interface Choice {
+  cards: CardId[];
+  source: 'station' | 'cache';
+  station: number;
+  t: number;
+}
+
+function randomPerks(g: Game, n: number, exclude: CardId[]): CardId[] {
+  const pool = PERK_IDS.filter((p) => !exclude.includes(p));
+  const out: CardId[] = [];
+  while (out.length < n && pool.length) {
+    const i = Math.floor(g.rng() * pool.length);
+    out.push(pool[i]);
+    pool.splice(i, 1);
+  }
+  return out;
+}
+
+/** Предел силы на станции: оружие не выше «зона станции + 1» (как в демо: сила соответствует зоне). */
+function stationCap(g: Game, station: number): number {
+  const st = g.stations[station];
+  return Math.min(CFG.weapons.length - 1, (st ? zoneOf(g.level, st.u) : 0) + 1);
+}
+
+/** Станция: оружие, союзник и случайный перк (если силовое недоступно — ещё перк). */
+export function rollStationCards(g: Game, station: number): CardId[] {
+  const cards: CardId[] = [];
+  cards.push(g.hero.level < stationCap(g, station) ? 'weapon' : 'heavy');
+  if (g.allies.length < 3) cards.push('ally');
+  return cards.concat(randomPerks(g, 3 - cards.length, cards));
+}
+
+/** Тайник: три разных перка. */
+export function rollCacheCards(g: Game): CardId[] {
+  return randomPerks(g, 3, []);
+}
+
+export function openChoice(g: Game, cards: CardId[], source: 'station' | 'cache', station: number): void {
+  g.choice = { cards, source, station, t: 0 };
+  g.phase = 'cards';
+  sfx.card();
+}
+
+export function applyCard(g: Game, id: CardId, station: number): void {
+  const h = g.hero;
+  if (id === 'weapon') {
+    h.level = Math.min(CFG.weapons.length - 1, h.level + 1);
+  } else if (id === 'ally') {
+    addAlly(g, station >= 0 ? stationCap(g, station) : 1, h.u - 30, h.v);
+  } else {
+    g.perks[id]++;
+    if (id === 'hide') {
+      h.maxHp += CFG.perks.hide;
+      h.hp = h.maxHp;
+    }
+    if (id === 'bark') h.shieldT = 0;
+  }
+  const c = CARDS[id];
+  spawnText(g, h.u, h.v, 70, c.title + '!', COLORS.crit, 22, 1.2);
+  spawnRing(g, h.u, h.v, 16, 110, 0.5, '#ffffff', 6);
+  spawnSparks(g, h.u, h.v, 20, 18, [c.color, '#ffffff'], 240, P_STAR);
+  g.stats.purchases.push(id);
+  sfx.purchase();
+}
+
+/** Выбор карточки i; игра продолжается. */
+export function choose(g: Game, i: number): void {
+  const ch = g.choice;
+  if (!ch || g.phase !== 'cards' || i < 0 || i >= ch.cards.length) return;
+  applyCard(g, ch.cards[i], ch.station);
+  g.choice = null;
+  g.phase = 'play';
+  g.hero.inv = Math.max(g.hero.inv, 0.6);
+}

@@ -4,7 +4,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const dir = path.join(root, 'dist');
+const dir = path.join(root, process.argv[2] || 'dist');
+console.log(`Проверка ${path.basename(dir)}/`);
 const files = fs.readdirSync(dir);
 const html = fs.readFileSync(path.join(dir, 'index.html'), 'utf8');
 const kb = Buffer.byteLength(html) / 1024;

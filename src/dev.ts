@@ -2,14 +2,15 @@
 // вызов стоит за `if (__DEV_HOOK__)`, который в проде заменяется на false.
 import { CFG } from './config';
 import { scrX, scrY } from './proj';
-import { skipIntro, hintTarget, type Game } from './state';
+import { skipIntro, hintTarget, revive, type Game } from './state';
+import { choose } from './entities/perks';
 import type { Input } from './input';
 import type { UiRects } from './render/hud';
 import { sfx } from './audio';
 
 export interface DevApi {
   game: () => Game;
-  restart: (seed?: number) => void;
+  restart: (seed?: number, level?: string) => void;
   setPaused: (p: boolean) => void;
   step: (n: number) => void;
   render: () => void;
@@ -23,7 +24,11 @@ export function installDevHook(api: DevApi): void {
     get g(): Game {
       return api.game();
     },
-    restart: (seed?: number) => api.restart(seed),
+    /** Перезапуск: сид и уровень ('demo' | 'proto'), по умолчанию текущие. */
+    restart: (seed?: number, level?: string) => api.restart(seed, level),
+    /** Выбрать карточку i в окне выбора. */
+    choose: (i: number) => choose(api.game(), i),
+    revive: () => revive(api.game()),
     pause: (p = true) => api.setPaused(p),
     /** n шагов логики по CFG.step. */
     step: (n = 1) => api.step(n),
@@ -70,6 +75,10 @@ export function installDevHook(api: DevApi): void {
         level: g.hero.level,
         allies: g.allies.map((a) => a.level),
         playTime: g.playTime,
+        hp: g.hero.hp,
+        dead: g.hero.dead,
+        wall: g.wall.u,
+        dmgTaken: g.stats.dmgTaken,
         purchases: g.stats.purchases.slice(),
         trees: g.stats.trees,
         opened: g.chest.opened,

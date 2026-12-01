@@ -1,5 +1,7 @@
 import { CFG } from './config';
-import { createGame, skipIntro, update, type Game } from './state';
+import { createGame, revive, skipIntro, update, type Game } from './state';
+import { LEVELS, DEMO, type LevelDef } from './levels';
+import { choose } from './entities/perks';
 import { Input } from './input';
 import { Renderer } from './render/renderer';
 import { hit } from './render/hud';
@@ -13,11 +15,13 @@ const renderer = new Renderer(ctx);
 let dpr = 1;
 let W = window.innerWidth;
 let H = window.innerHeight;
-let g: Game = createGame(seedFromUrl(), W, H);
+const params = new URLSearchParams(location.search);
+let level: LevelDef = LEVELS[params.get('level') ?? __DEFAULT_LEVEL__] ?? DEMO;
+let g: Game = createGame(seedFromUrl(), W, H, level);
 let paused = false;
 
 function seedFromUrl(): number {
-  const s = new URLSearchParams(location.search).get('seed');
+  const s = params.get('seed');
   const n = s ? parseInt(s, 10) : NaN;
   return Number.isFinite(n) ? n : CFG.seed;
 }
@@ -32,8 +36,9 @@ function resize(): void {
   g.cam.setViewport(W, H);
 }
 
-function restart(seed = g.seed): void {
-  g = createGame(seed, W, H);
+function restart(seed = g.seed, lv: LevelDef = level): void {
+  level = lv;
+  g = createGame(seed, W, H, level);
 }
 
 const input = new Input(
@@ -49,6 +54,17 @@ const input = new Input(
     }
     if (g.phase === 'won') {
       if (hit(renderer.ui.replay, x, y)) restart();
+      return true;
+    }
+    if (g.phase === 'lost') {
+      if (hit(renderer.ui.revive, x, y)) revive(g);
+      else if (hit(renderer.ui.replay, x, y)) restart();
+      return true;
+    }
+    if (g.phase === 'cards') {
+      renderer.ui.cards.forEach((r, i) => {
+        if (hit(r, x, y)) choose(g, i);
+      });
       return true;
     }
     return false;
@@ -87,7 +103,7 @@ requestAnimationFrame(frame);
 if (__DEV_HOOK__) {
   installDevHook({
     game: () => g,
-    restart,
+    restart: (seed?: number, id?: string) => restart(seed ?? g.seed, (id && LEVELS[id]) || level),
     setPaused: (p: boolean) => {
       paused = p;
       last = performance.now();

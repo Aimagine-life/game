@@ -1,14 +1,17 @@
 import { CFG, COLORS } from '../config';
 import type { Game } from '../state';
+import type { LevelDef } from '../levels';
 import { sfx } from '../audio';
 import { addAlly } from './allies';
 import { spawnPayBill, spawnRing, spawnSparks, spawnText, P_STAR } from './effects';
+import { openChoice, rollStationCards } from './perks';
 
 export const PAD_ACTIVE = 0;
 export const PAD_VANISH = 1;
 export const PAD_GONE = 2;
 
-export type PadKind = 'ally' | 'weapon';
+/** ally/weapon — режим «две площадки»; upgrade — одна площадка с выбором карточек */
+export type PadKind = 'ally' | 'weapon' | 'upgrade';
 
 export interface Pad {
   kind: PadKind;
@@ -33,14 +36,14 @@ export interface Station {
   bought: PadKind | null;
 }
 
-export function createStations(): Station[] {
+export function createStations(level: LevelDef): Station[] {
   const S = CFG.stations;
-  return S.u.map((u, i) => {
+  return level.stations.map(({ u, price }, i) => {
     const mk = (kind: PadKind, v: number): Pad => ({
       kind,
       u,
       v,
-      price: S.price[i],
+      price,
       paid: 0,
       acc: 0,
       state: PAD_ACTIVE,
@@ -49,7 +52,8 @@ export function createStations(): Station[] {
       on: false,
       fxT: 0,
     });
-    return { i, u, pads: [mk('ally', -S.padV), mk('weapon', S.padV)], bought: null };
+    const pads = level.stationMode === 'cards' ? [mk('upgrade', -S.padV)] : [mk('ally', -S.padV), mk('weapon', S.padV)];
+    return { i, u, pads, bought: null };
   });
 }
 
@@ -78,6 +82,13 @@ function buy(g: Game, st: Station, pad: Pad): void {
     p.vt = p.bought ? 0.42 : CFG.stations.vanishT;
   }
   const lvl = st.i + 1;
+  if (pad.kind === 'upgrade') {
+    spawnRing(g, pad.u, pad.v, 20, 120, 0.5, '#ffffff', 7);
+    spawnSparks(g, pad.u, pad.v, 10, 22, ['#ffd23f', '#ffffff', '#7ee05a'], 260, P_STAR);
+    g.needHint = false;
+    openChoice(g, rollStationCards(g, st.i), 'station', st.i);
+    return;
+  }
   if (pad.kind === 'weapon') {
     g.hero.level = Math.max(g.hero.level, lvl);
     spawnText(g, pad.u, pad.v, 64, 'Новое оружие!', '#ffe14a', 24, 1.2);

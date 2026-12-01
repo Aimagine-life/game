@@ -3,18 +3,30 @@ import { mulberry32, type Rng } from './rng';
 import { easeInOut } from './util';
 import { generateWorld, type World } from './world';
 import { Camera } from './render/camera';
-import { updateTrees, type Tree } from './entities/trees';
+import type { LevelDef } from './levels';
+import { ALIVE, updateTrees, witherTree, type Tree } from './entities/trees';
 import { createHero, updateHero, type Hero } from './entities/hero';
 import { updateAllies, type Ally } from './entities/allies';
 import { updateProjectiles, type Blast, type Bullet, type Rocket } from './entities/projectiles';
 import { updateBills, type Bill } from './entities/money';
-import { updateEffects, type DmgNum, type FloatText, type Particle, type PayBill, type Ring } from './entities/effects';
+import { spawnRing, updateEffects, type DmgNum, type FloatText, type Particle, type PayBill, type Ring } from './entities/effects';
 import { createStations, updateStations, PAD_ACTIVE, type Station } from './entities/stations';
 import { createChest, updateChest, type Chest } from './entities/chest';
+import { updateEnemies, type Cone, type Slam, type Stump } from './entities/enemies';
+import { createWall, updateWall, type Wall } from './entities/wall';
+import { createCaches, updateCaches, type Cache } from './entities/caches';
+import { emptyPerks, type Choice, type Perks } from './entities/perks';
 
-export type Phase = 'intro' | 'play' | 'won';
+export type Phase = 'intro' | 'play' | 'cards' | 'won' | 'lost';
+
+const TIPS: Record<string, string> = {
+  telegraph: 'Красный круг — сейчас ударит. Отойди!',
+  wall: 'Сзади ползёт Поросль. Не стой на месте!',
+  cache: 'Тайник! Прорубись к нему за бонусом',
+};
 
 export interface Game {
+  level: LevelDef;
   seed: number;
   /** ГПСЧ геймплея (урон, криты) */
   rng: Rng;
@@ -36,6 +48,21 @@ export interface Game {
   payFx: PayBill[];
   stations: Station[];
   chest: Chest;
+  // --- угрозы и карточки (прототип) ---
+  stumps: Stump[];
+  cones: Cone[];
+  slams: Slam[];
+  wall: Wall;
+  caches: Cache[];
+  perks: Perks;
+  choice: Choice | null;
+  lostT: number;
+  /** «Ещё шанс» уже использован */
+  revived: boolean;
+  shake: number;
+  tip: { text: string; t: number } | null;
+  tipsShown: Record<string, boolean>;
+  tipQueue: string[];
   money: number;
   moneyShown: number;
   moneyPop: number;
@@ -52,21 +79,22 @@ export interface Game {
   cam: Camera;
   /** Ввод в экранных координатах, |move| <= 1 */
   move: { x: number; y: number };
-  stats: { trees: number; purchases: string[]; time: number };
+  stats: { trees: number; purchases: string[]; time: number; dmgTaken: number; dmgBy: Record<string, number> };
 }
 
-export function createGame(seed: number, W: number, H: number): Game {
-  const gen = generateWorld(seed);
+export function createGame(seed: number, W: number, H: number, level: LevelDef): Game {
+  const gen = generateWorld(seed, level);
   const cam = new Camera();
   cam.setViewport(W, H);
   const g: Game = {
+    level,
     seed,
     rng: mulberry32(seed ^ 0x9e3779b9),
     fx: mulberry32(seed ^ 0x51ed270b),
     world: gen.world,
     trees: gen.trees,
     deco: gen.deco,
-    hero: createHero(),
+    hero: createHero(level),
     allies: [],
     bullets: [],
     rockets: [],
@@ -77,8 +105,21 @@ export function createGame(seed: number, W: number, H: number): Game {
     texts: [],
     rings: [],
     payFx: [],
-    stations: createStations(),
-    chest: createChest(),
+    stations: createStations(level),
+    chest: createChest(level),
+    stumps: [],
+    cones: [],
+    slams: [],
+    wall: { u: 0, active: false, t: 0 },
+    caches: createCaches(level),
+    perks: emptyPerks(),
+    choice: null,
+    lostT: 0,
+    revived: false,
+    shake: 0,
+    tip: null,
+    tipsShown: {},
+    tipQueue: [],
     money: 0,
     moneyShown: 0,
     moneyPop: 0,
@@ -93,8 +134,9 @@ export function createGame(seed: number, W: number, H: number): Game {
     needHint: false,
     cam,
     move: { x: 0, y: 0 },
-    stats: { trees: 0, purchases: [], time: 0 },
+    stats: { trees: 0, purchases: [], time: 0, dmgTaken: 0, dmgBy: {} },
   };
+  g.wall = createWall(g);
   const f = followTarget(g);
   cam.u = f.u;
   cam.v = f.v;
@@ -158,17 +200,35 @@ export function update(g: Game, dt: number): void {
     updateCamera(g, dt);
     return;
   }
+  if (g.phase === 'cards') {
+    // Выбор карточки: мир на паузе.
+    if (g.choice) g.choice.t += dt;
+    return;
+  }
+  if (g.phase === 'lost') {
+    g.lostT += dt;
+    g.hero.deadT += dt;
+    updateEffects(g, dt);
+    g.shake = Math.max(0, g.shake - dt);
+    updateCamera(g, dt);
+    return;
+  }
   if (!g.chest.opened) g.playTime += dt;
   updateHero(g, dt);
   updateAllies(g, dt);
+  updateEnemies(g, dt);
   updateProjectiles(g, dt);
   updateTrees(g, dt);
   updateBills(g, dt);
   updateStations(g, dt);
+  updateCaches(g, dt);
   updateChest(g, dt);
+  updateWall(g, dt);
   updateNeedHint(g);
+  updateTips(g, dt);
   updateEffects(g, dt);
   if (g.phase === 'won') g.winT += dt;
+  g.shake = Math.max(0, g.shake - dt);
 
   // Счётчик плавно догоняет реальное значение.
   const diff = g.money - g.moneyShown;
@@ -177,6 +237,37 @@ export function update(g: Game, dt: number): void {
   g.moneyPop = Math.max(0, g.moneyPop - dt * 5);
   g.flash = Math.max(0, g.flash - dt);
   updateCamera(g, dt);
+}
+
+function updateTips(g: Game, dt: number): void {
+  if (g.tip) {
+    g.tip.t += dt;
+    if (g.tip.t > 3.4) g.tip = null;
+  }
+  for (const key of g.tipQueue) {
+    if (g.tip || g.tipsShown[key]) continue;
+    g.tipsShown[key] = true;
+    g.tip = { text: TIPS[key], t: 0 };
+  }
+  g.tipQueue.length = 0;
+}
+
+/** «Ещё шанс» после поражения (в полной игре — за просмотр рекламы). */
+export function revive(g: Game): void {
+  if (g.phase !== 'lost' || g.revived) return;
+  const h = g.hero;
+  g.revived = true;
+  g.phase = 'play';
+  h.dead = false;
+  h.deadT = 0;
+  h.hp = Math.round(h.maxHp * 0.6);
+  h.inv = 2;
+  g.cones.length = 0;
+  g.slams.length = 0;
+  for (const s of g.stumps) if (s.state === ALIVE && Math.hypot(s.u - h.u, s.v - h.v) < 220) witherTree(g, s);
+  g.wall.u = Math.min(g.wall.u, h.u - 420);
+  spawnRing(g, h.u, h.v, 10, 140, 0.6, '#7ee05a', 7);
+  g.flash = 0.25;
 }
 
 export interface HintTarget {

@@ -1,5 +1,5 @@
 import { COLORS, OUTLINE_PX } from '../config';
-import { SPECIES, type TreePalette } from '../entities/trees';
+import { ENEMY_PALETTES, K_SHOOTER, K_SLAMMER, K_SPAWNER, SPECIES, type TreePalette } from '../entities/trees';
 
 /** Пререндеренный спрайт. Размеры и якорь — в мировых юнитах. */
 export interface Sprite {
@@ -222,9 +222,137 @@ function drawSpruce(ctx: CanvasRenderingContext2D, ol: number, pal: TreePalette)
   }
 }
 
+/** Сердитые глаза: белки, зрачки, брови. */
+function angryEyes(ctx: CanvasRenderingContext2D, ol: number, x: number, y: number, gap: number, size: number, iris: string): void {
+  for (const sx of [-1, 1]) {
+    ctx.beginPath();
+    ctx.ellipse(x + sx * gap, y, size, size * 1.15, 0, 0, Math.PI * 2);
+    ctx.fillStyle = '#ffffff';
+    ctx.fill();
+    ctx.lineWidth = ol;
+    ctx.strokeStyle = COLORS.outline;
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(x + sx * gap - sx * size * 0.15, y + size * 0.25, size * 0.5, 0, Math.PI * 2);
+    ctx.fillStyle = iris;
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(x + sx * (gap + size * 1.3), y - size * 1.5);
+    ctx.lineTo(x + sx * (gap - size * 0.9), y - size * 0.75);
+    ctx.lineWidth = ol * 1.6;
+    ctx.lineCap = 'round';
+    ctx.stroke();
+  }
+}
+
+function drawShooter(ctx: CanvasRenderingContext2D, ol: number, pal: TreePalette): void {
+  drawSpruce(ctx, ol, pal);
+  // висящие шишки
+  for (const [x, y] of [
+    [-24, -14],
+    [22, -16],
+    [-18, -40],
+    [17, -38],
+  ]) {
+    ctx.beginPath();
+    ctx.ellipse(x, y, 3.6, 5.2, 0, 0, Math.PI * 2);
+    ctx.fillStyle = '#7a4a24';
+    ctx.fill();
+    ctx.lineWidth = ol * 0.7;
+    ctx.strokeStyle = COLORS.outline;
+    ctx.stroke();
+  }
+  angryEyes(ctx, ol * 0.8, 0, -40, 7.5, 5, '#2a1a10');
+}
+
+function drawSlammer(ctx: CanvasRenderingContext2D, ol: number, pal: TreePalette): void {
+  // корни
+  ctx.lineJoin = 'round';
+  for (const [x0, x1, y1] of [
+    [-6, -30, 3],
+    [6, 30, 3],
+    [-3, -18, 7],
+    [3, 20, 7],
+  ]) {
+    ctx.beginPath();
+    ctx.moveTo(x0 - 4, -6);
+    ctx.quadraticCurveTo((x0 + x1) / 2, 0, x1, y1);
+    ctx.lineTo(x0 + 4, -2);
+    ctx.closePath();
+    ctx.fillStyle = pal.trunk;
+    ctx.fill();
+    ctx.lineWidth = ol;
+    ctx.strokeStyle = COLORS.outline;
+    ctx.stroke();
+  }
+  drawOak(ctx, ol, pal, true);
+  // лианы Поросли поверх кроны
+  ctx.lineCap = 'round';
+  ctx.strokeStyle = '#b77ed6';
+  ctx.lineWidth = ol * 1.1;
+  ctx.beginPath();
+  ctx.moveTo(-30, -50);
+  ctx.quadraticCurveTo(-10, -80, 12, -60);
+  ctx.quadraticCurveTo(26, -48, 30, -70);
+  ctx.moveTo(-20, -90);
+  ctx.quadraticCurveTo(0, -70, 20, -92);
+  ctx.stroke();
+  // светящиеся глаза-щели
+  for (const sx of [-1, 1]) {
+    ctx.beginPath();
+    ctx.ellipse(sx * 10, -64, 6, 3.6, sx * 0.35, 0, Math.PI * 2);
+    ctx.fillStyle = '#ff4fd8';
+    ctx.fill();
+    ctx.lineWidth = ol * 0.8;
+    ctx.strokeStyle = COLORS.outline;
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(sx * 18, -73);
+    ctx.lineTo(sx * 4, -67);
+    ctx.lineWidth = ol * 1.6;
+    ctx.stroke();
+  }
+}
+
+function drawSpawner(ctx: CanvasRenderingContext2D, ol: number, pal: TreePalette): void {
+  shadow(ctx, 30);
+  const cs: Circle[] = [
+    [0, -68, 20],
+    [-17, -59, 14],
+    [17, -59, 14],
+    [0, -84, 13],
+  ];
+  crown(ctx, ol, cs, pal);
+  trunk(ctx, ol, 54, 38, pal.trunk);
+  // кольца коры
+  ctx.strokeStyle = 'rgba(0,0,0,0.25)';
+  ctx.lineWidth = ol * 0.6;
+  ctx.beginPath();
+  ctx.moveTo(-15, -44);
+  ctx.quadraticCurveTo(-6, -40, 2, -44);
+  ctx.moveTo(4, -10);
+  ctx.quadraticCurveTo(10, -7, 16, -11);
+  ctx.stroke();
+  // дупло с глазами
+  ctx.beginPath();
+  ctx.ellipse(0, -27, 10.5, 13.5, 0, 0, Math.PI * 2);
+  ctx.fillStyle = '#24150c';
+  ctx.fill();
+  ctx.lineWidth = ol;
+  ctx.strokeStyle = COLORS.outline;
+  ctx.stroke();
+  for (const sx of [-1, 1]) {
+    ctx.beginPath();
+    ctx.ellipse(sx * 4.2, -29, 2.6, 2, 0, 0, Math.PI * 2);
+    ctx.fillStyle = '#ffd23f';
+    ctx.fill();
+  }
+}
+
 export class SpriteBank {
   private key = '';
   trees: Sprite[][] = [];
+  enemy: Record<number, Sprite> = {};
   bill!: Sprite;
 
   ensure(S: number, dpr: number): void {
@@ -244,6 +372,11 @@ export class SpriteBank {
         }),
       ),
     );
+    this.enemy = {
+      [K_SHOOTER]: this.make(SPR_W, SPR_H, SPR_AX, SPR_AY, k, (ctx) => drawShooter(ctx, ol, ENEMY_PALETTES[K_SHOOTER])),
+      [K_SLAMMER]: this.make(SPR_W, SPR_H, SPR_AX, SPR_AY, k, (ctx) => drawSlammer(ctx, ol, ENEMY_PALETTES[K_SLAMMER])),
+      [K_SPAWNER]: this.make(SPR_W, SPR_H, SPR_AX, SPR_AY, k, (ctx) => drawSpawner(ctx, ol, ENEMY_PALETTES[K_SPAWNER])),
+    };
     this.bill = this.make(24, 16, 12, 8, k * 1.4, (ctx) => drawBill(ctx, ol * 0.8));
   }
 

@@ -124,6 +124,39 @@ class Sfx {
     });
   }
 
+  hurt(): void {
+    if (!this.gate('hurt', 120)) return;
+    this.tone('square', 220, 90, 0.16, 0.09);
+    this.burst(0.12, 0.12, 'lowpass', 900, 300);
+  }
+
+  block(): void {
+    if (!this.gate('block', 120)) return;
+    this.tone('triangle', 520, 380, 0.12, 0.1);
+    this.burst(0.06, 0.08, 'bandpass', 2400, 1800);
+  }
+
+  slam(): void {
+    if (!this.gate('slam', 90)) return;
+    this.tone('sine', 90, 40, 0.28, 0.2);
+    this.burst(0.22, 0.16, 'lowpass', 700, 120);
+  }
+
+  thud(): void {
+    if (!this.gate('thud', 70)) return;
+    this.tone('triangle', 160, 70, 0.1, 0.08);
+  }
+
+  card(): void {
+    if (!this.gate('card', 200)) return;
+    [659.25, 880, 1174.66].forEach((f, i) => this.tone('sine', f, f, 0.14, 0.07, i * 0.05));
+  }
+
+  lose(): void {
+    if (!this.gate('lose', 800)) return;
+    [392, 330, 262, 196].forEach((f, i) => this.tone('triangle', f, f * 0.97, 0.22, 0.12, i * 0.16));
+  }
+
   victory(): void {
     if (!this.gate('win', 500)) return;
     const seq = [392, 523.25, 659.25, 783.99];

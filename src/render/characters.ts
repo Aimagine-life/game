@@ -1,6 +1,8 @@
 import { CFG, COLORS, OUTLINE_PX } from '../config';
 import type { Hero } from '../entities/hero';
 import type { Ally } from '../entities/allies';
+import type { Stump } from '../entities/enemies';
+import type { Cache } from '../entities/caches';
 import { easeOutBack } from '../util';
 import { starPath } from './util';
 
@@ -109,12 +111,23 @@ export function drawHero(ctx: CanvasRenderingContext2D, h: Hero, x: number, y: n
   ctx.lineJoin = 'round';
   ctx.lineCap = 'round';
   const sw = Math.sin(h.walk);
-  const bob = h.moving ? -Math.abs(sw) * 2.4 : Math.sin(time * 3) * 0.6;
+  const bob = h.moving && !h.dead ? -Math.abs(sw) * 2.4 : h.dead ? 0 : Math.sin(time * 3) * 0.6;
+  if (h.dead) {
+    // упал навзничь
+    const k = Math.min(1, h.deadT / 0.35);
+    ctx.fillStyle = 'rgba(20,40,10,0.25)';
+    ell(ctx, -8 * k, 0, 15 + 12 * k, 5.5);
+    ctx.fill();
+    ctx.translate(-4 * k, -2 * k);
+    ctx.rotate(-1.45 * k);
+  }
 
   // тень
-  ctx.fillStyle = 'rgba(20,40,10,0.25)';
-  ell(ctx, 0, 0, 15, 5.5);
-  ctx.fill();
+  if (!h.dead) {
+    ctx.fillStyle = 'rgba(20,40,10,0.25)';
+    ell(ctx, 0, 0, 15, 5.5);
+    ctx.fill();
+  }
 
   // хвост-весло
   ctx.save();
@@ -438,4 +451,124 @@ export function drawChest(ctx: CanvasRenderingContext2D, x: number, y: number, S
     ctx.fill();
     ctx.fillRect(-0.8, -30.5, 1.6, 4);
   }
+}
+
+/** Пень-бегун. */
+export function drawStump(ctx: CanvasRenderingContext2D, st: Stump, x: number, y: number, S: number, dpr: number): void {
+  let sx = 1;
+  let sy = 1;
+  if (st.hitT > 0) {
+    const k = st.hitT / 0.18;
+    const w = Math.sin((1 - k) * Math.PI * 2.2) * k * 0.15;
+    sx += w;
+    sy -= w;
+  }
+  if (st.state === 1) {
+    const k = st.dieT / 0.2;
+    sx *= k;
+    sy *= k;
+  }
+  if (sx <= 0.01) return;
+  const k = S * 1.15;
+  ctx.setTransform(dpr * k * sx * st.face, 0, 0, dpr * k * sy, dpr * x, dpr * y);
+  ctx.lineWidth = OUTLINE_PX / k;
+  ctx.strokeStyle = OUT;
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
+  const sw = Math.sin(st.walk);
+  ctx.fillStyle = 'rgba(20,40,10,0.25)';
+  ell(ctx, 0, 0, 12, 4.5);
+  ctx.fill();
+  // ножки
+  rrect(ctx, -7 + sw * 2.5, -7, 5, 8, 2);
+  fs(ctx, '#5b3a22');
+  rrect(ctx, 2 - sw * 2.5, -7, 5, 8, 2);
+  fs(ctx, '#5b3a22');
+  const bob = -Math.abs(sw) * 1.5;
+  // тело-пень
+  rrect(ctx, -11, -30 + bob, 22, 25, 4);
+  fs(ctx, '#a8743f');
+  ctx.fillStyle = 'rgba(0,0,0,0.18)';
+  ctx.fillRect(3, -28 + bob, 7, 22);
+  ell(ctx, 0, -30 + bob, 11, 4.4);
+  fs(ctx, '#d8b07a');
+  ctx.beginPath();
+  ctx.ellipse(0, -30 + bob, 6, 2.3, 0, 0, Math.PI * 2);
+  ctx.lineWidth = 1;
+  ctx.strokeStyle = '#a8743f';
+  ctx.stroke();
+  ctx.lineWidth = OUTLINE_PX / k;
+  ctx.strokeStyle = OUT;
+  // росток
+  ctx.beginPath();
+  ctx.moveTo(2, -33 + bob);
+  ctx.quadraticCurveTo(4, -40 + bob, 9, -41 + bob);
+  ctx.quadraticCurveTo(6, -36 + bob, 2, -33 + bob);
+  fs(ctx, '#7ee05a');
+  // глаза
+  for (const ex of [-4.5, 4.5]) {
+    ell(ctx, ex + 2, -19 + bob, 3.2, 3.6);
+    fs(ctx, '#ffffff');
+    ell(ctx, ex + 3, -18.5 + bob, 1.5, 1.7);
+    ctx.fillStyle = '#111';
+    ctx.fill();
+  }
+  ctx.beginPath();
+  ctx.moveTo(-5, -25 + bob);
+  ctx.lineTo(1, -22.5 + bob);
+  ctx.moveTo(11, -25 + bob);
+  ctx.lineTo(5, -22.5 + bob);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(-1, -12 + bob);
+  ctx.quadraticCurveTo(3, -14 + bob, 7, -12 + bob);
+  ctx.stroke();
+}
+
+/** Тайник: ящик со светящимся «?». */
+export function drawCache(ctx: CanvasRenderingContext2D, c: Cache, x: number, y: number, S: number, dpr: number, time: number): void {
+  ctx.setTransform(dpr * S, 0, 0, dpr * S, dpr * x, dpr * y);
+  ctx.lineWidth = OUTLINE_PX / S;
+  ctx.strokeStyle = OUT;
+  ctx.lineJoin = 'round';
+  ctx.fillStyle = 'rgba(20,40,10,0.25)';
+  ell(ctx, 0, 0, 17, 6);
+  ctx.fill();
+  rrect(ctx, -15, -20, 30, 20, 3);
+  fs(ctx, '#b8833f');
+  ctx.strokeStyle = '#7a4f22';
+  ctx.lineWidth = 1.4;
+  ctx.beginPath();
+  ctx.moveTo(-13, -13);
+  ctx.lineTo(13, -13);
+  ctx.moveTo(-13, -6);
+  ctx.lineTo(13, -6);
+  ctx.moveTo(-13, -18);
+  ctx.lineTo(13, -2);
+  ctx.stroke();
+  ctx.lineWidth = OUTLINE_PX / S;
+  ctx.strokeStyle = OUT;
+  rrect(ctx, -15, -20, 30, 20, 3);
+  ctx.stroke();
+  if (c.opened) {
+    rrect(ctx, -16, -24, 32, 5, 2);
+    fs(ctx, '#7a4f22');
+    return;
+  }
+  rrect(ctx, -16, -24, 32, 6, 2);
+  fs(ctx, '#c99459');
+  const bob = Math.sin(time * 3.2) * 3;
+  const glow = 0.55 + Math.sin(time * 5) * 0.25;
+  ctx.globalAlpha *= glow;
+  ell(ctx, 0, -42 + bob, 12, 12);
+  ctx.fillStyle = '#ffe680';
+  ctx.fill();
+  ctx.globalAlpha /= glow;
+  ctx.font = `900 19px ${'"Trebuchet MS", system-ui, sans-serif'}`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.lineWidth = 4;
+  ctx.strokeText('?', 0, -41 + bob);
+  ctx.fillStyle = '#ffffff';
+  ctx.fillText('?', 0, -41 + bob);
 }

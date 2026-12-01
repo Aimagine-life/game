@@ -1,7 +1,7 @@
 import { CFG } from '../config';
 import type { Game } from '../state';
 import { rr } from '../rng';
-import { SPECIES, type Tree } from './trees';
+import { paletteOf, type Tree } from './trees';
 
 // Виды частиц
 export const P_LEAF = 0;
@@ -36,6 +36,8 @@ export interface DmgNum {
   dx: number;
   text: string;
   crit: boolean;
+  /** цвет цифры (поджог, урон по герою); null — обычный */
+  color: string | null;
   t: number;
 }
 
@@ -79,16 +81,17 @@ function addPart(g: Game, p: Particle): void {
   g.parts.push(p);
 }
 
-export function spawnNumber(g: Game, u: number, v: number, dmg: number, crit: boolean): void {
+export function spawnNumber(g: Game, u: number, v: number, dmg: number, crit: boolean, color: string | null = null, zBase = 46): void {
   const nums = g.nums;
   if (nums.length >= CFG.damage.maxNumbers) nums.shift();
   nums.push({
     u,
     v,
-    z: rr(g.fx, 46, 70),
+    z: zBase + rr(g.fx, 0, 24),
     dx: rr(g.fx, -20, 20),
     text: String(Math.round(dmg)).replace(/\B(?=(\d{3})+(?!\d))/g, ','),
     crit,
+    color,
     t: 0,
   });
 }
@@ -102,7 +105,7 @@ export function spawnRing(g: Game, u: number, v: number, r0: number, r1: number,
 }
 
 export function spawnLeaves(g: Game, t: Tree): void {
-  const pal = SPECIES[t.species].variants[t.variant];
+  const pal = paletteOf(t);
   const cols = [pal.base, pal.light, pal.dark];
   const r = g.fx;
   for (let i = 0; i < CFG.trees.leaves; i++) {

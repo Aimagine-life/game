@@ -1,6 +1,7 @@
 import { CFG } from './config';
 import { mulberry32, pickWeighted, ri, rr, type Rng } from './rng';
-import { ALIVE, SPECIES, ZONE_SPECIES_WEIGHTS, zoneOf, type Tree } from './entities/trees';
+import type { LevelDef } from './levels';
+import { ALIVE, K_NORMAL, K_SHOOTER, K_SLAMMER, K_SPAWNER, SPECIES, zoneOf, type Tree } from './entities/trees';
 
 export interface Tuft {
   u: number;
@@ -48,11 +49,12 @@ export interface Generated {
   deco: Tree[];
 }
 
-function makeTree(r: Rng, u: number, v: number, deco: boolean): Tree {
-  const zone = zoneOf(u);
-  const species = pickWeighted(r, ZONE_SPECIES_WEIGHTS[zone]);
+function makeTree(r: Rng, level: LevelDef, u: number, v: number, deco: boolean): Tree {
+  const zone = zoneOf(level, u);
+  const zd = level.zones[zone];
+  const species = pickWeighted(r, zd.species);
   const variant = Math.floor(r() * SPECIES[species].variants.length);
-  const [hpMin, hpMax] = CFG.zones.hp[zone];
+  const [hpMin, hpMax] = zd.hp;
   const hp = Math.round(rr(r, hpMin, hpMax));
   const J = CFG.zones.rewardJitter;
   return {
@@ -65,7 +67,7 @@ function makeTree(r: Rng, u: number, v: number, deco: boolean): Tree {
     flip: r() < 0.5,
     hp,
     maxHp: hp,
-    reward: CFG.zones.reward[zone] + ri(r, -J, J),
+    reward: zd.reward + ri(r, -J, J),
     zone,
     state: ALIVE,
     hitT: 0,
@@ -73,22 +75,32 @@ function makeTree(r: Rng, u: number, v: number, deco: boolean): Tree {
     bar: false,
     deco,
     lift: 0,
+    kind: K_NORMAL,
+    atkT: 0,
+    wind: 0,
+    burnT: 0,
+    burnDps: 0,
+    burnTick: 0,
+    withered: false,
   };
 }
 
 /** Зона, где деревьев быть не должно: начало, нижняя половина до 700, поляны. */
-function blocked(u: number, v: number): boolean {
-  const T = CFG.trees;
+function blocked(level: LevelDef, u: number, v: number): boolean {
+  const T = level.trees;
   if (u < T.emptyUntil) return true;
   if (u < T.upperOnlyUntil && v > -6) return true;
-  for (const su of CFG.stations.u) {
-    if (Math.hypot(u - su, v) < T.stationClearing) return true;
+  for (const st of level.stations) {
+    if (Math.hypot(u - st.u, v) < T.stationClearing) return true;
   }
-  if (Math.hypot(u - CFG.chest.u, v - CFG.chest.v) < T.chestClearing) return true;
+  if (Math.hypot(u - level.chest.u, v - level.chest.v) < CFG.trees.chestClearing) return true;
+  for (const [cu, cv] of level.caches) {
+    if (Math.hypot(u - cu, v - cv) < CFG.trees.cacheClearing) return true;
+  }
   return false;
 }
 
-export function generateWorld(seed: number): Generated {
+export function generateWorld(seed: number, level: LevelDef): Generated {
   const r = mulberry32(seed);
   const P = CFG.path;
   const T = CFG.trees;
@@ -105,7 +117,7 @@ export function generateWorld(seed: number): Generated {
   }
 
   // Деревья: dart throwing с индивидуальной минимальной дистанцией 46–58.
-  const target = ri(r, T.countMin, T.countMax);
+  const target = ri(r, level.trees.countMin, level.trees.countMax);
   const pts: { u: number; v: number; md: number }[] = [];
   const cell = 60;
   const grid = new Map<number, number[]>();
@@ -113,9 +125,9 @@ export function generateWorld(seed: number): Generated {
   let attempts = 0;
   while (pts.length < target && attempts < 60000) {
     attempts++;
-    const u = rr(r, T.emptyUntil, P.length - 12);
+    const u = rr(r, level.trees.emptyUntil, level.length - 12);
     const v = rr(r, -hw + T.marginTop, hw - T.marginBottom);
-    if (blocked(u, v)) continue;
+    if (blocked(level, u, v)) continue;
     const md = rr(r, T.minDistMin, T.minDistMax);
     const cu = Math.floor(u / cell);
     const cv = Math.floor(v / cell);
@@ -143,17 +155,31 @@ export function generateWorld(seed: number): Generated {
   }
   pts.sort((a, b) => a.u - b.u);
   const trees = pts.map((p, i) => {
-    const t = makeTree(r, p.u, p.v, false);
+    const t = makeTree(r, level, p.u, p.v, false);
     t.id = i;
     return t;
   });
+
+  // Атакующие деревья (только в уровнях с угрозой): крепче, богаче, со своей перезарядкой.
+  const E = CFG.enemies;
+  for (const t of trees) {
+    const en = level.zones[t.zone].enemies;
+    if (!en || t.u < level.trees.enemyFrom) continue;
+    const x = r();
+    const kind = x < en.shooter ? K_SHOOTER : x < en.shooter + en.slammer ? K_SLAMMER : x < en.shooter + en.slammer + en.spawner ? K_SPAWNER : K_NORMAL;
+    if (kind === K_NORMAL) continue;
+    t.kind = kind;
+    t.hp = t.maxHp = Math.round(t.maxHp * E.hpK);
+    t.reward = Math.round(t.reward * E.rewardK);
+    t.atkT = rr(r, 0.4, 2);
+  }
 
   // Декоративная чаща за концами тропы (не цели, не препятствия: герой туда не дойдёт).
   const deco: Tree[] = [];
   const decoBand = (u0: number, u1: number): void => {
     for (let u = u0; u < u1; u += 40) {
       for (let v = -hw + 10; v < hw - 4; v += 42) {
-        const t = makeTree(r, u + rr(r, -10, 10), v + rr(r, -12, 12), true);
+        const t = makeTree(r, level, u + rr(r, -10, 10), v + rr(r, -12, 12), true);
         t.species = r() < 0.5 ? 1 : 3;
         t.variant = Math.floor(r() * SPECIES[t.species].variants.length);
         deco.push(t);
@@ -161,7 +187,7 @@ export function generateWorld(seed: number): Generated {
     }
   };
   decoBand(-460, -26);
-  decoBand(CFG.path.length + 14, CFG.path.length + 460);
+  decoBand(level.length + 14, level.length + 460);
 
   // Пучки травы и светлые пятна
   const tufts: Tuft[] = [];

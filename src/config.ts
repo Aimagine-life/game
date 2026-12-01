@@ -18,7 +18,6 @@ export const CFG = {
   },
 
   path: {
-    length: 3330,
     halfWidth: 150,
     drawFrom: -1300,
     drawTo: 4700,
@@ -30,26 +29,23 @@ export const CFG = {
   hero: {
     speed: 165,
     radius: 16,
-    startU: 46,
-    startV: 18,
     minU: 12,
-    maxU: 3318,
+    /** неуязвимость после удара */
+    iframes: 0.5,
+    /** отталкивание при ударе, юниты */
+    knockback: 22,
   },
 
   joystick: { ring: 46, knob: 22, dead: 6, fullAt: 30 },
 
   trees: {
-    countMin: 180,
-    countMax: 200,
     minDistMin: 46,
     minDistMax: 58,
     radius: 25, // препятствие и попадание
-    emptyUntil: 250,
-    upperOnlyUntil: 700,
     marginTop: 16,
     marginBottom: 14,
-    stationClearing: 132,
     chestClearing: 112,
+    cacheClearing: 34,
     hitT: 0.18,
     dieT: 0.2,
     leaves: 9,
@@ -58,13 +54,6 @@ export const CFG = {
   },
 
   zones: {
-    bounds: [1150, 2150], // u, где начинаются зона 1 и зона 2
-    hp: [
-      [40, 72],
-      [450, 810],
-      [5000, 9000],
-    ],
-    reward: [100, 200, 300],
     rewardJitter: 4,
   },
 
@@ -117,8 +106,6 @@ export const CFG = {
   },
 
   stations: {
-    u: [150, 1150, 2150],
-    price: [800, 2400, 3600],
     padSize: 84,
     padV: 62,
     payTime: 0.8,
@@ -126,9 +113,6 @@ export const CFG = {
   },
 
   chest: {
-    u: 3150,
-    v: 0,
-    price: 5000,
     ring: 74,
     payTime: 1.6,
     radius: 22,
@@ -146,6 +130,38 @@ export const CFG = {
   },
 
   intro: { duration: 3.4 },
+
+  // --- Прототип с угрозой ---
+  enemies: {
+    /** атакующие деревья крепче и богаче обычных */
+    hpK: 4,
+    rewardK: 2,
+    /** шишкомёт: бросает шишку в точку, где стоит герой */
+    shooter: { range: 270, cd: [2.0, 2.8] as [number, number], windup: 0.5, flight: 0.85, radius: 38, dmg: [12, 16, 20] },
+    /** корнелом: бьёт корнями вокруг себя, если герой рядом */
+    slammer: { trigger: 118, cd: 2.6, windup: 1.0, radius: 92, dmg: [18, 24, 30] },
+    /** дупло: выпускает пни-бегуны */
+    spawner: { range: 300, cd: 3.4, maxAlive: 2, hpK: 0.35, rewardK: 0.3, speed: [95, 105, 115], dmg: [8, 12, 16] },
+    stumpRadius: 13,
+    maxCones: 7,
+  },
+  perks: {
+    ricochetRange: 170,
+    ricochetK: 0.5,
+    burnK: 0.4,
+    burnDur: 2,
+    rapid: 0.3,
+    critChance: 0.15,
+    critPower: 0.5,
+    greed: 0.4,
+    hide: 40,
+    regen: 4,
+    regenDelay: 2,
+    paws: 0.15,
+    barkCd: 6,
+    heavy: 0.35,
+    sap: 3,
+  },
 
   arrow: { dist: 52 },
 } as const;

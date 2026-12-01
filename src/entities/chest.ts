@@ -1,5 +1,6 @@
 import { CFG } from '../config';
 import type { Game } from '../state';
+import type { LevelDef } from '../levels';
 import { sfx } from '../audio';
 import { payStep } from './stations';
 import { spawnConfetti, spawnPayBill, spawnRing, spawnSparks, P_COIN } from './effects';
@@ -17,11 +18,11 @@ export interface Chest {
   confT: number;
 }
 
-export function createChest(): Chest {
+export function createChest(level: LevelDef): Chest {
   return {
-    u: CFG.chest.u,
-    v: CFG.chest.v,
-    price: CFG.chest.price,
+    u: level.chest.u,
+    v: level.chest.v,
+    price: level.chest.price,
     paid: 0,
     acc: 0,
     opened: false,
