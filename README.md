@@ -118,12 +118,24 @@ tests/
 ## Тесты
 
 ```bash
-npm test               # всё (нужен Playwright: npm i -D playwright && npx playwright install chromium)
+npm test               # всё (Playwright уже в devDependencies; один раз: npx playwright install chromium)
 npm run test:proto     # игра; QUICK=1 — по одному сиду на уровень
 npm run test:bot       # демо
 ```
 
-Последний прогон: все 15 уровней на 3 сидах. Аккуратный бот с ожидаемой к этому уровню прокачкой проходит каждый уровень. Без прокачки он проходит большинство (39 из 45). Беспечный бот без прокачки выигрывает 7 из 45 и проигрывает почти всё начиная с 3-го уровня. Боты закрывают окна-подсказки и сами жмут кнопки мин.
+Последний прогон: все 15 уровней на 3 сидах. Аккуратный бот с ожидаемой к этому уровню прокачкой проходит каждый уровень. Без прокачки он проходит большинство (38 из 45). Беспечный бот без прокачки выигрывает 8 из 45: уровни 1–2 проходит всегда, с 4-го проигрывает всё. Боты закрывают окна-подсказки и сами жмут кнопки мин.
+
+## Android
+
+Приложение — обёртка Capacitor 9 над `dist-proto` (`android/`, `capacitor.config.json`). Нужны Android SDK и JDK 21.
+
+```bash
+npm run build:proto && npx cap sync android
+cd android && gradlew assembleDebug        # JAVA_HOME = JDK 21
+adb install -r app/build/outputs/apk/debug/app-debug.apk
+```
+
+Правила оформления (перспектива, текст) — в [CLAUDE.md](CLAUDE.md).
 
 ## Баланс: где крутить
 
