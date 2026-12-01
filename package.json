@@ -1,0 +1,21 @@
+{
+  "name": "lesoproryv",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Лесопрорыв — казуальный idle-shooter: бобр идёт по лесной тропе, расстреливает деревья и копит на сундук.",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build && node tests/check-dist.mjs",
+    "build:test": "vite build --mode test",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit",
+    "test:bot": "vite build --mode test && node tests/bot.mjs",
+    "check:dist": "node tests/check-dist.mjs"
+  },
+  "devDependencies": {
+    "typescript": "^7.0.2",
+    "vite": "^8.4.0",
+    "vite-plugin-singlefile": "^2.3.4"
+  }
+}

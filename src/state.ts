@@ -1,0 +1,260 @@
+import { CFG } from './config';
+import { mulberry32, type Rng } from './rng';
+import { easeInOut } from './util';
+import { generateWorld, type World } from './world';
+import { Camera } from './render/camera';
+import { updateTrees, type Tree } from './entities/trees';
+import { createHero, updateHero, type Hero } from './entities/hero';
+import { updateAllies, type Ally } from './entities/allies';
+import { updateProjectiles, type Blast, type Bullet, type Rocket } from './entities/projectiles';
+import { updateBills, type Bill } from './entities/money';
+import { updateEffects, type DmgNum, type FloatText, type Particle, type PayBill, type Ring } from './entities/effects';
+import { createStations, updateStations, PAD_ACTIVE, type Station } from './entities/stations';
+import { createChest, updateChest, type Chest } from './entities/chest';
+
+export type Phase = 'intro' | 'play' | 'won';
+
+export interface Game {
+  seed: number;
+  /** ГПСЧ геймплея (урон, криты) */
+  rng: Rng;
+  /** ГПСЧ визуальных эффектов */
+  fx: Rng;
+  world: World;
+  trees: Tree[];
+  deco: Tree[];
+  hero: Hero;
+  allies: Ally[];
+  bullets: Bullet[];
+  rockets: Rocket[];
+  blasts: Blast[];
+  bills: Bill[];
+  parts: Particle[];
+  nums: DmgNum[];
+  texts: FloatText[];
+  rings: Ring[];
+  payFx: PayBill[];
+  stations: Station[];
+  chest: Chest;
+  money: number;
+  moneyShown: number;
+  moneyPop: number;
+  earned: number;
+  time: number;
+  playTime: number;
+  phase: Phase;
+  introT: number;
+  movedOnce: boolean;
+  winT: number;
+  flash: number;
+  /** Защёлка подсказки «нужно улучшение». */
+  needHint: boolean;
+  cam: Camera;
+  /** Ввод в экранных координатах, |move| <= 1 */
+  move: { x: number; y: number };
+  stats: { trees: number; purchases: string[]; time: number };
+}
+
+export function createGame(seed: number, W: number, H: number): Game {
+  const gen = generateWorld(seed);
+  const cam = new Camera();
+  cam.setViewport(W, H);
+  const g: Game = {
+    seed,
+    rng: mulberry32(seed ^ 0x9e3779b9),
+    fx: mulberry32(seed ^ 0x51ed270b),
+    world: gen.world,
+    trees: gen.trees,
+    deco: gen.deco,
+    hero: createHero(),
+    allies: [],
+    bullets: [],
+    rockets: [],
+    blasts: [],
+    bills: [],
+    parts: [],
+    nums: [],
+    texts: [],
+    rings: [],
+    payFx: [],
+    stations: createStations(),
+    chest: createChest(),
+    money: 0,
+    moneyShown: 0,
+    moneyPop: 0,
+    earned: 0,
+    time: 0,
+    playTime: 0,
+    phase: 'intro',
+    introT: 0,
+    movedOnce: false,
+    winT: 0,
+    flash: 0,
+    needHint: false,
+    cam,
+    move: { x: 0, y: 0 },
+    stats: { trees: 0, purchases: [], time: 0 },
+  };
+  const f = followTarget(g);
+  cam.u = f.u;
+  cam.v = f.v;
+  return g;
+}
+
+function followTarget(g: Game): { u: number; v: number } {
+  const C = CFG.camera;
+  return { u: g.hero.u + C.forwardBias + g.cam.leadU, v: g.hero.v + g.cam.leadV };
+}
+
+export function skipIntro(g: Game): void {
+  if (g.phase !== 'intro') return;
+  g.phase = 'play';
+  const f = followTarget(g);
+  g.cam.u = f.u;
+  g.cam.v = f.v;
+}
+
+function updateCamera(g: Game, dt: number): void {
+  const C = CFG.camera;
+  const cam = g.cam;
+  if (g.phase === 'intro') {
+    // Пролёт к сундуку и обратно.
+    const D = CFG.intro.duration;
+    const t = g.introT;
+    const a = followTarget(g);
+    const b = { u: g.chest.u - 20, v: g.chest.v };
+    const t1 = D * 0.1;
+    const t2 = D * 0.42;
+    const t3 = D * 0.64;
+    let k = 0;
+    if (t < t1) k = 0;
+    else if (t < t2) k = easeInOut((t - t1) / (t2 - t1));
+    else if (t < t3) k = 1;
+    else k = 1 - easeInOut(Math.min(1, (t - t3) / (D - t3)));
+    cam.u = a.u + (b.u - a.u) * k;
+    cam.v = a.v + (b.v - a.v) * k;
+    return;
+  }
+  const h = g.hero;
+  const kl = 1 - Math.exp(-3 * dt);
+  const lu = Math.max(-C.leadMax, Math.min(C.leadMax, h.vu * C.leadK));
+  const lv = Math.max(-C.leadMax * 0.5, Math.min(C.leadMax * 0.5, h.vv * C.leadK * 0.5));
+  cam.leadU += (lu - cam.leadU) * kl;
+  cam.leadV += (lv - cam.leadV) * kl;
+  const f = followTarget(g);
+  const k = 1 - Math.exp(-C.follow * dt);
+  cam.u += (f.u - cam.u) * k;
+  cam.v += (f.v - cam.v) * k;
+}
+
+/** Один шаг логики. */
+export function update(g: Game, dt: number): void {
+  g.time += dt;
+  if (g.phase === 'intro') {
+    g.introT += dt;
+    if (g.introT >= CFG.intro.duration) {
+      g.phase = 'play';
+    }
+    updateCamera(g, dt);
+    return;
+  }
+  if (!g.chest.opened) g.playTime += dt;
+  updateHero(g, dt);
+  updateAllies(g, dt);
+  updateProjectiles(g, dt);
+  updateTrees(g, dt);
+  updateBills(g, dt);
+  updateStations(g, dt);
+  updateChest(g, dt);
+  updateNeedHint(g);
+  updateEffects(g, dt);
+  if (g.phase === 'won') g.winT += dt;
+
+  // Счётчик плавно догоняет реальное значение.
+  const diff = g.money - g.moneyShown;
+  if (Math.abs(diff) < 1) g.moneyShown = g.money;
+  else g.moneyShown += diff * Math.min(1, dt * 9) + Math.sign(diff) * Math.min(Math.abs(diff), 40 * dt);
+  g.moneyPop = Math.max(0, g.moneyPop - dt * 5);
+  g.flash = Math.max(0, g.flash - dt);
+  updateCamera(g, dt);
+}
+
+export interface HintTarget {
+  u: number;
+  v: number;
+  chest: boolean;
+  /** Подсказка «не хватает силы»: площадка может быть ещё не по карману. */
+  need?: boolean;
+}
+
+/** Станция «пройдена», если куплено что-то дальше или герой ушёл на две станции вперёд. */
+function stationRelevant(g: Game, st: Station): boolean {
+  const sts = g.stations;
+  if (st.bought) return false;
+  if (sts.some((s) => s.i > st.i && s.bought)) return false;
+  const far = st.i + 2 < sts.length ? sts[st.i + 2].u : Infinity;
+  return g.hero.u <= far + 60;
+}
+
+/** Сила героя: максимум из уровня оружия и уровней союзников. */
+export function powerLevel(g: Game): number {
+  let p = g.hero.level;
+  for (const a of g.allies) p = Math.max(p, a.level);
+  return p;
+}
+
+/**
+ * Защёлка подсказки «нужно улучшение»: герой упёрся в дерево зоны, для которой слаб
+ * (уровень L рассчитан на зону L-1). Сбрасывается покупкой.
+ */
+function updateNeedHint(g: Game): void {
+  const h = g.hero;
+  const t = h.target;
+  if (g.needHint || !t || g.chest.opened) return;
+  if (t.zone > powerLevel(g) && Math.hypot(t.u - h.u, t.v - h.v) < 90) {
+    if (g.stations.some((st) => stationRelevant(g, st))) g.needHint = true;
+  }
+}
+
+/** Куда указывает стрелка: ближайшая доступная площадка, затем сундук. */
+export function hintTarget(g: Game): HintTarget | null {
+  if (g.phase !== 'play' || g.chest.opened) return null;
+  const h = g.hero;
+  let best: HintTarget | null = null;
+  let bd = Infinity;
+  for (const st of g.stations) {
+    if (!stationRelevant(g, st)) continue;
+    for (const p of st.pads) {
+      if (p.state !== PAD_ACTIVE) continue;
+      const rem = p.price - p.paid;
+      if (rem <= 0 || g.money < rem) continue;
+      const d = Math.hypot(p.u - h.u, p.v - h.v);
+      if (d < bd) {
+        bd = d;
+        best = { u: p.u, v: p.v, chest: false };
+      }
+    }
+  }
+  const c = g.chest;
+  const chestOk = g.money >= c.price - c.paid;
+  const nearChest = Math.hypot(c.u - h.u, c.v - h.v) < 450;
+  if (chestOk && (!best || nearChest)) return { u: c.u, v: c.v, chest: true };
+  if (best || !g.needHint) return best;
+  // «Нужно улучшение»: самая дешёвая из актуальных станций, ближайшая площадка на ней.
+  let need: Station | null = null;
+  let rem = Infinity;
+  for (const st of g.stations) {
+    if (!stationRelevant(g, st)) continue;
+    const r = Math.min(...st.pads.map((p) => p.price - p.paid));
+    if (r < rem) {
+      rem = r;
+      need = st;
+    }
+  }
+  if (!need) return null;
+  let pad = need.pads[0];
+  for (const p of need.pads) {
+    if (Math.hypot(p.u - h.u, p.v - h.v) < Math.hypot(pad.u - h.u, pad.v - h.v)) pad = p;
+  }
+  return { u: pad.u, v: pad.v, chest: false, need: true };
+}

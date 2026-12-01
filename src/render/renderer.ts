@@ -1,0 +1,639 @@
+import { CFG, COLORS, FONT, OUTLINE_PX } from '../config';
+import { hintTarget, type Game } from '../state';
+import { ALIVE, DEAD, DYING, SPECIES, lowerBound, type Tree } from '../entities/trees';
+import { B_REST, type Bill } from '../entities/money';
+import { PAD_ACTIVE, PAD_GONE, type Pad } from '../entities/stations';
+import { P_COIN, P_CONFETTI, P_LEAF, P_SMOKE, P_STAR } from '../entities/effects';
+import { rocketZ } from '../entities/projectiles';
+import { fmt, easeOutCubic } from '../util';
+import { scrX, scrY } from '../proj';
+import { GroundCache } from './ground';
+import { SpriteBank, drawBill } from './sprites';
+import { drawAlly, drawChest, drawHero } from './characters';
+import { coin, starPath, text } from './util';
+import { drawHud, type UiRects } from './hud';
+import type { Input } from '../input';
+
+const K_TREE = 0;
+const K_HERO = 1;
+const K_ALLY = 2;
+const K_CHEST = 3;
+
+interface Item {
+  y: number;
+  x: number;
+  k: number;
+  i: number;
+  deco: boolean;
+}
+
+export class Renderer {
+  bank = new SpriteBank();
+  private ground = new GroundCache();
+  ui: UiRects = { sound: { x: 0, y: 0, w: 0, h: 0 }, replay: null };
+  private items: Item[] = [];
+  private pool: Item[] = [];
+
+  constructor(private ctx: CanvasRenderingContext2D) {}
+
+  draw(g: Game, input: Input, dpr: number): void {
+    const ctx = this.ctx;
+    const cam = g.cam;
+    const S = cam.S;
+    const W = cam.W;
+    const H = cam.H;
+    const time = g.time;
+    this.bank.ensure(S, dpr);
+
+    ctx.globalAlpha = 1;
+    this.ground.draw(ctx, g, dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+    const [vu0, vu1] = cam.visibleU();
+    const m = cam.worldMatrix(dpr);
+
+    // --- Площадки и кольцо сундука (на земле, повёрнуты с миром) ---
+    for (const st of g.stations) {
+      if (st.u < vu0 - 150 || st.u > vu1 + 150) continue;
+      for (const p of st.pads) this.drawPad(p, m, S, time);
+    }
+    this.drawChestRing(g, m, S, time);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+    // --- Лежащие купюры ---
+    for (const b of g.bills) if (b.state === B_REST) this.drawBillObj(b, g, dpr);
+
+    // --- Сортируемые объекты: отсечение, затем сортировка по экранному Y ---
+    const items = this.items;
+    items.length = 0;
+    let used = 0;
+    const push = (x: number, y: number, k: number, i: number, deco: boolean): void => {
+      let it = this.pool[used];
+      if (!it) it = this.pool[used] = { x: 0, y: 0, k: 0, i: 0, deco: false };
+      used++;
+      it.x = x;
+      it.y = y;
+      it.k = k;
+      it.i = i;
+      it.deco = deco;
+      items.push(it);
+    };
+    const mx = 70 * S;
+    const inView = (x: number, y: number, top: number): boolean => x > -mx && x < W + mx && y > -20 * S && y < H + top * S;
+    const trees = g.trees;
+    for (let i = lowerBound(trees, vu0 - 80); i < trees.length; i++) {
+      const t = trees[i];
+      if (t.u > vu1 + 80) break;
+      if (t.state === DEAD) continue;
+      const x = cam.sx(t.u, t.v);
+      const y = cam.sy(t.u, t.v);
+      if (inView(x, y, 130)) push(x, y, K_TREE, i, false);
+    }
+    for (let i = 0; i < g.deco.length; i++) {
+      const t = g.deco[i];
+      if (t.u < vu0 - 80 || t.u > vu1 + 80) continue;
+      const x = cam.sx(t.u, t.v);
+      const y = cam.sy(t.u, t.v);
+      if (inView(x, y, 130)) push(x, y, K_TREE, i, true);
+    }
+    const h = g.hero;
+    push(cam.sx(h.u, h.v), cam.sy(h.u, h.v), K_HERO, 0, false);
+    g.allies.forEach((a, i) => {
+      const x = cam.sx(a.u, a.v);
+      const y = cam.sy(a.u, a.v);
+      if (inView(x, y, 60)) push(x, y, K_ALLY, i, false);
+    });
+    {
+      const c = g.chest;
+      const x = cam.sx(c.u, c.v);
+      const y = cam.sy(c.u, c.v);
+      if (inView(x, y, 120)) push(x, y, K_CHEST, 0, false);
+    }
+    items.sort((a, b) => a.y - b.y);
+
+    for (const it of items) {
+      if (it.k === K_TREE) this.drawTree(it.deco ? g.deco[it.i] : g.trees[it.i], it.x, it.y, S, dpr);
+      else if (it.k === K_HERO) drawHero(ctx, h, it.x, it.y, S, dpr, time);
+      else if (it.k === K_ALLY) drawAlly(ctx, g.allies[it.i], it.x, it.y, S, dpr, time);
+      else drawChest(ctx, it.x, it.y, S, dpr, g.chest.opened ? easeOutCubic(Math.min(1, g.chest.openT / 0.45)) : 0, time);
+    }
+    // Силуэт героя просвечивает сквозь кроны, стоящие перед ним.
+    ctx.globalAlpha = 0.32;
+    drawHero(ctx, h, cam.sx(h.u, h.v), cam.sy(h.u, h.v), S, dpr, time);
+    ctx.globalAlpha = 1;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+    // --- Полоски HP ---
+    for (const it of items) {
+      if (it.k !== K_TREE || it.deco) continue;
+      const t = g.trees[it.i];
+      if (!t.bar || t.state !== ALIVE) continue;
+      const top = SPECIES[t.species].top * t.scale;
+      const bw = 44 * S;
+      const bh = Math.max(5, 7 * S);
+      const bx = it.x - bw / 2;
+      const by = it.y - (top + 10) * S;
+      ctx.fillStyle = COLORS.outline;
+      ctx.beginPath();
+      ctx.roundRect(bx - 2, by - 2, bw + 4, bh + 4, 3);
+      ctx.fill();
+      const f = Math.max(0, t.hp / t.maxHp);
+      ctx.fillStyle = f > 0.5 ? '#7ee05a' : f > 0.25 ? '#ffd23f' : '#ff5a4a';
+      ctx.fillRect(bx, by, bw * f, bh);
+      ctx.fillStyle = 'rgba(255,255,255,0.35)';
+      ctx.fillRect(bx, by, bw * f, bh * 0.35);
+    }
+
+    // --- Снаряды ---
+    this.drawBullets(g, dpr);
+    this.drawRockets(g, dpr);
+
+    // --- Взрывы ---
+    for (const b of g.blasts) {
+      const k = b.t / b.dur;
+      const x = cam.sx(b.u, b.v);
+      const y = cam.sy(b.u, b.v) - 14 * S;
+      const R = CFG.ally.blast * S * (0.55 + 0.45 * easeOutCubic(k));
+      const gr = ctx.createRadialGradient(x, y, 0, x, y, R);
+      gr.addColorStop(0, `rgba(255,90,50,${0.85 * (1 - k)})`);
+      gr.addColorStop(0.55, `rgba(255,60,40,${0.45 * (1 - k)})`);
+      gr.addColorStop(1, 'rgba(255,40,30,0)');
+      ctx.fillStyle = gr;
+      ctx.beginPath();
+      ctx.arc(x, y, R, 0, Math.PI * 2);
+      ctx.fill();
+      const sr = 30 * S * (0.6 + 0.6 * easeOutCubic(Math.min(1, k * 1.6)));
+      ctx.globalAlpha = Math.max(0, 1 - k * k);
+      starPath(ctx, x, y, sr, sr * 0.36, 8, b.rot + k * 0.6);
+      ctx.fillStyle = '#ffffff';
+      ctx.fill();
+      ctx.globalAlpha = 1;
+    }
+
+    // --- Кольца покупок ---
+    for (const r of g.rings) {
+      const k = r.t / r.dur;
+      const rad = (r.r0 + (r.r1 - r.r0) * easeOutCubic(k)) * S;
+      ctx.globalAlpha = 1 - k;
+      ctx.strokeStyle = r.color;
+      ctx.lineWidth = r.width * (1 - k * 0.6);
+      ctx.beginPath();
+      ctx.arc(cam.sx(r.u, r.v), cam.sy(r.u, r.v), rad, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+
+    // --- Летящие купюры и оплата ---
+    for (const b of g.bills) if (b.state !== B_REST) this.drawBillObj(b, g, dpr);
+    for (const p of g.payFx) {
+      const k = p.t / p.dur;
+      const u = p.u0 + (p.u1 - p.u0) * k;
+      const v = p.v0 + (p.v1 - p.v0) * k;
+      const z = 20 + Math.sin(k * Math.PI) * 46;
+      this.billAt(cam.sx(u, v), cam.sy(u, v) - z * S, p.rot + k * 6, S, dpr, 1);
+    }
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+    // --- Частицы ---
+    this.drawParticles(g);
+
+    // --- Стрелка-подсказка ---
+    this.drawArrow(g, time);
+
+    // --- Цифры урона и надписи ---
+    const fsz = Math.max(0.85, S);
+    for (const n of g.nums) {
+      const k = n.t / CFG.damage.numberLife;
+      const x = cam.sx(n.u, n.v) + n.dx * S;
+      const y = cam.sy(n.u, n.v) - (n.z + 46 * easeOutCubic(k)) * S;
+      const pop = k < 0.12 ? 1 + (1 - k / 0.12) * 0.45 : 1;
+      ctx.globalAlpha = Math.max(0, 1 - k * k);
+      const size = (n.crit ? 20 : 14) * fsz * pop;
+      text(ctx, n.text, x, y, size, n.crit ? COLORS.crit : '#ffffff', { lw: size * 0.24 });
+    }
+    for (const t of g.texts) {
+      const k = t.t / t.dur;
+      const x = cam.sx(t.u, t.v);
+      const y = cam.sy(t.u, t.v) - (t.z + 40 * easeOutCubic(k)) * S;
+      const pop = k < 0.15 ? 0.6 + (k / 0.15) * 0.4 : 1;
+      ctx.globalAlpha = k > 0.7 ? Math.max(0, 1 - (k - 0.7) / 0.3) : 1;
+      const size = t.size * fsz * pop;
+      text(ctx, t.text, x, y, size, t.color, { lw: size * 0.22 });
+    }
+    ctx.globalAlpha = 1;
+
+    // --- Ценник сундука ---
+    this.drawChestTag(g, S, time);
+
+    // --- HUD ---
+    drawHud(ctx, g, input, this.ui, this.bank, dpr);
+  }
+
+  private drawTree(t: Tree, x: number, y: number, S: number, dpr: number): void {
+    const sp = this.bank.trees[t.species][t.variant];
+    let sx = t.scale;
+    let sy = t.scale;
+    if (t.hitT > 0) {
+      const k = t.hitT / CFG.trees.hitT;
+      const w = Math.sin((1 - k) * Math.PI * 2.2) * k * 0.13;
+      sx *= 1 + w;
+      sy *= 1 - w;
+    }
+    if (t.state === DYING) {
+      const k = t.dieT / CFG.trees.dieT;
+      sx *= k;
+      sy *= k;
+    }
+    if (sx <= 0.001) return;
+    const fl = t.flip ? -1 : 1;
+    this.ctx.setTransform(dpr * sx * fl, 0, 0, dpr * sy, dpr * x, dpr * (y - t.lift * S));
+    this.ctx.drawImage(sp.c, -sp.ax * S, -sp.ay * S, sp.w * S, sp.h * S);
+  }
+
+  private drawPad(p: Pad, m: number[], S: number, time: number): void {
+    if (p.state === PAD_GONE) return;
+    const ctx = this.ctx;
+    let sc = 1;
+    let white = 0;
+    if (p.state !== PAD_ACTIVE) {
+      if (p.bought) {
+        const k = 1 - p.vt / 0.42; // 0 -> 1
+        sc = k < 0.35 ? 1 + (k / 0.35) * 0.18 : 1.18 * (1 - (k - 0.35) / 0.65);
+        white = 1 - k;
+      } else {
+        sc = Math.max(0, p.vt / CFG.stations.vanishT);
+      }
+    } else if (p.on) {
+      sc = 1 + Math.sin(time * 14) * 0.025;
+    }
+    if (sc <= 0.01) return;
+    ctx.setTransform(m[0], m[1], m[2], m[3], m[4], m[5]);
+    ctx.translate(p.u, p.v);
+    ctx.scale(sc, sc);
+    const hs = CFG.stations.padSize / 2;
+    ctx.beginPath();
+    ctx.roundRect(-hs, -hs, hs * 2, hs * 2, 14);
+    ctx.fillStyle = COLORS.pad;
+    ctx.globalAlpha = 0.93;
+    ctx.fill();
+    ctx.globalAlpha = 1;
+    const frac = p.paid / p.price;
+    if (frac > 0) {
+      ctx.save();
+      ctx.clip();
+      ctx.fillStyle = COLORS.padFill;
+      ctx.fillRect(-hs, hs - hs * 2 * frac, hs * 2, hs * 2 * frac);
+      ctx.restore();
+    }
+    ctx.lineWidth = 3.4 / S;
+    ctx.strokeStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.roundRect(-hs, -hs, hs * 2, hs * 2, 14);
+    ctx.stroke();
+    ctx.lineWidth = 1.6 / S;
+    ctx.strokeStyle = 'rgba(255,255,255,0.4)';
+    ctx.beginPath();
+    ctx.roundRect(-hs + 6, -hs + 6, hs * 2 - 12, hs * 2 - 12, 10);
+    ctx.stroke();
+
+    // Иконка
+    const ink = frac > 0.55 ? COLORS.outline : '#ffffff';
+    ctx.fillStyle = ink;
+    if (p.kind === 'ally') {
+      ctx.beginPath();
+      ctx.arc(0, -15, 10.5, 0, Math.PI * 2);
+      ctx.moveTo(-11 + 5, -24);
+      ctx.arc(-9, -23, 5, 0, Math.PI * 2);
+      ctx.moveTo(14, -24);
+      ctx.arc(9, -23, 5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.ellipse(0, 6, 15, 9, 0, Math.PI, 0);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillRect(16, -14, 10, 3.4);
+      ctx.fillRect(19.3, -17.3, 3.4, 10);
+    } else {
+      ctx.beginPath();
+      ctx.roundRect(-18, -22, 28, 10, 3);
+      ctx.roundRect(8, -20.5, 12, 6.5, 1.5);
+      ctx.fill();
+      ctx.save();
+      ctx.translate(-12, -13);
+      ctx.rotate(0.25);
+      ctx.beginPath();
+      ctx.roundRect(-1, -2, 8, 15, 2.5);
+      ctx.fill();
+      ctx.restore();
+      ctx.beginPath();
+      ctx.roundRect(-3, -12, 6, 6, 2);
+      ctx.fill();
+    }
+    // Цена
+    const label = fmt(p.price - p.paid);
+    ctx.font = `900 17px ${FONT}`;
+    const tw = ctx.measureText(label).width;
+    const total = tw + 22;
+    const x0 = -total / 2;
+    ctx.save();
+    ctx.translate(x0 + 9, 22);
+    drawBill(ctx, OUTLINE_PX / S);
+    ctx.restore();
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.lineJoin = 'round';
+    ctx.lineWidth = 4 / S;
+    ctx.strokeStyle = COLORS.outline;
+    ctx.strokeText(label, x0 + 22, 23);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillText(label, x0 + 22, 23);
+
+    if (white > 0) {
+      ctx.globalAlpha = white * 0.85;
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.roundRect(-hs, -hs, hs * 2, hs * 2, 14);
+      ctx.fill();
+      ctx.globalAlpha = 1;
+    }
+  }
+
+  private drawChestRing(g: Game, m: number[], S: number, time: number): void {
+    const c = g.chest;
+    const ctx = this.ctx;
+    const fade = c.opened ? Math.max(0, 1 - c.openT / 0.5) : 1;
+    if (fade <= 0) return;
+    ctx.setTransform(m[0], m[1], m[2], m[3], m[4], m[5]);
+    const R = CFG.chest.ring;
+    ctx.globalAlpha = fade;
+    ctx.beginPath();
+    ctx.arc(c.u, c.v, R, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(126,224,90,0.18)';
+    ctx.fill();
+    ctx.lineWidth = 6.5 / S;
+    ctx.strokeStyle = COLORS.outline;
+    ctx.stroke();
+    ctx.lineWidth = 4 / S;
+    ctx.strokeStyle = '#7ee05a';
+    ctx.stroke();
+    if (c.paid > 0) {
+      ctx.beginPath();
+      ctx.arc(c.u, c.v, R, -Math.PI / 2, -Math.PI / 2 + (Math.PI * 2 * c.paid) / c.price);
+      ctx.lineWidth = 6 / S;
+      ctx.strokeStyle = COLORS.yellow;
+      ctx.stroke();
+    }
+    ctx.setLineDash([14, 12]);
+    ctx.lineDashOffset = -time * 30;
+    ctx.beginPath();
+    ctx.arc(c.u, c.v, R - 10, 0, Math.PI * 2);
+    ctx.lineWidth = 2.4 / S;
+    ctx.strokeStyle = 'rgba(255,255,255,0.65)';
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.globalAlpha = 1;
+  }
+
+  private drawChestTag(g: Game, S: number, time: number): void {
+    const c = g.chest;
+    if (c.opened) return;
+    const ctx = this.ctx;
+    const cam = g.cam;
+    const x = cam.sx(c.u, c.v);
+    const y = cam.sy(c.u, c.v) - 74 * S + Math.sin(time * 3) * 3 * S;
+    if (x < -100 || x > cam.W + 100 || y < -60 || y > cam.H + 120) return;
+    const sz = Math.max(15, 21 * S);
+    const label = fmt(c.price - c.paid);
+    ctx.font = `900 ${sz}px ${FONT}`;
+    const tw = ctx.measureText(label).width;
+    const pw = tw + sz * 2.4;
+    const ph = sz * 1.7;
+    ctx.beginPath();
+    ctx.roundRect(x - pw / 2, y - ph / 2, pw, ph, ph / 2);
+    ctx.fillStyle = '#fff6e0';
+    ctx.fill();
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = COLORS.outline;
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(x - 7, y + ph / 2 - 1);
+    ctx.lineTo(x, y + ph / 2 + 8);
+    ctx.lineTo(x + 7, y + ph / 2 - 1);
+    ctx.fillStyle = '#fff6e0';
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillRect(x - 6, y + ph / 2 - 3, 12, 3);
+    const k = sz / 15;
+    ctx.save();
+    ctx.translate(x - pw / 2 + sz * 1.05, y);
+    ctx.scale(k * 0.95, k * 0.95);
+    drawBill(ctx, 2);
+    ctx.restore();
+    text(ctx, label, x + sz * 0.62, y + 1, sz, COLORS.outline, { stroke: null });
+  }
+
+  private billAt(x: number, y: number, rot: number, S: number, dpr: number, flat: number): void {
+    const sp = this.bank.bill;
+    const c = Math.cos(rot);
+    const s = Math.sin(rot);
+    const k = dpr * S * 1.05;
+    this.ctx.setTransform(k * c * flat, k * s * flat, -k * s, k * c, dpr * x, dpr * y);
+    this.ctx.drawImage(sp.c, -sp.ax, -sp.ay, sp.w, sp.h);
+  }
+
+  private drawBillObj(b: Bill, g: Game, dpr: number): void {
+    const cam = g.cam;
+    const S = cam.S;
+    const x = cam.sx(b.u, b.v);
+    const y = cam.sy(b.u, b.v) - b.z * S;
+    if (x < -30 || x > cam.W + 30 || y < -30 || y > cam.H + 30) return;
+    const flat = b.state === B_REST ? 1 : 0.35 + 0.65 * Math.abs(Math.cos(b.rot * 1.3));
+    this.billAt(x, y, b.rot, S, dpr, flat);
+  }
+
+  private drawBullets(g: Game, dpr: number): void {
+    const ctx = this.ctx;
+    const cam = g.cam;
+    const S = cam.S;
+    const hgt = CFG.bullet.height * S;
+    ctx.lineWidth = 1.6;
+    ctx.strokeStyle = COLORS.outline;
+    for (const b of g.bullets) {
+      if (b.delay > 0) continue;
+      const x = cam.sx(b.u, b.v);
+      const y = cam.sy(b.u, b.v) - hgt;
+      const dx = scrX(b.du, b.dv);
+      const dy = scrY(b.du, b.dv);
+      const W = CFG.weapons[b.level];
+      const L = (14 + b.level * 2.5) * S;
+      const r = (2.8 + b.level * 0.45) * S;
+      ctx.setTransform(dpr * dx, dpr * dy, -dpr * dy, dpr * dx, dpr * x, dpr * y);
+      ctx.beginPath();
+      ctx.moveTo(-L, 0);
+      ctx.quadraticCurveTo(-L * 0.25, -r, 0, -r);
+      ctx.arc(0, 0, r, -Math.PI / 2, Math.PI / 2);
+      ctx.quadraticCurveTo(-L * 0.25, r, -L, 0);
+      ctx.closePath();
+      ctx.fillStyle = W.color;
+      ctx.fill();
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.ellipse(-r * 0.6, 0, L * 0.35, r * 0.45, 0, 0, Math.PI * 2);
+      ctx.fillStyle = W.core;
+      ctx.fill();
+    }
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+
+  private drawRockets(g: Game, dpr: number): void {
+    const ctx = this.ctx;
+    const cam = g.cam;
+    const S = cam.S;
+    for (const r of g.rockets) {
+      const x = cam.sx(r.u, r.v);
+      const y = cam.sy(r.u, r.v) - rocketZ(r) * S;
+      const dx = scrX(r.du, r.dv);
+      const dy = scrY(r.du, r.dv);
+      ctx.setTransform(dpr * dx * S, dpr * dy * S, -dpr * dy * S, dpr * dx * S, dpr * x, dpr * y);
+      ctx.lineWidth = OUTLINE_PX / S;
+      ctx.strokeStyle = COLORS.outline;
+      ctx.lineJoin = 'round';
+      // огонь
+      ctx.beginPath();
+      ctx.moveTo(-9, -2.6);
+      ctx.lineTo(-17 - Math.sin(r.t * 60) * 3, 0);
+      ctx.lineTo(-9, 2.6);
+      ctx.fillStyle = '#ffb03a';
+      ctx.fill();
+      // стабилизаторы
+      ctx.beginPath();
+      ctx.moveTo(-8, -3);
+      ctx.lineTo(-12, -7);
+      ctx.lineTo(-4, -3);
+      ctx.moveTo(-8, 3);
+      ctx.lineTo(-12, 7);
+      ctx.lineTo(-4, 3);
+      ctx.fillStyle = '#d93a3a';
+      ctx.fill();
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.roundRect(-9, -3.6, 16, 7.2, 3.6);
+      ctx.fillStyle = '#f2f2f2';
+      ctx.fill();
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(4, -3.5);
+      ctx.quadraticCurveTo(11, 0, 4, 3.5);
+      ctx.closePath();
+      ctx.fillStyle = '#e0453a';
+      ctx.fill();
+      ctx.stroke();
+    }
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+
+  private drawParticles(g: Game): void {
+    const ctx = this.ctx;
+    const cam = g.cam;
+    const S = cam.S;
+    ctx.lineWidth = 1.4;
+    ctx.strokeStyle = COLORS.outline;
+    for (const p of g.parts) {
+      const x = cam.sx(p.u, p.v);
+      const y = cam.sy(p.u, p.v) - p.z * S;
+      if (x < -20 || x > cam.W + 20 || y < -20 || y > cam.H + 20) continue;
+      const k = p.life / p.max;
+      const s = p.size * S;
+      if (p.kind === P_SMOKE) {
+        ctx.globalAlpha = 0.55 * k;
+        ctx.fillStyle = p.color;
+        ctx.beginPath();
+        ctx.arc(x, y, s * (1.6 - k * 0.6), 0, Math.PI * 2);
+        ctx.fill();
+        continue;
+      }
+      ctx.globalAlpha = Math.min(1, k * 2.5);
+      if (p.kind === P_LEAF) {
+        ctx.beginPath();
+        ctx.ellipse(x, y, s, s * 0.55, p.rot, 0, Math.PI * 2);
+        ctx.fillStyle = p.color;
+        ctx.fill();
+        ctx.stroke();
+      } else if (p.kind === P_CONFETTI) {
+        const c = Math.cos(p.rot);
+        const sn = Math.sin(p.rot);
+        const w = s * Math.abs(Math.cos(p.rot * 1.7));
+        ctx.fillStyle = p.color;
+        ctx.beginPath();
+        ctx.moveTo(x + c * w - sn * s * 0.5, y + sn * w + c * s * 0.5);
+        ctx.lineTo(x - c * w - sn * s * 0.5, y - sn * w + c * s * 0.5);
+        ctx.lineTo(x - c * w + sn * s * 0.5, y - sn * w - c * s * 0.5);
+        ctx.lineTo(x + c * w + sn * s * 0.5, y + sn * w - c * s * 0.5);
+        ctx.closePath();
+        ctx.fill();
+      } else if (p.kind === P_STAR) {
+        starPath(ctx, x, y, s * 1.3, s * 0.5, 4, p.rot);
+        ctx.fillStyle = p.color;
+        ctx.fill();
+      } else if (p.kind === P_COIN) {
+        coin(ctx, x, y, s * 1.2);
+      } else {
+        ctx.fillStyle = p.color;
+        ctx.beginPath();
+        ctx.arc(x, y, s * 0.6, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  private drawArrow(g: Game, time: number): void {
+    const tg = hintTarget(g);
+    if (!tg) return;
+    const h = g.hero;
+    const cam = g.cam;
+    const S = cam.S;
+    const du = tg.u - h.u;
+    const dv = tg.v - h.v;
+    const dist = Math.hypot(du, dv);
+    if (dist < (tg.chest ? CFG.chest.ring - 10 : 40)) return;
+    const hx = cam.sx(h.u, h.v);
+    const hy = cam.sy(h.u, h.v) - 10 * S;
+    const tx = cam.sx(tg.u, tg.v);
+    const ty = cam.sy(tg.u, tg.v);
+    const ang = Math.atan2(ty - hy, tx - hx);
+    const pulse = Math.sin(time * 7);
+    const R = (CFG.arrow.dist + pulse * 6) * S;
+    const sc = S * (1.05 + pulse * 0.1);
+    const ctx = this.ctx;
+    ctx.save();
+    ctx.translate(hx + Math.cos(ang) * R, hy + Math.sin(ang) * R);
+    ctx.rotate(ang);
+    ctx.scale(sc, sc);
+    ctx.beginPath();
+    ctx.moveTo(18, 0);
+    ctx.lineTo(0, -15);
+    ctx.lineTo(0, -6.5);
+    ctx.lineTo(-16, -6.5);
+    ctx.lineTo(-16, 6.5);
+    ctx.lineTo(0, 6.5);
+    ctx.lineTo(0, 15);
+    ctx.closePath();
+    ctx.lineJoin = 'round';
+    ctx.lineWidth = 7 / sc;
+    ctx.strokeStyle = COLORS.outline;
+    ctx.stroke();
+    ctx.fillStyle = COLORS.yellow;
+    ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,0.55)';
+    ctx.beginPath();
+    ctx.moveTo(14, -1);
+    ctx.lineTo(1, -12);
+    ctx.lineTo(1, -4);
+    ctx.lineTo(-14, -4);
+    ctx.lineTo(-14, -1);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+}

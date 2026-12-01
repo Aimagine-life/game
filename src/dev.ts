@@ -1,0 +1,80 @@
+// Dev-хук window.__game для бота и отладки. В прод-сборку не попадает:
+// вызов стоит за `if (__DEV_HOOK__)`, который в проде заменяется на false.
+import { CFG } from './config';
+import { scrX, scrY } from './proj';
+import { skipIntro, hintTarget, type Game } from './state';
+import type { Input } from './input';
+import type { UiRects } from './render/hud';
+import { sfx } from './audio';
+
+export interface DevApi {
+  game: () => Game;
+  restart: (seed?: number) => void;
+  setPaused: (p: boolean) => void;
+  step: (n: number) => void;
+  render: () => void;
+  input: Input;
+  ui: () => UiRects;
+}
+
+export function installDevHook(api: DevApi): void {
+  const hook = {
+    CFG,
+    get g(): Game {
+      return api.game();
+    },
+    restart: (seed?: number) => api.restart(seed),
+    pause: (p = true) => api.setPaused(p),
+    /** n шагов логики по CFG.step. */
+    step: (n = 1) => api.step(n),
+    /** Прокрутить t секунд игрового времени. */
+    advance: (t: number) => api.step(Math.round(t / CFG.step)),
+    render: () => api.render(),
+    skipIntro: () => skipIntro(api.game()),
+    teleport: (u: number, v: number) => {
+      const g = api.game();
+      g.hero.u = u;
+      g.hero.v = v;
+    },
+    give: (n: number) => {
+      api.game().money += n;
+    },
+    /** Ввод в экранных координатах (как джойстик); null — снять. */
+    setMove: (x: number | null, y = 0) => {
+      api.input.forced = x === null ? null : { x, y };
+    },
+    /** Ввод мировым направлением: пересчёт в экранные, как делает игрок пальцем. */
+    setMoveWorld: (du: number, dv: number) => {
+      const x = scrX(du, dv);
+      const y = scrY(du, dv);
+      const d = Math.hypot(x, y);
+      api.input.forced = d < 1e-6 ? { x: 0, y: 0 } : { x: x / d, y: y / d };
+    },
+    hint: () => hintTarget(api.game()),
+    /** Экранные прямоугольники кнопок (звук, «Сыграть ещё раз»). */
+    ui: () => api.ui(),
+    soundOn: () => !sfx.muted,
+    /** Экранная позиция героя. */
+    heroScreen: () => {
+      const g = api.game();
+      return { x: g.cam.sx(g.hero.u, g.hero.v), y: g.cam.sy(g.hero.u, g.hero.v) };
+    },
+    info: () => {
+      const g = api.game();
+      return {
+        phase: g.phase,
+        u: g.hero.u,
+        v: g.hero.v,
+        money: g.money,
+        earned: g.earned,
+        level: g.hero.level,
+        allies: g.allies.map((a) => a.level),
+        playTime: g.playTime,
+        purchases: g.stats.purchases.slice(),
+        trees: g.stats.trees,
+        opened: g.chest.opened,
+      };
+    },
+  };
+  (window as unknown as { __game: typeof hook }).__game = hook;
+}
