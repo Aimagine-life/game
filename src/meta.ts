@@ -1,8 +1,9 @@
-// Мета-прогресс: монеты, звёзды за уровни, постоянная прокачка бобра в «Мастерской».
+// Мета-прогресс: монеты, звёзды за уровни, арсенал и постоянная прокачка бобра в «Мастерской».
 // Сохраняется в этом браузере (localStorage); без хранилища игра работает, но не помнит прогресс.
 import type { LevelDef } from './levels';
+import { WEAPONS, WEAPON_IDS, WEAPON_MAX_LEVEL, WLV_DMG, WLV_RATE, weaponUpCost, type WeaponId } from './arsenal';
 
-export type UpgId = 'hp' | 'dmg' | 'rate' | 'speed' | 'cash';
+export type UpgId = 'hp' | 'speed' | 'cash';
 
 export interface UpgDef {
   id: UpgId;
@@ -15,13 +16,11 @@ export interface UpgDef {
   /** текст эффекта для уровня lvl */
   effect: (lvl: number) => string;
   /** иконка — один из перков (переиспользуем картинки) */
-  icon: 'hide' | 'heavy' | 'rapid' | 'paws' | 'greed';
+  icon: 'hide' | 'paws' | 'greed';
 }
 
 export const UPGRADES: UpgDef[] = [
   { id: 'hp', name: 'Крепкая шкура', max: 8, step: 12, base: 60, effect: (l) => `+${l * 12} здоровья`, icon: 'hide' },
-  { id: 'dmg', name: 'Острые пули', max: 10, step: 0.08, base: 70, effect: (l) => `+${l * 8}% урона`, icon: 'heavy' },
-  { id: 'rate', name: 'Ловкие лапы', max: 8, step: 0.05, base: 70, effect: (l) => `+${l * 5}% скорострельности`, icon: 'rapid' },
   { id: 'speed', name: 'Быстрый бег', max: 6, step: 0.04, base: 50, effect: (l) => `+${l * 4}% скорости`, icon: 'paws' },
   { id: 'cash', name: 'Заначка', max: 6, step: 150, base: 50, effect: (l) => `+${l * 150} денег на старте`, icon: 'greed' },
 ];
@@ -34,6 +33,9 @@ export interface Save {
   /** лучшие звёзды по уровням (0 — не пройден) */
   stars: Record<string, number>;
   upg: Record<UpgId, number>;
+  /** оружие в лапах и уровни оружия (0 — ещё не открыто, 1–10 — прокачка) */
+  weapon: WeaponId;
+  wlv: Record<WeaponId, number>;
   /** уже показанные окна-подсказки (враги, механики) */
   seen: string[];
 }
@@ -41,7 +43,19 @@ export interface Save {
 const KEY = 'lesoproryv.save.v1';
 
 function empty(): Save {
-  return { coins: 0, level: 1, xp: 0, stars: {}, upg: { hp: 0, dmg: 0, rate: 0, speed: 0, cash: 0 }, seen: [] };
+  const wlv = Object.fromEntries(WEAPON_IDS.map((id) => [id, id === 'cone' ? 1 : 0])) as Record<WeaponId, number>;
+  return { coins: 0, level: 1, xp: 0, stars: {}, upg: { hp: 0, speed: 0, cash: 0 }, weapon: 'cone', wlv, seen: [] };
+}
+
+/**
+ * Старые сохранения: «Острые пули» и «Ловкие лапы» были общими улучшениями. Теперь урон и скорострельность
+ * качаются у каждого оружия, поэтому купленное переходит в уровень Шишкострела — не слабее, чем было.
+ */
+function legacyConeLevel(dmg: number, rate: number): number {
+  const was = (1 + 0.08 * dmg) * (1 + 0.05 * rate);
+  let lvl = 1;
+  while (lvl < WEAPON_MAX_LEVEL && (1 + WLV_DMG * (lvl - 1)) * (1 + WLV_RATE * (lvl - 1)) < was - 1e-9) lvl++;
+  return lvl;
 }
 
 export function loadSave(): Save {
@@ -62,6 +76,17 @@ export function loadSave(): Save {
         if (typeof v === 'number') s.upg[u.id] = Math.max(0, Math.min(u.max, Math.floor(v)));
       }
     }
+    const old = (d.upg ?? {}) as Record<string, unknown>;
+    if (d.wlv && typeof d.wlv === 'object') {
+      for (const id of WEAPON_IDS) {
+        const v = (d.wlv as Record<string, unknown>)[id];
+        if (typeof v === 'number') s.wlv[id] = Math.max(0, Math.min(WEAPON_MAX_LEVEL, Math.floor(v)));
+      }
+    } else if (typeof old.dmg === 'number' || typeof old.rate === 'number') {
+      s.wlv.cone = legacyConeLevel(Math.max(0, Math.min(10, Number(old.dmg) || 0)), Math.max(0, Math.min(8, Number(old.rate) || 0)));
+    }
+    s.wlv.cone = Math.max(1, s.wlv.cone);
+    if (typeof d.weapon === 'string' && (WEAPON_IDS as readonly string[]).includes(d.weapon) && s.wlv[d.weapon as WeaponId] > 0) s.weapon = d.weapon as WeaponId;
     if (Array.isArray(d.seen)) s.seen = d.seen.filter((x): x is string => typeof x === 'string').slice(0, 64);
   } catch {
     /* хранилище недоступно */
@@ -94,6 +119,51 @@ export function buyUpgrade(s: Save, id: UpgId): boolean {
   return true;
 }
 
+// ---------- Арсенал ----------
+/** Можно ли открыть оружие: хватает монет и уровня бобра. */
+export function canUnlock(s: Save, id: WeaponId): boolean {
+  const w = WEAPONS[id];
+  return s.wlv[id] === 0 && s.level >= w.needLevel && s.coins >= w.price;
+}
+
+/** Открыть оружие и сразу взять его в лапы; true — открыто. */
+export function unlockWeapon(s: Save, id: WeaponId): boolean {
+  if (!canUnlock(s, id)) return false;
+  s.coins -= WEAPONS[id].price;
+  s.wlv[id] = 1;
+  s.weapon = id;
+  writeSave(s);
+  return true;
+}
+
+export function canUpgradeWeapon(s: Save, id: WeaponId): boolean {
+  const lvl = s.wlv[id];
+  return lvl > 0 && lvl < WEAPON_MAX_LEVEL && s.coins >= weaponUpCost(WEAPONS[id], lvl);
+}
+
+/** Поднять уровень оружия; true — куплено. */
+export function upgradeWeapon(s: Save, id: WeaponId): boolean {
+  if (!canUpgradeWeapon(s, id)) return false;
+  s.coins -= weaponUpCost(WEAPONS[id], s.wlv[id]);
+  s.wlv[id]++;
+  writeSave(s);
+  return true;
+}
+
+/** Взять открытое оружие в лапы; true — взято. */
+export function equipWeapon(s: Save, id: WeaponId): boolean {
+  if (s.wlv[id] <= 0 || s.weapon === id) return false;
+  s.weapon = id;
+  writeSave(s);
+  return true;
+}
+
+/** Есть ли в мастерской что купить прямо сейчас (для значка на кнопке). */
+export function shopHasOffer(s: Save): boolean {
+  if (UPGRADES.some((u) => s.upg[u.id] < u.max && s.coins >= upgCost(u, s.upg[u.id]))) return true;
+  return WEAPON_IDS.some((id) => canUnlock(s, id) || canUpgradeWeapon(s, id));
+}
+
 /** Множители и прибавки от мастерской для забега. */
 export interface MetaBonus {
   hp: number;
@@ -106,10 +176,11 @@ export interface MetaBonus {
 export function metaBonus(s: Save): MetaBonus {
   const get = (id: UpgId): number => s.upg[id] * UPGRADES.find((u) => u.id === id)!.step;
   const lv = s.level - 1;
+  const wl = Math.max(1, s.wlv[s.weapon]) - 1;
   return {
     hp: get('hp') + lv * LEVEL_HP,
-    dmg: (1 + get('dmg')) * (1 + lv * LEVEL_DMG),
-    rate: 1 + get('rate'),
+    dmg: (1 + WLV_DMG * wl) * (1 + lv * LEVEL_DMG),
+    rate: 1 + WLV_RATE * wl,
     speed: 1 + get('speed'),
     cash: get('cash'),
   };

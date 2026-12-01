@@ -122,7 +122,7 @@ export function fireRocket(g: Game, fromU: number, fromV: number, target: Tree, 
 }
 
 /** Первое живое дерево (или пень) на отрезке (u0,v0)-(u1,v1). */
-function firstTreeOnSegment(g: Game, u0: number, v0: number, u1: number, v1: number, r: number): Tree | null {
+export function firstTreeOnSegment(g: Game, u0: number, v0: number, u1: number, v1: number, r: number): Tree | null {
   const trees = g.trees;
   const lo = Math.min(u0, u1) - r;
   const hi = Math.max(u0, u1) + r;
@@ -172,38 +172,40 @@ function nearestOther(g: Game, u: number, v: number, range: number, exclude: Tre
   return best;
 }
 
-/** Эффекты перков при попадании пули: поджог и рикошет. */
-function onBulletHit(g: Game, b: Bullet, hit: Tree): void {
+/** Перк «Поджог»: попадание с уроном dmg поджигает цель. */
+export function applyBurnPerk(g: Game, hit: Tree, dmg: number): void {
   const P = CFG.perks;
-  if (g.perks.burn > 0 && hit.state === ALIVE) {
-    const dps = (b.dmg * P.burnK * g.perks.burn) / P.burnDur;
-    hit.burnDps = Math.max(hit.burnT > 0 ? hit.burnDps : 0, dps);
-    if (hit.burnT <= 0) hit.burnTick = 0.5;
-    hit.burnT = P.burnDur;
-  }
-  if (b.bounces > 0) {
-    const next = nearestOther(g, hit.u, hit.v, P.ricochetRange, hit);
-    if (next) {
-      const du = next.u - hit.u;
-      const dv = next.v - hit.v;
-      const d = Math.hypot(du, dv) || 1;
-      g.bullets.push({
-        u: hit.u + (du / d) * 26,
-        v: hit.v + (dv / d) * 26,
-        pu: hit.u,
-        pv: hit.v,
-        du: du / d,
-        dv: dv / d,
-        dmg: Math.max(1, Math.round(b.dmg * P.ricochetK)),
-        crit: false,
-        level: b.level,
-        target: next,
-        life: CFG.bullet.life,
-        delay: 0,
-        bounces: b.bounces - 1,
-      });
-    }
-  }
+  if (g.perks.burn <= 0 || hit.state !== ALIVE) return;
+  const dps = (dmg * P.burnK * g.perks.burn) / P.burnDur;
+  hit.burnDps = Math.max(hit.burnT > 0 ? hit.burnDps : 0, dps);
+  if (hit.burnT <= 0) hit.burnTick = 0.5;
+  hit.burnT = P.burnDur;
+}
+
+/** Перк «Рикошет»: от цели отскакивает пуля в соседнее дерево (bounces — сколько отскоков осталось). */
+export function ricochet(g: Game, hit: Tree, dmg: number, level: number, bounces: number): void {
+  const P = CFG.perks;
+  if (bounces <= 0) return;
+  const next = nearestOther(g, hit.u, hit.v, P.ricochetRange, hit);
+  if (!next) return;
+  const du = next.u - hit.u;
+  const dv = next.v - hit.v;
+  const d = Math.hypot(du, dv) || 1;
+  g.bullets.push({
+    u: hit.u + (du / d) * 26,
+    v: hit.v + (dv / d) * 26,
+    pu: hit.u,
+    pv: hit.v,
+    du: du / d,
+    dv: dv / d,
+    dmg: Math.max(1, Math.round(dmg * P.ricochetK)),
+    crit: false,
+    level,
+    target: next,
+    life: CFG.bullet.life,
+    delay: 0,
+    bounces: bounces - 1,
+  });
 }
 
 export function explode(g: Game, u: number, v: number, level: number): void {
@@ -266,7 +268,8 @@ export function updateProjectiles(g: Game, dt: number): void {
     }
     if (hit) {
       damageTree(g, hit, b.dmg, b.crit);
-      onBulletHit(g, b, hit);
+      applyBurnPerk(g, hit, b.dmg);
+      ricochet(g, hit, b.dmg, b.level, b.bounces);
       const W = CFG.weapons[b.level];
       spawnSparks(g, b.u, b.v, B.height, 3, [W.color, W.core], 120);
       continue;

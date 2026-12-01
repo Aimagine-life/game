@@ -4,6 +4,7 @@ import { sfx } from '../audio';
 import { addAlly } from './allies';
 import { spawnRing, spawnSparks, spawnText, P_STAR } from './effects';
 import { zoneOf } from './trees';
+import type { WeaponId } from '../arsenal';
 
 /** Счётчики взятых перков (стакаются). */
 export interface Perks {
@@ -180,7 +181,7 @@ export function choose(g: Game, i: number): void {
 }
 
 /** Что показать на плитке: картинка, название, описание, звёзды уровня. */
-export type CardArt = { kind: 'weapon'; level: number } | { kind: 'ally'; level: number } | { kind: 'perk'; id: PerkId };
+export type CardArt = { kind: 'weapon'; id: WeaponId; level: number } | { kind: 'ally'; level: number } | { kind: 'perk'; id: PerkId };
 
 export interface CardView {
   title: string;
@@ -203,7 +204,7 @@ export function cardView(g: Game, id: CardId, station: number): CardView {
     return {
       title: w.name,
       desc: `${w.dmg.toLocaleString('en-US')} урона × ${w.bullets} ${bulletsWord(w.bullets)} за залп`,
-      art: { kind: 'weapon', level },
+      art: { kind: 'weapon', id: g.hero.weapon, level },
       stars: level,
       owned: 0,
     };

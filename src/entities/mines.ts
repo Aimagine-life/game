@@ -4,8 +4,7 @@
 import { CFG } from '../config';
 import type { Game } from '../state';
 import { sfx } from '../audio';
-import { groundDist } from '../proj';
-import { ALIVE, K_BOSS, K_NORMAL, damageTree, lowerBound, type Tree } from './trees';
+import { K_BOSS, K_NORMAL, damageTree, targetsInRadius, type Tree } from './trees';
 import { spawnRing, spawnSparks, P_STAR } from './effects';
 
 export type MineKind = 'mineBlast' | 'mineFrost' | 'mineShock' | 'mineVoid';
@@ -26,26 +25,12 @@ export const MINE_COLORS: Record<MineKind, string> = {
   mineVoid: '#c77dff',
 };
 
-/** Все цели в наземном радиусе от точки (деревья, пни, босс). */
-function targetsIn(g: Game, u: number, v: number, R: number): Tree[] {
-  const out: Tree[] = [];
-  const trees = g.trees;
-  for (let i = lowerBound(trees, u - R - 20); i < trees.length && trees[i].u < u + R + 20; i++) {
-    const t = trees[i];
-    if (t.state === ALIVE && groundDist(t.u - u, t.v - v) < R) out.push(t);
-  }
-  for (const s of g.stumps) if (s.state === ALIVE && groundDist(s.u - u, s.v - v) < R) out.push(s);
-  const b = g.boss;
-  if (b && b.state === ALIVE && groundDist(b.u - u, b.v - v) < R + 50 * b.scale) out.push(b);
-  return out;
-}
-
 function detonate(g: Game, m: Mine): void {
   const M = CFG.mines;
   const n = g.perks[m.kind];
   const h = g.hero;
   const R = M.radius[m.kind];
-  const list = targetsIn(g, m.u, m.v, R);
+  const list = targetsInRadius(g, m.u, m.v, R);
   const col = MINE_COLORS[m.kind];
   spawnRing(g, m.u, m.v, 10, R, 0.4, col, 6);
   if (m.kind === 'mineBlast') {
@@ -122,7 +107,7 @@ export function updateMines(g: Game, dt: number): void {
   for (let i = 0; i < g.mines.length; i++) {
     const m = g.mines[i];
     m.t += dt;
-    if (m.t > M.arm && (m.t > M.fuse || targetsIn(g, m.u, m.v, M.radius[m.kind] * M.triggerK).length > 0)) {
+    if (m.t > M.arm && (m.t > M.fuse || targetsInRadius(g, m.u, m.v, M.radius[m.kind] * M.triggerK).length > 0)) {
       detonate(g, m);
       continue;
     }

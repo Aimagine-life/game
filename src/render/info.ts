@@ -11,7 +11,7 @@ import type { Hero } from '../entities/hero';
 import { drawCache, drawHero, drawStump } from './characters';
 import { drawPerkIcon } from './icons';
 import type { Sprite, SpriteBank } from './sprites';
-import { button, groundEllipse, plate, starPath, text } from './util';
+import { button, drawFlat, groundEllipse, plate, starPath, text } from './util';
 import type { Rect } from './hud';
 
 // ---------- кнопки мин ----------
@@ -63,10 +63,9 @@ export function drawMineButton(
     ctx.strokeStyle = col;
     ctx.stroke();
   }
-  ctx.globalAlpha = ready > 0 ? 1 : 0.45;
-  drawPerkIcon(ctx, kind, cx, cy + 1, r * 1.2, dpr, t);
+  if (ready > 0) drawPerkIcon(ctx, kind, cx, cy + 1, r * 1.2, dpr, t);
+  else drawFlat(ctx, dpr, { x: cx - r, y: cy - r, w: r * 2, h: r * 2 }, 0.45, (c, ox, oy) => drawPerkIcon(c, kind, cx - ox, cy + 1 - oy, r * 1.2, dpr, t));
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  ctx.globalAlpha = 1;
   if (ready > 0) {
     const bx = cx + r * 0.74;
     const by = cy - r * 0.74;

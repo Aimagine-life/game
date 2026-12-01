@@ -2,21 +2,37 @@
 import { COLORS, OUTLINE_PX } from '../config';
 import type { Ally } from '../entities/allies';
 import type { PerkId } from '../entities/perks';
-import { WEAPON_LEN, allyBody, weaponArt } from './characters';
+import { allyBody } from './characters';
+import type { WeaponId } from '../arsenal';
+import { WEAPON_ART, drawTrim, drawTrimBack, weaponOutline } from './weapons';
 
 const OUT = COLORS.outline;
 
-/** Оружие уровня level в текущей трансформации, по центру, слегка задрано вверх. */
-export function weaponLocal(ctx: CanvasRenderingContext2D, level: number, pxPerUnit: number, time: number): void {
-  const len = WEAPON_LEN[level] ?? 30;
+/** Ширина оружия для вписывания в плитку, юниты. */
+export function weaponSpan(id: WeaponId, tier: number): number {
+  return WEAPON_ART[id].len[tier] + 18;
+}
+
+/** Оружие id на ступени tier в текущей трансформации, по центру, слегка задрано вверх. trim — отделка 0–3. */
+export function weaponLocal(ctx: CanvasRenderingContext2D, id: WeaponId, tier: number, pxPerUnit: number, time: number, trim = 0): void {
+  const art = WEAPON_ART[id];
+  const len = art.len[tier];
+  const pen = (): void => {
+    ctx.lineWidth = weaponOutline(pxPerUnit);
+    ctx.strokeStyle = OUT;
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+  };
   ctx.save();
   ctx.rotate(-0.22);
   ctx.translate(-(len - 8) / 2, 0);
-  ctx.lineWidth = OUTLINE_PX / pxPerUnit;
-  ctx.strokeStyle = OUT;
-  ctx.lineJoin = 'round';
-  ctx.lineCap = 'round';
-  weaponArt(ctx, level, time * 4, time);
+  pen();
+  drawTrimBack(ctx, len, trim, time);
+  ctx.save();
+  art.draw(ctx, { tier, time, spin: time * 4, heat: 0 });
+  ctx.restore();
+  pen();
+  drawTrim(ctx, len, trim, time);
   ctx.restore();
 }
 
@@ -43,10 +59,10 @@ export function allyLocal(ctx: CanvasRenderingContext2D, level: number, pxPerUni
 }
 
 /** Иконка в экранных координатах: центр (cx,cy), размер size px. */
-export function drawWeaponIcon(ctx: CanvasRenderingContext2D, level: number, cx: number, cy: number, size: number, dpr: number, time: number): void {
-  const k = size / ((WEAPON_LEN[level] ?? 30) + 18);
+export function drawWeaponIcon(ctx: CanvasRenderingContext2D, id: WeaponId, tier: number, cx: number, cy: number, size: number, dpr: number, time: number, trim = 0): void {
+  const k = size / weaponSpan(id, tier);
   ctx.setTransform(dpr * k, 0, 0, dpr * k, dpr * cx, dpr * cy);
-  weaponLocal(ctx, level, k, time);
+  weaponLocal(ctx, id, tier, k, time, trim);
 }
 
 export function drawAllyIcon(ctx: CanvasRenderingContext2D, level: number, cx: number, cy: number, size: number, dpr: number, time: number): void {

@@ -1,4 +1,6 @@
-// Проверка прод-сборки: один файл, ≤ 300 КБ, без dev-хука и внешних запросов.
+// Проверка прод-сборки: один файл, не тяжелее лимита, без dev-хука и внешних запросов.
+// node tests/check-dist.mjs [папка=dist] [лимит КБ=300]
+// Рекламное демо (dist) — 300 КБ: плейабл должен быть лёгким. Игре (dist-proto) лимит задаёт package.json.
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -9,9 +11,10 @@ console.log(`Проверка ${path.basename(dir)}/`);
 const files = fs.readdirSync(dir);
 const html = fs.readFileSync(path.join(dir, 'index.html'), 'utf8');
 const kb = Buffer.byteLength(html) / 1024;
+const limit = Number(process.argv[3] || 300);
 const checks = [
   ['dist содержит только index.html', files.length === 1 && files[0] === 'index.html', files.join(', ')],
-  ['размер ≤ 300 КБ', kb <= 300, `${kb.toFixed(1)} КБ`],
+  [`размер ≤ ${limit} КБ`, kb <= limit, `${kb.toFixed(1)} КБ`],
   ['нет dev-хука window.__game', !html.includes('__game'), ''],
   ['нет внешних скриптов/стилей', !/<(script|link)[^>]+(src|href)=["']https?:/i.test(html), ''],
   ['нет fetch/XHR', !/\bfetch\(|XMLHttpRequest/.test(html), ''],

@@ -55,6 +55,13 @@ class Sfx {
     if (this.ctx && this.master) this.master.gain.setTargetAtTime(m ? 0 : 0.55, this.ctx.currentTime, 0.02);
   }
 
+  /** Выход для музыки (src/music.ts): тот же контекст и мастер, поэтому громкость и mute общие.
+   *  null — звук ещё не разблокирован или выключен. */
+  musicOut(): { ctx: BaseAudioContext; dest: AudioNode; offline: boolean } | null {
+    if (!this.ctx || !this.master || this.muted) return null;
+    return { ctx: this.ctx, dest: this.master, offline: this.offline };
+  }
+
   private gate(name: string, ms: number): boolean {
     if (!this.ctx || this.muted || (!this.offline && this.ctx.state !== 'running')) return false;
     const t = this.ctx.currentTime * 1000;
@@ -97,6 +104,121 @@ class Sfx {
     g.connect(this.master!);
     s.start(t, Math.random() * 0.3);
     s.stop(t + dur + 0.02);
+  }
+
+  /**
+   * Звук оружия из арсенала (кроме Шишкострела — у него shot). Чем выше ступень, тем ниже и жирнее.
+   * Скорострельные и непрерывные звучат не на каждый тик, а с паузой — иначе получается треск.
+   */
+  weapon(id: string, tier: number): void {
+    const k = 1 - tier * 0.07;
+    switch (id) {
+      case 'acorn': // дробовик: глухой бабах и щелчок затвора
+        if (!this.gate('w', 110)) return;
+        this.burst(0.16, 0.2, 'lowpass', 1400 * k, 240);
+        this.tone('square', 150 * k, 55, 0.12, 0.07);
+        this.burst(0.03, 0.06, 'highpass', 3000, 3000, 0.16);
+        break;
+      case 'bow': // арбалет: тетива «тынь» и свист
+        if (!this.gate('w', 110)) return;
+        this.tone('triangle', 420 * k, 110, 0.14, 0.09);
+        this.burst(0.12, 0.05, 'bandpass', 3800, 1500);
+        break;
+      case 'resin': // смоломёт: липкий плевок
+        if (!this.gate('w', 110)) return;
+        this.tone('sine', 300 * k, 90, 0.16, 0.1);
+        this.burst(0.09, 0.07, 'lowpass', 900, 300, 0.02);
+        break;
+      case 'saw': // бензопила: рычание мотора
+        if (!this.gate('w', 130)) return;
+        this.tone('sawtooth', 96 * k, 82 * k, 0.16, 0.05);
+        this.burst(0.13, 0.05, 'bandpass', 2200, 1800);
+        break;
+      case 'slipper': // тапок: шлёп и свист вращения
+        if (!this.gate('w', 110)) return;
+        this.burst(0.05, 0.14, 'lowpass', 1800, 500);
+        this.tone('sine', 520, 760, 0.3, 0.035, 0.03);
+        break;
+      case 'goose': // гусь: «га!»
+        if (!this.gate('w', 160)) return;
+        this.tone('sawtooth', 560 * k, 380 * k, 0.1, 0.07);
+        this.tone('square', 760 * k, 430 * k, 0.12, 0.04, 0.02);
+        this.burst(0.05, 0.03, 'bandpass', 1600, 1600);
+        break;
+      case 'icicle': // сосулька: стеклянный звон
+        if (!this.gate('w', 90)) return;
+        this.tone('sine', 2100 * k, 1500, 0.1, 0.05);
+        this.tone('triangle', 3150 * k, 2600, 0.08, 0.03, 0.01);
+        break;
+      case 'zeus': // розетка: треск разряда
+        if (!this.gate('w', 110)) return;
+        this.burst(0.14, 0.13, 'highpass', 2600, 6000);
+        this.tone('sawtooth', 110, 55, 0.14, 0.06);
+        this.tone('square', 1900, 700, 0.07, 0.03);
+        break;
+      case 'micro': // микроволновка: гул, изредка «дзынь»
+        if (!this.gate('w', 260)) return;
+        this.tone('sawtooth', 100, 100, 0.3, 0.035);
+        this.tone('sine', 200, 204, 0.3, 0.025);
+        if (this.gate('wding', 1900)) this.tone('sine', 1760, 1760, 0.5, 0.06, 0.05);
+        break;
+      case 'catbag': // кот в мешке: бросок и короткое «мяу»
+        if (!this.gate('w', 160)) return;
+        this.burst(0.07, 0.07, 'lowpass', 1100, 400);
+        this.tone('sawtooth', 520, 880, 0.09, 0.04, 0.05);
+        this.tone('sawtooth', 880, 600, 0.14, 0.04, 0.14);
+        break;
+      case 'sword': // кладенец: взмах и звон стали
+        if (!this.gate('w', 110)) return;
+        this.burst(0.14, 0.09, 'bandpass', 900, 4200);
+        this.tone('triangle', 1400 * k, 1250 * k, 0.22, 0.035, 0.05);
+        break;
+      case 'disco': // дискошар: синтезаторный «пиу» по нотам
+        if (!this.gate('w', 150)) return;
+        [523.25, 659.25, 783.99].forEach((f, i) => this.tone('square', f * 2, f, 0.07, 0.03, i * 0.035));
+        this.burst(0.03, 0.04, 'highpass', 7000, 7000);
+        break;
+      case 'blaster': // бластер: частое «пью»
+        if (!this.gate('w', 85)) return;
+        this.tone('sawtooth', 1500 * k, 260, 0.09, 0.045);
+        this.tone('sine', 2200 * k, 400, 0.07, 0.03);
+        break;
+      case 'pointer': // указка: ровное гудение луча
+        if (!this.gate('w', 190)) return;
+        this.tone('sine', 880 * k, 890 * k, 0.22, 0.03);
+        this.tone('sawtooth', 440 * k, 444 * k, 0.22, 0.015);
+        break;
+      case 'rail': // рельсотрон: зарядка, удар и трамвайный звонок
+        if (!this.gate('w', 300)) return;
+        this.tone('sawtooth', 2400, 90, 0.3, 0.09);
+        this.burst(0.3, 0.18, 'lowpass', 2600, 160);
+        this.tone('sine', 1568, 1568, 0.35, 0.05, 0.1);
+        this.tone('sine', 2093, 2093, 0.3, 0.04, 0.16);
+        break;
+      case 'hole': // чёрная дыра: провал вниз
+        if (!this.gate('w', 400)) return;
+        this.tone('sine', 300, 38, 0.7, 0.12);
+        this.tone('sawtooth', 150, 30, 0.6, 0.04, 0.05);
+        break;
+      case 'nuke': // ядрёна шишка: свист падения (взрыв звучит отдельно)
+        if (!this.gate('w', 400)) return;
+        this.tone('sine', 1500, 240, 0.6, 0.06);
+        this.burst(0.2, 0.08, 'lowpass', 800, 300);
+        break;
+      case 'moon': // луна-грызун: сигнал наведения
+        if (!this.gate('w', 300)) return;
+        this.tone('square', 1320, 1320, 0.06, 0.035);
+        this.tone('square', 1760, 1760, 0.06, 0.035, 0.09);
+        this.tone('sine', 220, 880, 0.4, 0.05, 0.1);
+        break;
+      case 'eraser': // ластик: скрип резинки по бумаге
+        if (!this.gate('w', 400)) return;
+        for (const d of [0, 0.16, 0.32]) this.burst(0.13, 0.11, 'bandpass', 700 + d * 1500, 2600, d);
+        this.tone('sine', 660, 990, 0.5, 0.04);
+        break;
+      default:
+        this.shot(tier);
+    }
   }
 
   /** У каждого оружия свой звук. */
@@ -223,22 +345,6 @@ class Sfx {
   card(): void {
     if (!this.gate('card', 200)) return;
     [659.25, 880, 1174.66].forEach((f, i) => this.tone('sine', f, f, 0.14, 0.07, i * 0.05));
-  }
-
-  lose(): void {
-    if (!this.gate('lose', 800)) return;
-    [392, 330, 262, 196].forEach((f, i) => this.tone('triangle', f, f * 0.97, 0.22, 0.12, i * 0.16));
-  }
-
-  victory(): void {
-    if (!this.gate('win', 500)) return;
-    const seq = [392, 523.25, 659.25, 783.99];
-    seq.forEach((f, i) => this.tone('triangle', f, f, 0.18, 0.13, i * 0.12));
-    [523.25, 659.25, 783.99, 1046.5].forEach((f) => {
-      this.tone('triangle', f, f, 0.9, 0.08, 0.52);
-      this.tone('sine', f / 2, f / 2, 0.9, 0.05, 0.52);
-    });
-    this.burst(0.5, 0.06, 'highpass', 5000, 5000, 0.52);
   }
 }
 

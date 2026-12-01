@@ -3,7 +3,10 @@ import { closeInfo, createGame, revive, skipIntro, update, type Game } from './s
 import { LEVELS, DEMO, WORLD1, type LevelDef } from './levels';
 import { choose } from './entities/perks';
 import { dropMine, MINE_KINDS } from './entities/mines';
-import { buyUpgrade, loadSave, unlocked } from './meta';
+import { loadSave, shopHasOffer, unlocked } from './meta';
+import { shopTap } from './render/shop';
+import { music, type MusicScene } from './music';
+import { ALIVE } from './entities/trees';
 import { Input } from './input';
 import { Renderer } from './render/renderer';
 import { hit } from './render/hud';
@@ -19,7 +22,7 @@ let W = window.innerWidth;
 let H = window.innerHeight;
 const params = new URLSearchParams(location.search);
 // Карта мира: в сборке прототипа (или с ?menu=1), если уровень не задан явно в адресе.
-const MENU = params.get('menu') === '1' || (__DEFAULT_LEVEL__ !== 'demo' && !params.get('level'));
+const MENU = __GAME__ && (params.get('menu') === '1' || (__DEFAULT_LEVEL__ !== 'demo' && !params.get('level')));
 let level: LevelDef = LEVELS[params.get('level') ?? __DEFAULT_LEVEL__] ?? DEMO;
 if (MENU) {
   const sv = loadSave();
@@ -55,6 +58,15 @@ function goMap(): void {
   g = createGame(g.seed, W, H, level, { menu: true, phase: 'menu' });
 }
 
+/** С карточки победы или поражения: на карту, а если хватает монет на покупку — сразу в мастерскую. */
+function leaveLevel(): void {
+  goMap();
+  if (shopHasOffer(g.save)) {
+    g.panel = 'shop';
+    g.shop.sel = g.save.weapon;
+  }
+}
+
 const input = new Input(
   canvas,
   (x, y) => {
@@ -79,14 +91,14 @@ const input = new Input(
     }
     if (g.phase === 'won') {
       if (hit(ui.next, x, y) && level.next) restart(g.seed, LEVELS[level.next]);
-      else if (hit(ui.map, x, y)) goMap();
+      else if (hit(ui.map, x, y)) leaveLevel();
       else if (hit(ui.replay, x, y)) restart();
       return true;
     }
     if (g.phase === 'lost') {
       if (hit(ui.revive, x, y)) revive(g);
       else if (hit(ui.replay, x, y)) restart();
-      else if (hit(ui.map, x, y)) goMap();
+      else if (hit(ui.map, x, y)) leaveLevel();
       return true;
     }
     if (g.phase === 'cards') {
@@ -116,18 +128,13 @@ const input = new Input(
 /** Тап по карте мира или мастерской. */
 function menuTap(x: number, y: number): void {
   const ui = renderer.ui;
-  if (g.panel === 'shop') {
-    for (const row of ui.shopRows) {
-      if (hit(row.r, x, y)) {
-        if (buyUpgrade(g.save, row.id)) sfx.purchase();
-        return;
-      }
-    }
-    if (hit(ui.shopClose, x, y)) g.panel = null;
+  if (__GAME__ && g.panel === 'shop') {
+    shopTap(g, ui, x, y);
     return;
   }
   if (hit(ui.shopBtn, x, y)) {
     g.panel = 'shop';
+    g.shop.sel = g.save.weapon;
     sfx.card();
     return;
   }
@@ -194,6 +201,14 @@ window.addEventListener('resize', resize);
 window.addEventListener('orientationchange', resize);
 resize();
 
+/** Какая музыка сейчас к месту. Рекламное демо остаётся без музыки. */
+function musicScene(game: Game): MusicScene {
+  if (game.phase === 'menu' || game.phase === 'won') return 'menu';
+  if (game.level.heroHp === null || game.phase === 'lost') return 'off';
+  if (game.boss && game.boss.active && game.boss.state === ALIVE) return 'boss';
+  return game.level.wall && game.wall.active ? 'chase' : 'calm';
+}
+
 let acc = 0;
 let last = performance.now();
 
@@ -215,6 +230,7 @@ function frame(now: number): void {
       acc -= CFG.step;
     }
     renderer.draw(g, input, dpr);
+    music.update(musicScene(g), g.phase === 'cards' || g.phase === 'info' ? 1 : 0);
   }
   requestAnimationFrame(frame);
 }

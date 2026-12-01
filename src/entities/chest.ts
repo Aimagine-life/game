@@ -2,6 +2,7 @@ import { CFG } from '../config';
 import type { Game } from '../state';
 import type { LevelDef } from '../levels';
 import { sfx } from '../audio';
+import { music } from '../music';
 import { payStep } from './stations';
 import { finishLevel } from '../state';
 import { spawnConfetti, spawnPayBill, spawnRing, spawnSparks, P_COIN } from './effects';
@@ -98,6 +99,6 @@ export function openChest(g: Game): void {
     spawnSparks(g, c.u, c.v, 30, 26, ['#ffd23f', '#ffcc33', '#fff3a0'], 260, P_COIN);
     spawnRing(g, c.u, c.v, 20, 150, 0.6, '#ffe14a', 8);
     g.flash = 0.3;
-    sfx.victory();
+    music.sting('win');
   }
 }

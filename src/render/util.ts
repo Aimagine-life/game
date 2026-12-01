@@ -10,6 +10,56 @@ export function groundEllipse(ctx: CanvasRenderingContext2D, x: number, y: numbe
   ctx.ellipse(x, y, Math.max(0.5, rx), Math.max(0.5, rx * TILT), 0, 0, Math.PI * 2);
 }
 
+let scratch: HTMLCanvasElement | null = null;
+
+/**
+ * ПРАВИЛО ОФОРМЛЕНИЯ: составной рисунок (несколько перекрывающихся фигур — бобёр, оружие, иконка) делается
+ * полупрозрачным или силуэтом только ОДНИМ слоем. Если просто выставить globalAlpha, каждая фигура просвечивает
+ * сквозь соседнюю и рисунок превращается в грязь.
+ * draw рисует непрозрачно в буфер; буфер кладётся на холст с прозрачностью alpha. tint — залить силуэт цветом.
+ * box — прямоугольник в CSS-пикселях экрана, куда рисунок заведомо помещается. draw получает контекст буфера
+ * и сдвиг (ox, oy): рисовать нужно в тех же экранных координатах минус этот сдвиг.
+ */
+export function drawFlat(
+  ctx: CanvasRenderingContext2D,
+  dpr: number,
+  box: { x: number; y: number; w: number; h: number },
+  alpha: number,
+  draw: (c: CanvasRenderingContext2D, ox: number, oy: number) => void,
+  tint?: string,
+): void {
+  const w = Math.ceil(box.w * dpr);
+  const h = Math.ceil(box.h * dpr);
+  if (w <= 0 || h <= 0 || alpha <= 0) return;
+  scratch ??= document.createElement('canvas');
+  if (scratch.width < w) scratch.width = w;
+  if (scratch.height < h) scratch.height = h;
+  const c = scratch.getContext('2d')!;
+  c.setTransform(1, 0, 0, 1, 0, 0);
+  c.globalAlpha = 1;
+  c.globalCompositeOperation = 'source-over';
+  c.clearRect(0, 0, w, h);
+  // буфер встаёт на целый пиксель устройства — без размытия
+  const px = Math.round(box.x * dpr);
+  const py = Math.round(box.y * dpr);
+  c.save();
+  draw(c, px / dpr, py / dpr);
+  c.restore();
+  if (tint) {
+    c.setTransform(1, 0, 0, 1, 0, 0);
+    c.globalAlpha = 1;
+    c.globalCompositeOperation = 'source-in';
+    c.fillStyle = tint;
+    c.fillRect(0, 0, w, h);
+    c.globalCompositeOperation = 'source-over';
+  }
+  ctx.save();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.globalAlpha = alpha;
+  ctx.drawImage(scratch, 0, 0, w, h, px, py, w, h);
+  ctx.restore();
+}
+
 export function lowerBoundU(arr: { u: number }[], x: number): number {
   let lo = 0;
   let hi = arr.length;

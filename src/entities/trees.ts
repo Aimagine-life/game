@@ -2,6 +2,7 @@ import { CFG, COLORS } from '../config';
 import type { Game } from '../state';
 import type { LevelDef } from '../levels';
 import { fmt } from '../util';
+import { groundDist } from '../proj';
 import { ri } from '../rng';
 import { spawnLeaves, spawnNumber, spawnText } from './effects';
 import { spawnBills } from './money';
@@ -266,6 +267,20 @@ export function pickTarget(g: Game, u: number, v: number, range: number): Tree |
   const b = g.boss;
   if (b && b.state === ALIVE && b.active && Math.hypot(b.u - u, b.v - v) - 50 < range) return b;
   return nearestTree(g, u, v, range);
+}
+
+/** Все живые цели в радиусе R от точки по земле: деревья, пни, босс. */
+export function targetsInRadius(g: Game, u: number, v: number, R: number): Tree[] {
+  const out: Tree[] = [];
+  const trees = g.trees;
+  for (let i = lowerBound(trees, u - R - 20); i < trees.length && trees[i].u < u + R + 20; i++) {
+    const t = trees[i];
+    if (t.state === ALIVE && groundDist(t.u - u, t.v - v) < R) out.push(t);
+  }
+  for (const s of g.stumps) if (s.state === ALIVE && groundDist(s.u - u, s.v - v) < R) out.push(s);
+  const b = g.boss;
+  if (b && b.state === ALIVE && groundDist(b.u - u, b.v - v) < R + 50 * b.scale) out.push(b);
+  return out;
 }
 
 /** Радиус попадания по цели. */

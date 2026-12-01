@@ -8,12 +8,14 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build && node tests/check-dist.mjs",
     "build:test": "vite build --mode test",
-    "build:proto": "tsc --noEmit && vite build --mode proto && node tests/check-dist.mjs dist-proto",
+    "build:proto": "tsc --noEmit && vite build --mode proto && node tests/check-dist.mjs dist-proto 600",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "test:bot": "vite build --mode test && node tests/bot.mjs",
     "test:proto": "vite build --mode test && node tests/proto.mjs",
-    "test": "vite build --mode test && node tests/bot.mjs && node tests/proto.mjs",
+    "test:music": "node tests/music.mjs",
+    "test:weapons": "vite build --mode test && node tests/weapons.mjs",
+    "test": "vite build --mode test && node tests/bot.mjs && node tests/proto.mjs && node tests/weapons.mjs",
     "check:dist": "node tests/check-dist.mjs"
   },
   "devDependencies": {

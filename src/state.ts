@@ -6,6 +6,9 @@ import { Camera } from './render/camera';
 import type { LevelDef } from './levels';
 import { ALIVE, updateTrees, witherTree, type Tree } from './entities/trees';
 import { createHero, updateHero, type Hero } from './entities/hero';
+import { updateWeapons, type Field, type Shot, type Zap } from './entities/weapons';
+import { trimRank } from './arsenal';
+import type { ShopState } from './render/shop';
 import { updateAllies, type Ally } from './entities/allies';
 import { updateProjectiles, type Blast, type Bullet, type Rocket } from './entities/projectiles';
 import { updateBills, type Bill } from './entities/money';
@@ -42,6 +45,7 @@ export interface Game {
   levelUps: number[];
   /** открытая панель на карте */
   panel: 'shop' | null;
+  shop: ShopState;
   /** прокрутка карты мира (px); < -1e5 — встать на текущий уровень */
   mapScroll: number;
   mapVel: number;
@@ -56,6 +60,10 @@ export interface Game {
   hero: Hero;
   allies: Ally[];
   bullets: Bullet[];
+  /** снаряды, разряды и поля оружия из арсенала */
+  shots: Shot[];
+  zaps: Zap[];
+  fields: Field[];
   rockets: Rocket[];
   blasts: Blast[];
   bills: Bill[];
@@ -122,6 +130,7 @@ export function createGame(seed: number, W: number, H: number, level: LevelDef, 
     xpGiven: 0,
     levelUps: [],
     panel: null,
+    shop: { tab: 'arsenal', sel: 'cone', boughtT: -9, taps: 0, tapT: -9 },
     mapScroll: -1e9,
     mapVel: 0,
     seed,
@@ -133,6 +142,9 @@ export function createGame(seed: number, W: number, H: number, level: LevelDef, 
     hero: createHero(level),
     allies: [],
     bullets: [],
+    shots: [],
+    zaps: [],
+    fields: [],
     rockets: [],
     blasts: [],
     bills: [],
@@ -180,6 +192,8 @@ export function createGame(seed: number, W: number, H: number, level: LevelDef, 
   // бонусы мастерской — только в уровнях с угрозой (не в рекламном демо)
   if (level.heroHp !== null) {
     g.bonus = metaBonus(g.save);
+    g.hero.weapon = g.save.weapon;
+    g.hero.trim = trimRank(g.save.wlv[g.save.weapon]);
     g.hero.maxHp += g.bonus.hp;
     g.hero.hp = g.hero.maxHp;
     g.money = g.moneyShown = g.bonus.cash;
@@ -283,6 +297,7 @@ export function update(g: Game, dt: number): void {
   updateEnemies(g, dt);
   updateBoss(g, dt);
   updateProjectiles(g, dt);
+  updateWeapons(g, dt);
   updateTrees(g, dt);
   updateBills(g, dt);
   updateStations(g, dt);

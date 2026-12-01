@@ -1,11 +1,13 @@
 import { CFG } from '../config';
 import type { Game } from '../state';
 import type { LevelDef } from '../levels';
+import { WEAPONS, weaponCd, type WeaponId } from '../arsenal';
 import { clamp } from '../util';
 import { scrX, scrY, wldU, wldV } from '../proj';
 import { sfx } from '../audio';
+import { music } from '../music';
 import { ALIVE, pickTarget, pushOutOfTrees, type Tree } from './trees';
-import { fireBullets } from './projectiles';
+import { fireWeapon } from './weapons';
 import { bossR } from './boss';
 import { finishLevel } from '../state';
 import { P_LEAF, spawnRing, spawnSparks, spawnText } from './effects';
@@ -36,6 +38,9 @@ export interface Hero {
   calm: number;
   /** красная вспышка урона */
   hurtT: number;
+  /** оружие из арсенала и его отделка (0–3, по уровню прокачки) */
+  weapon: WeaponId;
+  trim: number;
   /** перезарядка щита из коры (0 — щит готов) */
   shieldT: number;
   /** щит в руке: 0 — нет (разбит или перк не взят), 1 — поднят; между — анимация появления */
@@ -44,7 +49,7 @@ export interface Hero {
   deadT: number;
 }
 
-export function createHero(level: LevelDef): Hero {
+export function createHero(level: LevelDef, weapon: WeaponId = 'cone', trim = 0): Hero {
   const hp = level.heroHp ?? 0;
   return {
     u: level.start.u,
@@ -67,6 +72,8 @@ export function createHero(level: LevelDef): Hero {
     inv: 0,
     calm: 0,
     hurtT: 0,
+    weapon,
+    trim,
     shieldT: 0,
     shieldUp: 0,
     dead: false,
@@ -113,7 +120,7 @@ function die(g: Game): void {
   g.lostT = 0;
   g.stats.time = g.playTime;
   finishLevel(g, false);
-  sfx.lose();
+  music.sting('lose');
 }
 
 /** Удар по герою из точки (fu, fv). Учитывает неуязвимость и щит. */
@@ -204,14 +211,16 @@ export function updateHero(g: Game, dt: number): void {
   if (hasHp(g) && !h.dead && g.perks.regen > 0 && h.calm > P.regenDelay) healHero(g, P.regen * g.perks.regen * dt);
 
   // Автострельба по ближайшему живому дереву.
-  h.target = h.dead ? null : pickTarget(g, h.u, h.v, CFG.bullet.range);
+  const weapon = WEAPONS[h.weapon];
+  h.target = h.dead ? null : pickTarget(g, h.u, h.v, weapon.range);
   h.cd = Math.max(0, h.cd - dt);
   if (active && h.target && h.cd <= 0) {
-    fireBullets(g, h.u, h.v, h.target, h.level);
-    h.cd = CFG.weapons[h.level].cd / ((1 + P.rapid * g.perks.rapid) * g.bonus.rate);
+    fireWeapon(g, h.target);
+    h.cd = weaponCd(weapon, h.level) / ((1 + P.rapid * g.perks.rapid) * g.bonus.rate);
     h.recoil = 1;
     h.flashT = 0.05;
-    sfx.shot(h.level);
+    if (h.weapon === 'cone') sfx.shot(h.level);
+    else sfx.weapon(h.weapon, h.level);
   }
   if (h.target) {
     const du = h.target.u - h.u;
@@ -229,5 +238,6 @@ export function updateHero(g: Game, dt: number): void {
   }
   h.recoil = Math.max(0, h.recoil - dt * 9);
   h.flashT = Math.max(0, h.flashT - dt);
-  if (h.level === 3 && h.target) h.spin += dt * 30;
+  // вращающиеся части: у Шишкострела крутится только миниган, у остальных — пока есть цель
+  if (h.target && (h.weapon !== 'cone' || h.level === 3)) h.spin += dt * (h.weapon === 'cone' ? 30 : 14);
 }

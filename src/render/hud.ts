@@ -4,7 +4,9 @@ import { hasHp } from '../entities/hero';
 import { CARDS, cardView } from '../entities/perks';
 import { drawAllyIcon, drawPerkIcon, drawWeaponIcon } from './icons';
 import { LEVELS, WORLD1 } from '../levels';
-import { LEVEL_DMG, LEVEL_HP, UPGRADES, unlocked, upgCost, xpNeed, type UpgId } from '../meta';
+import { LEVEL_DMG, LEVEL_HP, shopHasOffer, unlocked, xpNeed, type UpgId } from '../meta';
+import type { WeaponId } from '../arsenal';
+import { drawShop, type ShopAct, type ShopTab } from './shop';
 import type { Input } from '../input';
 import { sfx } from '../audio';
 import { fmt, easeOutBack } from '../util';
@@ -33,7 +35,12 @@ export interface UiRects {
   /** карта мира */
   levels: { r: Rect; id: string }[];
   shopBtn: Rect | null;
+  /** мастерская: строки прокачки бобра, вкладки, плитки оружия, кнопки действия, счётчик монет */
   shopRows: { r: Rect; id: UpgId }[];
+  shopTabs: { r: Rect; id: ShopTab }[];
+  shopWeapons: { r: Rect; id: WeaponId }[];
+  shopActs: { r: Rect; act: ShopAct }[];
+  shopCoins: Rect | null;
   shopClose: Rect | null;
   /** «Понятно» в окне-подсказке */
   info: Rect | null;
@@ -93,8 +100,12 @@ export function drawHud(ctx: CanvasRenderingContext2D, g: Game, input: Input, ui
   ui.levels = [];
   ui.shopBtn = null;
   ui.shopRows = [];
+  ui.shopTabs = [];
+  ui.shopWeapons = [];
+  ui.shopActs = [];
+  ui.shopCoins = null;
   ui.shopClose = null;
-  if (g.phase === 'menu') {
+  if (__GAME__ && g.phase === 'menu') {
     drawMap(ctx, g, ui, W, H);
     if (g.panel === 'shop') drawShop(ctx, g, ui, W, H, dpr);
   }
@@ -533,8 +544,10 @@ function drawWinCard(ctx: CanvasRenderingContext2D, g: Game, ui: UiRects, dpr: n
       else ui.replay = { x: cx - bw / 2, y: cy + by, w: bw, h: bh };
     }
     by += bh + 12;
-    const second = g.hasMenu ? 'Карта мира' : 'Ещё раз';
-    button(ctx, 0, by + bh / 2, bw, bh - 4, second, '#f0a03a', '#a8661c', 1, 20);
+    // хватает монет на покупку — зовём в мастерскую (кнопка ведёт на карту с открытой мастерской)
+    const offer = g.hasMenu && shopHasOffer(g.save);
+    const second = !g.hasMenu ? 'Ещё раз' : offer ? 'В мастерскую: есть обновки!' : 'Карта мира';
+    button(ctx, 0, by + bh / 2, bw, bh - 4, second, '#f0a03a', '#a8661c', offer ? 1 + Math.sin(t * 6 + 1.5) * 0.03 : 1, 20);
     if (k >= 1) {
       const r = { x: cx - bw / 2, y: cy + by, w: bw, h: bh - 4 };
       if (g.hasMenu) ui.map = r;
@@ -577,7 +590,7 @@ function drawLoseCard(ctx: CanvasRenderingContext2D, g: Game, ui: UiRects, W: nu
   ctx.strokeStyle = COLORS.outline;
   ctx.stroke();
   ribbon(ctx, cw, ch, 'Поражение', '#d9534a');
-  const reason = g.boss && g.boss.active ? `${g.level.boss?.name ?? 'Босс'} оказался сильнее` : byWall ? 'Поросль настигла бобра' : 'Бобёр выбился из сил';
+  const reason = g.boss && g.boss.active ? `${g.level.boss?.name ?? 'Босс'} оказался сильнее. И невежливее.` : byWall ? 'Поросль догнала. Она даже не запыхалась.' : 'Лес победил. Теперь он будет невыносим.';
   text(ctx, reason, 0, -ch / 2 + 92, 18, '#6b4a2b', { stroke: null, maxW: cw - 40 });
   statRows(
     ctx,
@@ -608,7 +621,8 @@ function drawLoseCard(ctx: CanvasRenderingContext2D, g: Game, ui: UiRects, W: nu
   if (k >= 1) ui.replay = { x: cx - bw / 2, y: cy + y, w: bw, h: bh };
   if (g.hasMenu) {
     y += bh + 12;
-    button(ctx, 0, y + (bh - 6) / 2, bw, bh - 6, 'Карта мира', '#8a7a62', '#5a4e3c', 1, 19);
+    const offer = shopHasOffer(g.save);
+    button(ctx, 0, y + (bh - 6) / 2, bw, bh - 6, offer ? 'В мастерскую: стать сильнее' : 'Карта мира', offer ? '#f0a03a' : '#8a7a62', offer ? '#a8661c' : '#5a4e3c', offer ? 1 + Math.sin(g.time * 6) * 0.03 : 1, 19);
     if (k >= 1) ui.map = { x: cx - bw / 2, y: cy + y, w: bw, h: bh - 6 };
   }
   ctx.restore();
@@ -770,79 +784,22 @@ function drawMap(ctx: CanvasRenderingContext2D, g: Game, ui: UiRects, W: number,
     const bw = Math.min(300, W - 48);
     const bh = 56;
     const by = H - 92;
-    button(ctx, W / 2, by + bh / 2, bw, bh, 'Мастерская бобра', '#f0a03a', '#a8661c', 1 + Math.sin(t * 3) * 0.015, 21);
+    const offer = shopHasOffer(g.save);
+    button(ctx, W / 2, by + bh / 2, bw, bh, 'Мастерская бобра', '#f0a03a', '#a8661c', 1 + Math.sin(t * (offer ? 6 : 3)) * (offer ? 0.03 : 0.015), 21);
+    if (offer) {
+      // есть что купить — красный значок на кнопке
+      const k = 1 + Math.sin(t * 7) * 0.12;
+      ctx.beginPath();
+      ctx.arc(W / 2 + bw / 2 - 8, by + 4, 13 * k, 0, Math.PI * 2);
+      ctx.fillStyle = '#ff5a4a';
+      ctx.fill();
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = COLORS.outline;
+      ctx.stroke();
+      text(ctx, '!', W / 2 + bw / 2 - 8, by + 5, 18, '#ffffff', { stroke: null, maxW: 16 });
+    }
     if (g.panel === null) ui.shopBtn = { x: W / 2 - bw / 2, y: by, w: bw, h: bh };
   }
-}
-
-/** Мастерская: постоянная прокачка за монеты. */
-function drawShop(ctx: CanvasRenderingContext2D, g: Game, ui: UiRects, W: number, H: number, dpr: number): void {
-  const sv = g.save;
-  ctx.fillStyle = 'rgba(10,14,8,0.6)';
-  ctx.fillRect(0, 0, W, H);
-  const cw = Math.min(360, W - 20);
-  const rowH = 74;
-  const ch = 120 + UPGRADES.length * rowH + 70;
-  const x0 = W / 2 - cw / 2;
-  const y0 = Math.max(70, H / 2 - ch / 2);
-  ctx.beginPath();
-  ctx.roundRect(x0, y0, cw, ch, 22);
-  ctx.fillStyle = '#fff6e0';
-  ctx.fill();
-  ctx.lineWidth = 4;
-  ctx.strokeStyle = COLORS.outline;
-  ctx.stroke();
-  ctx.save();
-  ctx.translate(W / 2, y0 + ch / 2);
-  ribbon(ctx, cw, ch, 'Мастерская бобра', '#f0a03a');
-  ctx.restore();
-  // монеты
-  coin(ctx, W / 2 - 40, y0 + 92, 12);
-  text(ctx, fmt(sv.coins), W / 2 - 22, y0 + 93, 22, '#b07a10', { align: 'left', stroke: null, maxW: cw / 2 + 2 });
-  UPGRADES.forEach((u, i) => {
-    const y = y0 + 118 + i * rowH;
-    const lvl = sv.upg[u.id];
-    const maxed = lvl >= u.max;
-    const cost = upgCost(u, lvl);
-    const can = !maxed && sv.coins >= cost;
-    ctx.beginPath();
-    ctx.roundRect(x0 + 12, y, cw - 24, rowH - 8, 14);
-    ctx.fillStyle = '#f6e8c8';
-    ctx.fill();
-    drawPerkIcon(ctx, u.icon, x0 + 46, y + (rowH - 8) / 2, 44, dpr, g.time);
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    text(ctx, u.name, x0 + 78, y + 20, 17, COLORS.outline, { align: 'left', stroke: null, maxW: cw - 194 });
-    text(ctx, lvl > 0 ? u.effect(lvl) : 'ещё не куплено', x0 + 78, y + 42, 13, '#6b4a2b', { align: 'left', stroke: null, weight: 700, maxW: cw - 194 });
-    // пипки уровня
-    for (let j = 0; j < u.max; j++) {
-      ctx.beginPath();
-      ctx.roundRect(x0 + 78 + j * 11, y + 54, 8, 5, 2);
-      ctx.fillStyle = j < lvl ? '#58ad5a' : '#d9c9a8';
-      ctx.fill();
-    }
-    // кнопка покупки
-    const bw = 84;
-    const bh = 40;
-    const bx = x0 + cw - 24 - bw;
-    const by = y + (rowH - 8 - bh) / 2;
-    ctx.beginPath();
-    ctx.roundRect(bx, by, bw, bh, 12);
-    ctx.fillStyle = maxed ? '#c9c2b0' : can ? '#58c25a' : '#d9c9a8';
-    ctx.fill();
-    ctx.lineWidth = 3;
-    ctx.strokeStyle = COLORS.outline;
-    ctx.stroke();
-    if (maxed) text(ctx, 'макс', bx + bw / 2, by + bh / 2 + 1, 16, '#ffffff', { lw: 4, maxW: bw - 12 });
-    else {
-      coin(ctx, bx + 16, by + bh / 2, 8);
-      text(ctx, fmt(cost), bx + 28, by + bh / 2 + 1, 16, can ? '#ffffff' : '#8a7a62', { align: 'left', lw: can ? 4 : 0, stroke: can ? undefined : null, maxW: bw - 36 });
-    }
-    ui.shopRows.push({ r: { x: bx - 6, y: by - 6, w: bw + 12, h: bh + 12 }, id: u.id });
-  });
-  const bw = cw - 60;
-  const by = y0 + ch - 64;
-  button(ctx, W / 2, by + 24, bw, 48, 'Готово', '#58c25a', '#2f7a32', 1, 20);
-  ui.shopClose = { x: W / 2 - bw / 2, y: by, w: bw, h: 48 };
 }
 
 function wrap(ctx: CanvasRenderingContext2D, s: string, maxW: number): string[] {
@@ -934,7 +891,7 @@ function drawChoice(ctx: CanvasRenderingContext2D, g: Game, ui: UiRects, W: numb
     // картинка (в экранных координатах)
     const ax = x + (tileX + tile / 2) * s;
     const size = 82 * s;
-    if (view.art.kind === 'weapon') drawWeaponIcon(ctx, view.art.level, ax, y, size, dpr, g.time);
+    if (view.art.kind === 'weapon') drawWeaponIcon(ctx, view.art.id, view.art.level, ax, y, size, dpr, g.time, g.hero.trim);
     else if (view.art.kind === 'ally') drawAllyIcon(ctx, view.art.level, ax, y, size, dpr, g.time);
     else drawPerkIcon(ctx, view.art.id, ax, y, size * 0.95, dpr, g.time);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);

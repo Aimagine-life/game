@@ -9,11 +9,12 @@ import { rocketZ } from '../entities/projectiles';
 import { fmt, easeOutCubic } from '../util';
 import { groundRx, groundRy, scrX, scrY } from '../proj';
 import { GroundCache } from './ground';
+import { drawWeaponAir, drawWeaponGround } from './weaponfx';
 import { SpriteBank, drawBill } from './sprites';
-import { WEAPON_LEN, drawAlly, drawCache, drawChest, drawHero, drawStump } from './characters';
-import { allyLocal, perkLocal, weaponLocal } from './icons';
+import { drawAlly, drawCache, drawChest, drawHero, drawStump } from './characters';
+import { allyLocal, perkLocal, weaponLocal, weaponSpan } from './icons';
 import { MINE_COLORS } from '../entities/mines';
-import { coin, groundEllipse, starPath, text } from './util';
+import { coin, drawFlat, groundEllipse, starPath, text } from './util';
 import { drawHud, type UiRects } from './hud';
 import type { Input } from '../input';
 
@@ -33,6 +34,11 @@ interface Item {
   deco: boolean;
 }
 
+/** Прямоугольник экрана, в который бобёр помещается с любым оружием под любым углом (для drawFlat). */
+function heroBox(x: number, y: number, S: number): { x: number; y: number; w: number; h: number } {
+  return { x: x - 112 * S, y: y - 125 * S, w: 224 * S, h: 205 * S };
+}
+
 export class Renderer {
   bank = new SpriteBank();
   private ground = new GroundCache();
@@ -47,6 +53,10 @@ export class Renderer {
     levels: [],
     shopBtn: null,
     shopRows: [],
+    shopTabs: [],
+    shopWeapons: [],
+    shopActs: [],
+    shopCoins: null,
     shopClose: null,
     info: null,
     mines: [],
@@ -89,6 +99,8 @@ export class Renderer {
     this.drawWall(g, m, dpr, S, time);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     this.drawGroundMarks(g, S, time);
+    if (__GAME__) drawWeaponGround(ctx, g, dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
     // --- Мины на земле ---
     for (const mn of g.mines) {
@@ -186,9 +198,8 @@ export class Renderer {
     for (const it of items) {
       if (it.k === K_TREE) this.drawTree(it.deco ? g.deco[it.i] : g.trees[it.i], it.x, it.y, S, dpr);
       else if (it.k === K_HERO) {
-        ctx.globalAlpha = heroAlpha;
-        drawHero(ctx, h, it.x, it.y, S, dpr, time);
-        ctx.globalAlpha = 1;
+        if (heroAlpha >= 1) drawHero(ctx, h, it.x, it.y, S, dpr, time);
+        else drawFlat(ctx, dpr, heroBox(it.x, it.y, S), heroAlpha, (c, ox, oy) => drawHero(c, h, it.x - ox, it.y - oy, S, dpr, time));
       } else if (it.k === K_ALLY) drawAlly(ctx, g.allies[it.i], it.x, it.y, S, dpr, time);
       else if (it.k === K_STUMP) drawStump(ctx, g.stumps[it.i], it.x, it.y, S, dpr);
       else if (it.k === K_CACHE) drawCache(ctx, g.caches[it.i], it.x, it.y, S, dpr, time);
@@ -196,9 +207,11 @@ export class Renderer {
       else drawChest(ctx, it.x, it.y, S, dpr, g.chest.opened ? easeOutCubic(Math.min(1, g.chest.openT / 0.45)) : 0, time);
     }
     // Силуэт героя просвечивает сквозь кроны, стоящие перед ним.
-    ctx.globalAlpha = 0.32;
-    drawHero(ctx, h, cam.sx(h.u, h.v), cam.sy(h.u, h.v), S, dpr, time);
-    ctx.globalAlpha = 1;
+    {
+      const hx = cam.sx(h.u, h.v);
+      const hy = cam.sy(h.u, h.v);
+      drawFlat(ctx, dpr, heroBox(hx, hy, S), 0.32, (c, ox, oy) => drawHero(c, h, hx - ox, hy - oy, S, dpr, time));
+    }
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
     // --- Полоски HP и замах шишкомётов ---
@@ -238,6 +251,7 @@ export class Renderer {
     // --- Снаряды ---
     this.drawCones(g, S);
     this.drawBullets(g, dpr);
+    if (__GAME__) drawWeaponAir(ctx, g, dpr);
     this.drawRockets(g, dpr);
 
     // --- Взрывы ---
@@ -828,11 +842,11 @@ export class Renderer {
     const px = S * sc;
     if (p.kind === 'weapon') {
       const lvl = Math.min(CFG.weapons.length - 1, p.level);
-      const k = 46 / ((WEAPON_LEN[lvl] ?? 30) + 10);
+      const k = 46 / (weaponSpan(g.hero.weapon, lvl) - 8);
       ctx.save();
       ctx.translate(0, -12);
       ctx.scale(k, k);
-      weaponLocal(ctx, lvl, px * k, time);
+      weaponLocal(ctx, g.hero.weapon, lvl, px * k, time);
       ctx.restore();
     } else if (p.kind === 'ally') {
       ctx.save();
@@ -845,9 +859,9 @@ export class Renderer {
       const lvl = Math.min(CFG.weapons.length - 1, g.hero.level + 1);
       const cardsArt: ((c: CanvasRenderingContext2D) => void)[] = [
         (c) => {
-          const k = 15 / ((WEAPON_LEN[lvl] ?? 30) + 10);
+          const k = 15 / (weaponSpan(g.hero.weapon, lvl) - 8);
           c.scale(k, k);
-          weaponLocal(c, lvl, px * k, time);
+          weaponLocal(c, g.hero.weapon, lvl, px * k, time);
         },
         (c) => {
           c.translate(-1, 10);

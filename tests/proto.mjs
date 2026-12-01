@@ -49,7 +49,9 @@ const metaFor = (n) => ({
   level: 1 + Math.floor((n - 1) * 0.7),
   xp: 0,
   stars: {},
-  upg: { hp: Math.floor((n - 1) / 2), dmg: Math.floor((n - 1) / 2), rate: Math.floor((n - 1) / 3), speed: 0, cash: Math.floor((n - 1) / 4) },
+  upg: { hp: Math.floor((n - 1) / 2), speed: 0, cash: Math.floor((n - 1) / 4) },
+  weapon: 'cone',
+  wlv: { cone: 1 + Math.floor((n - 1) / 2) },
 });
 
 /** Все окна-подсказки уже показаны (для тестов, где пауза помешала бы). */
@@ -141,19 +143,46 @@ console.log('Карта мира и мастерская');
   // монеты для мастерской; окна-подсказки уже видены, чтобы быстрая победа не вставала на паузу
   await page.evaluate((all) => {
     const g = window.__game.g;
-    g.save.coins = 200;
+    g.save.coins = 700;
+    g.save.level = 2;
     g.save.seen = all.slice();
   }, ALL_SEEN);
   await tap(page, () => window.__game.ui().shopBtn);
-  const before = await page.evaluate(() => ({ c: window.__game.g.save.coins, hp: window.__game.g.save.upg.hp }));
+  // арсенал: выбрать закрытое оружие, открыть, улучшить, взять другое
+  const sv = () => page.evaluate(() => ({ c: window.__game.g.save.coins, w: window.__game.g.save.weapon, wlv: { ...window.__game.g.save.wlv }, hp: window.__game.g.save.upg.hp }));
+  const tiles = await page.evaluate(() => window.__game.ui().shopWeapons.length);
+  check('арсенал: в коллекции 20 оружий', tiles === 20, String(tiles));
+  await tap(page, () => window.__game.ui().shopWeapons.find((w) => w.id === 'acorn').r);
+  const a0 = await sv();
+  await tap(page, () => window.__game.ui().shopActs.find((a) => a.act === 'unlock')?.r);
+  const a1 = await sv();
+  check('арсенал: оружие открывается за монеты и сразу в лапах', a0.wlv.acorn === 0 && a1.wlv.acorn === 1 && a1.w === 'acorn' && a1.c === a0.c - 150, `монеты ${a0.c} → ${a1.c}`);
+  await tap(page, () => window.__game.ui().shopActs.find((a) => a.act === 'upgrade')?.r);
+  const a2 = await sv();
+  check('арсенал: уровень оружия растёт за монеты', a2.wlv.acorn === 2 && a2.c < a1.c, `монеты ${a1.c} → ${a2.c}`);
+  await tap(page, () => window.__game.ui().shopWeapons.find((w) => w.id === 'cone').r);
+  await tap(page, () => window.__game.ui().shopActs.find((a) => a.act === 'equip')?.r);
+  const a3 = await sv();
+  check('арсенал: «Взять» меняет оружие в лапах', a3.w === 'cone');
+  await tap(page, () => window.__game.ui().shopWeapons.find((w) => w.id === 'eraser').r);
+  const locked = await page.evaluate(() => window.__game.ui().shopActs.length);
+  check('арсенал: оружие не по уровню бобра открыть нельзя', locked === 0);
+  await page.screenshot({ path: path.join(outDir, 'm1-arsenal.png') });
+  await tap(page, () => window.__game.ui().shopWeapons.find((w) => w.id === 'acorn').r);
+  await tap(page, () => window.__game.ui().shopActs.find((a) => a.act === 'equip')?.r);
+  // вкладка «Бобёр»: прокачка здоровья
+  await tap(page, () => window.__game.ui().shopTabs.find((x) => x.id === 'beaver').r);
+  const before = await sv();
   await tap(page, () => window.__game.ui().shopRows.find((r) => r.id === 'hp').r);
-  const bought = await page.evaluate(() => ({ c: window.__game.g.save.coins, hp: window.__game.g.save.upg.hp }));
+  const bought = await sv();
   check('мастерская: покупка за монеты', bought.hp === before.hp + 1 && bought.c < before.c, `монеты ${before.c} → ${bought.c}`);
+  await page.screenshot({ path: path.join(outDir, 'm2-beaver.png') });
   await tap(page, () => window.__game.ui().shopClose);
   // старт уровня с карты
   await tap(page, () => window.__game.ui().levels[0].r);
-  const lv = await page.evaluate(() => ({ id: window.__game.g.level.id, phase: window.__game.g.phase, maxHp: window.__game.g.hero.maxHp }));
-  check('тап по уровню на карте запускает его, прокачка действует', lv.id === 'w1-1' && lv.phase === 'intro' && lv.maxHp === 112, `здоровье ${lv.maxHp}`);
+  const lv = await page.evaluate(() => ({ id: window.__game.g.level.id, phase: window.__game.g.phase, maxHp: window.__game.g.hero.maxHp, weapon: window.__game.g.hero.weapon }));
+  check('тап по уровню на карте запускает его, прокачка действует', lv.id === 'w1-1' && lv.phase === 'intro' && lv.maxHp === 117, `здоровье ${lv.maxHp}`);
+  check('бобёр выходит на уровень с выбранным оружием', lv.weapon === 'acorn', lv.weapon);
   // быстрая победа -> звёзды, монеты, «Дальше»
   await page.evaluate(() => {
     const G = window.__game;
@@ -172,7 +201,13 @@ console.log('Карта мира и мастерская');
   await page.reload();
   await page.waitForFunction(() => !!window.__game);
   const saved = await page.evaluate(() => window.__game.g.save);
-  check('прогресс сохраняется после перезагрузки', saved.stars['w1-1'] >= 1 && saved.upg.hp === 1);
+  check('прогресс сохраняется после перезагрузки', saved.stars['w1-1'] >= 1 && saved.upg.hp === 1 && saved.weapon === 'acorn' && saved.wlv.acorn === 2);
+  // старое сохранение: общие «Острые пули» и «Ловкие лапы» переходят в уровень Шишкострела
+  await page.evaluate(() => localStorage.setItem('lesoproryv.save.v1', JSON.stringify({ coins: 5, level: 3, xp: 0, stars: {}, upg: { hp: 1, dmg: 4, rate: 2, speed: 0, cash: 0 } })));
+  await page.reload();
+  await page.waitForFunction(() => !!window.__game);
+  const old = await page.evaluate(() => ({ s: window.__game.g.save, b: window.__game.g.bonus }));
+  check('старое сохранение: урон и темп не потеряны', old.s.weapon === 'cone' && old.s.wlv.cone >= 4 && old.s.upg.hp === 1, `Шишкострел ур. ${old.s.wlv.cone}`);
   check('нет ошибок в консоли', errors.length === 0, errors.join(' | '));
   await page.close();
 }

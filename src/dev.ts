@@ -8,6 +8,7 @@ import { choose } from './entities/perks';
 import type { Input } from './input';
 import type { UiRects } from './render/hud';
 import { sfx } from './audio';
+import { WEAPONS, WEAPON_IDS } from './arsenal';
 
 export interface DevApi {
   game: () => Game;
@@ -58,6 +59,9 @@ export function installDevHook(api: DevApi): void {
     setMove: (x: number | null, y = 0) => {
       api.input.forced = x === null ? null : { x, y };
     },
+    /** Арсенал: описания оружия (для тестов баланса). */
+    WEAPONS,
+    WEAPON_IDS,
     /** Расстояние по земле, как в проверках попадания игры. */
     groundDist,
     /** Мировой вектор -> экранный по единой проекции игры (без масштаба камеры). */
