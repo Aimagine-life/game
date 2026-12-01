@@ -1,6 +1,7 @@
 import { CFG } from '../config';
 import type { Game } from '../state';
 import { rr } from '../rng';
+import { BASE_DPS } from '../arsenal';
 import { segCircle } from '../util';
 import { sfx } from '../audio';
 import { ALIVE, K_STUMP, damageTree, hitRadius, lowerBound, type Tree } from './trees';
@@ -172,11 +173,15 @@ function nearestOther(g: Game, u: number, v: number, range: number, exclude: Tre
   return best;
 }
 
-/** Перк «Поджог»: попадание с уроном dmg поджигает цель. */
-export function applyBurnPerk(g: Game, hit: Tree, dmg: number): void {
+/**
+ * Перк «Поджог»: любое попадание поджигает цель. Горящее дерево теряет в секунду burnK от урона-в-секунду
+ * оружия текущей ступени. Считать от одного попадания нельзя: у скорострельного оружия (пила, указка,
+ * микроволновка) попадание крошечное, и поджог был бы незаметен.
+ */
+export function applyBurnPerk(g: Game, hit: Tree): void {
   const P = CFG.perks;
   if (g.perks.burn <= 0 || hit.state !== ALIVE) return;
-  const dps = (dmg * P.burnK * g.perks.burn) / P.burnDur;
+  const dps = BASE_DPS[g.hero.level] * g.bonus.dmg * P.burnK * g.perks.burn;
   hit.burnDps = Math.max(hit.burnT > 0 ? hit.burnDps : 0, dps);
   if (hit.burnT <= 0) hit.burnTick = 0.5;
   hit.burnT = P.burnDur;
@@ -268,7 +273,7 @@ export function updateProjectiles(g: Game, dt: number): void {
     }
     if (hit) {
       damageTree(g, hit, b.dmg, b.crit);
-      applyBurnPerk(g, hit, b.dmg);
+      applyBurnPerk(g, hit);
       ricochet(g, hit, b.dmg, b.level, b.bounces);
       const W = CFG.weapons[b.level];
       spawnSparks(g, b.u, b.v, B.height, 3, [W.color, W.core], 120);

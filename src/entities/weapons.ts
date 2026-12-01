@@ -187,7 +187,7 @@ function strike(g: Game, s: Shot, t: Tree): void {
   const def = WEAPONS[s.wid];
   damageTree(g, t, s.dmg, s.crit);
   if (def.freeze) hold(t, def.freeze, 0);
-  applyBurnPerk(g, t, s.dmg);
+  applyBurnPerk(g, t);
   if (s.bounces > 0) {
     ricochet(g, t, s.dmg, s.tier, s.bounces);
     s.bounces = 0;
@@ -221,7 +221,7 @@ function burst(g: Game, s: Shot): void {
     damageTree(g, t, Math.max(1, Math.round(s.dmg * k)), s.crit, s.wid === 'nuke' ? def.colors[0] : null);
     hold(t, frozen, stun);
     if (burn > 0) setBurn(t, dps * burn * (1 + 0.4 * g.perks.burn));
-    else applyBurnPerk(g, t, s.dmg);
+    else applyBurnPerk(g, t);
   }
   const big = s.wid === 'nuke';
   g.fields.push({ wid: s.wid, tier: s.tier, kind: 'blast', u: s.u1, v: s.v1, r: R, t: 0, dur: big ? 1.5 : 0.45, tick: 0, dmg: 0, crit: false, hits: [], a: 0, variant: s.variant });
@@ -302,7 +302,7 @@ export function fireWeapon(g: Game, target: Tree): void {
       for (const t of targetsInRadius(g, h.u, h.v, def.radius ?? def.range)) {
         const r = roll(budget);
         damageTree(g, t, r.dmg, r.crit);
-        applyBurnPerk(g, t, r.dmg);
+        applyBurnPerk(g, t);
       }
       spawnSparks(g, mu + nu * 18, mv + nv * 18, 22, 2, [def.colors[tier], '#ffffff'], 190, P_LEAF);
       break;
@@ -333,7 +333,7 @@ export function fireWeapon(g: Game, target: Tree): void {
         pts.push(cur.u, cur.v);
         done.push(cur);
         damageTree(g, cur, r.dmg, r.crit, def.colors[tier]);
-        applyBurnPerk(g, cur, r.dmg);
+        applyBurnPerk(g, cur);
         spawnSparks(g, cur.u, cur.v, 30, 2, [def.colors[tier], '#ffffff'], 150, P_STAR);
         r = { dmg: Math.max(1, Math.round(r.dmg * 0.7)), crit: false };
         cur = nearestExcept(g, cur.u, cur.v, 125, done);
@@ -363,7 +363,7 @@ export function fireWeapon(g: Game, target: Tree): void {
         const t = pick[i % pick.length];
         const r = roll(budget / n);
         damageTree(g, t, r.dmg, r.crit, def.colors[i % 4]);
-        applyBurnPerk(g, t, r.dmg);
+        applyBurnPerk(g, t);
         g.zaps.push({ wid: def.id, tier, pts: [h.u, h.v, t.u, t.v], t: 0, dur: 0.2, idx: i });
       }
       break;
@@ -374,7 +374,7 @@ export function fireWeapon(g: Game, target: Tree): void {
       for (const t of targetsOnLine(g, mu, mv, eu, ev, 10)) {
         const r = roll(budget);
         damageTree(g, t, r.dmg, r.crit, def.colors[tier]);
-        applyBurnPerk(g, t, r.dmg);
+        applyBurnPerk(g, t);
       }
       g.zaps.push({ wid: def.id, tier, pts: [mu, mv, eu, ev], t: 0, dur: 0.1, idx: 0 });
       break;
@@ -520,7 +520,10 @@ function updateField(g: Game, f: Field, dt: number): boolean {
       f.tick -= dt;
       if (f.tick <= 0) {
         f.tick += HOLE_TICK;
-        for (const t of targetsInRadius(g, f.u, f.v, f.r)) damageTree(g, t, f.dmg, false, def.colors[f.tier]);
+        for (const t of targetsInRadius(g, f.u, f.v, f.r)) {
+          damageTree(g, t, f.dmg, false, def.colors[f.tier]);
+          applyBurnPerk(g, t);
+        }
       }
       break;
     }
@@ -530,6 +533,7 @@ function updateField(g: Game, f: Field, dt: number): boolean {
         if (f.hits.includes(t)) continue;
         f.hits.push(t);
         damageTree(g, t, f.dmg, f.crit, def.colors[f.tier]);
+        applyBurnPerk(g, t);
       }
       break;
     }
@@ -537,7 +541,7 @@ function updateField(g: Game, f: Field, dt: number): boolean {
       if (f.t >= f.dur) {
         for (const t of targetsInRadius(g, f.u, f.v, f.r)) {
           damageTree(g, t, f.dmg, f.crit, def.colors[f.tier]);
-          applyBurnPerk(g, t, f.dmg);
+          applyBurnPerk(g, t);
         }
         g.zaps.push({ wid: f.wid, tier: f.tier, pts: [f.u, f.v], t: 0, dur: 0.3, idx: 0 });
         g.fields.push({ wid: f.wid, tier: f.tier, kind: 'blast', u: f.u, v: f.v, r: f.r, t: 0, dur: 0.45, tick: 0, dmg: 0, crit: false, hits: [], a: 0, variant: 0 });

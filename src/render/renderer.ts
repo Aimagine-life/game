@@ -226,6 +226,7 @@ export class Renderer {
       const top = treeTop(t) * t.scale;
       if (t.kind === K_SHOOTER && t.wind > 0) this.drawAlert(it.x, it.y - (top + 34) * S, S, time);
       if (t.frozenT > 0 || t.stunT > 0) this.drawStatus(it.x, it.y - (top + 24) * S, S, time, t.frozenT > 0);
+      if (t.burnT > 0) this.drawBurning(it.x, it.y, top * S, S, time, t.id);
       if (!t.bar) continue;
       const bw = 44 * S;
       const bh = Math.max(5, 7 * S);
@@ -416,6 +417,38 @@ export class Renderer {
         ctx.lineWidth = 1.5;
         ctx.strokeStyle = COLORS.outline;
         ctx.stroke();
+      }
+    }
+  }
+
+  /** Горящее дерево: языки пламени на стволе и в кроне (поджог перком, смолой, микроволновкой). */
+  private drawBurning(x: number, y: number, h: number, S: number, time: number, seed: number): void {
+    const ctx = this.ctx;
+    ctx.lineJoin = 'round';
+    // три языка на разной высоте; у каждого дерева свой ритм
+    for (let i = 0; i < 3; i++) {
+      const ph = time * 9 + seed * 1.7 + i * 2.1;
+      const fx = x + (i - 1) * 13 * S + Math.sin(ph * 0.6) * 2 * S;
+      const fy = y - h * (0.28 + 0.24 * i) - 4 * S;
+      const fh = (15 + 5 * Math.sin(ph) + (i === 1 ? 5 : 0)) * S;
+      const fw = 6.5 * S;
+      const lean = Math.sin(ph * 0.8) * 3 * S;
+      for (const [k, fill, stroke] of [
+        [1, '#ff7a2e', true],
+        [0.55, '#ffd23f', false],
+      ] as const) {
+        ctx.beginPath();
+        ctx.moveTo(fx - fw * k, fy);
+        ctx.quadraticCurveTo(fx - fw * k, fy - fh * 0.55 * k, fx + lean * k, fy - fh * k);
+        ctx.quadraticCurveTo(fx + fw * k, fy - fh * 0.55 * k, fx + fw * k, fy);
+        ctx.quadraticCurveTo(fx, fy + fw * 0.7 * k, fx - fw * k, fy);
+        ctx.fillStyle = fill;
+        ctx.fill();
+        if (stroke) {
+          ctx.lineWidth = 1.5;
+          ctx.strokeStyle = COLORS.outline;
+          ctx.stroke();
+        }
       }
     }
   }

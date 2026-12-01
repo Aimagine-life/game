@@ -40,7 +40,7 @@ export interface CardDef {
 export const CARDS: Record<CardId, CardDef> = {
   ally: { title: 'Союзник', desc: 'Енот с базукой: ракеты бьют по площади', power: true, color: '#5fd0ff' },
   ricochet: { title: 'Рикошет', desc: 'Пуля отскакивает в соседнее дерево (50% урона)', power: false, color: '#9ad0ff' },
-  burn: { title: 'Поджог', desc: 'Попадания поджигают: +40% урона за 2 с', power: false, color: '#ff7a3d' },
+  burn: { title: 'Поджог', desc: 'Попадания поджигают: дерево горит и теряет 40% твоего урона в секунду', power: false, color: '#ff7a3d' },
   rapid: { title: 'Скорострельность', desc: '+30% к скорости стрельбы', power: false, color: '#ffd23f' },
   eye: { title: 'Меткий глаз', desc: 'Шанс крита +15%, сила крита +50%', power: false, color: '#ffe14a' },
   greed: { title: 'Жадность', desc: '+40% денег с деревьев', power: false, color: '#7ee05a' },
