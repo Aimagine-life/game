@@ -3,7 +3,7 @@ import type { Game } from '../state';
 import { rr } from '../rng';
 import { segCircle } from '../util';
 import { sfx } from '../audio';
-import { ALIVE, damageTree, lowerBound, type Tree } from './trees';
+import { ALIVE, K_STUMP, damageTree, lowerBound, type Tree } from './trees';
 import { spawnSmoke, spawnSparks, P_STAR } from './effects';
 
 export interface Bullet {
@@ -242,6 +242,7 @@ export function updateProjectiles(g: Game, dt: number): void {
         continue;
       }
     }
+    if (b.target.kind === K_STUMP && b.target.state === ALIVE) steer(b, b.target);
     b.pu = b.u;
     b.pv = b.v;
     b.u += b.du * B.speed * dt;
@@ -269,6 +270,7 @@ export function updateProjectiles(g: Game, dt: number): void {
   w = 0;
   for (let i = 0; i < rockets.length; i++) {
     const r = rockets[i];
+    if (r.target.kind === K_STUMP && r.target.state === ALIVE) steer(r, r.target);
     r.pu = r.u;
     r.pv = r.v;
     r.u += r.du * A.rocketSpeed * dt;
@@ -306,6 +308,16 @@ export function updateProjectiles(g: Game, dt: number): void {
     if (b.t < b.dur) blasts[w++] = b;
   }
   blasts.length = w;
+}
+
+/** Довернуть снаряд на движущуюся цель (пень-бегун). */
+function steer(p: { u: number; v: number; du: number; dv: number }, t: Tree): void {
+  const du = t.u - p.u;
+  const dv = t.v - p.v;
+  const d = Math.hypot(du, dv);
+  if (d < 1) return;
+  p.du = du / d;
+  p.dv = dv / d;
 }
 
 /** Высота ракеты: лёгкая дуга над землёй. */

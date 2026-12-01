@@ -1,7 +1,7 @@
 import { CFG } from '../config';
 import type { Game } from '../state';
 import { scrX, scrY } from '../proj';
-import { nearestTree, pushOutOfTrees, type Tree } from './trees';
+import { pickTarget, pushOutOfTrees, type Tree } from './trees';
 import { fireRocket } from './projectiles';
 import { constrain } from './hero';
 import { spawnSmoke } from './effects';
@@ -71,7 +71,7 @@ export function updateAllies(g: Game, dt: number): void {
     a.moving = moved > 18 || d > 12;
     if (a.moving) a.walk += dt * 13;
 
-    a.target = nearestTree(g, a.u, a.v, A.range);
+    a.target = pickTarget(g, a.u, a.v, A.range);
     a.cd = Math.max(0, a.cd - dt);
     if (active && a.target && a.cd <= 0) {
       fireRocket(g, a.u, a.v, a.target, a.level);

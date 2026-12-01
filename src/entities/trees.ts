@@ -183,6 +183,25 @@ export function nearestTree(g: Game, u: number, v: number, range: number): Tree 
   return best;
 }
 
+/**
+ * Цель для стрельбы: сначала пень-бегун, если он близко (прямая угроза),
+ * иначе ближайшее дерево.
+ */
+export function pickTarget(g: Game, u: number, v: number, range: number): Tree | null {
+  const R = Math.min(range, CFG.enemies.stumpPriority);
+  let best: Tree | null = null;
+  let bd = R * R;
+  for (const t of g.stumps) {
+    if (t.state !== ALIVE) continue;
+    const d = (t.u - u) * (t.u - u) + (t.v - v) * (t.v - v);
+    if (d < bd) {
+      bd = d;
+      best = t;
+    }
+  }
+  return best ?? nearestTree(g, u, v, range);
+}
+
 /** Выталкивает круг (u,v,r) из стволов живых деревьев. */
 export function pushOutOfTrees(g: Game, o: { u: number; v: number }, r: number): boolean {
   const R = CFG.trees.radius + r;

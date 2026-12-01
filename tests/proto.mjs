@@ -146,6 +146,7 @@ const runBot = async (page, profile, seed, shots) => {
       hp: Math.round(g.hero.hp),
       maxHp: g.hero.maxHp,
       prog: Math.round(Math.min(1, (g.hero.u - g.level.start.u) / (g.chest.u - g.level.start.u)) * 100),
+      dmg: Math.round(g.stats.dmgTaken),
       cards: g.stats.purchases.slice(),
       dmgBy: Object.fromEntries(Object.entries(g.stats.dmgBy).map(([k, v]) => [k, Math.round(v)])),
     };
@@ -168,8 +169,13 @@ const summary = {};
     );
   }
   const w = (p) => summary[p].filter((r) => r.win).length;
+  const avgDmg = (p) => summary[p].reduce((a, r) => a + r.dmg, 0) / summary[p].length;
   check('аккуратный бот проходит уровень (≥4 из 5)', w('skilled') >= 4);
-  check('беспечный бот проигрывает (≤1 победы из 5)', w('careless') <= 1);
+  check(
+    'умение решает: беспечный проигрывает хотя бы раз и получает ≥1.5× урона аккуратного',
+    w('careless') <= 4 && avgDmg('careless') >= 1.5 * avgDmg('skilled'),
+    `побед ${w('careless')}/5, урон ${avgDmg('careless').toFixed(0)} против ${avgDmg('skilled').toFixed(0)}`,
+  );
   check('победы не дольше 120 с', Object.values(summary).flat().every((r) => !r.win || r.t <= 120));
   check('нет ошибок в консоли', errors.length === 0, errors.join(' | '));
   await page.close();

@@ -137,13 +137,15 @@ export const CFG = {
     hpK: 4,
     rewardK: 2,
     /** шишкомёт: бросает шишку в точку, где стоит герой */
-    shooter: { range: 270, cd: [2.0, 2.8] as [number, number], windup: 0.5, flight: 0.85, radius: 38, dmg: [12, 16, 20] },
+    shooter: { range: 260, cd: [2.8, 3.8] as [number, number], windup: 0.65, flight: 0.95, radius: 38, dmg: [8, 11, 14] },
     /** корнелом: бьёт корнями вокруг себя, если герой рядом */
     slammer: { trigger: 118, cd: 2.6, windup: 1.0, radius: 92, dmg: [18, 24, 30] },
     /** дупло: выпускает пни-бегуны */
-    spawner: { range: 300, cd: 3.4, maxAlive: 2, hpK: 0.35, rewardK: 0.3, speed: [95, 105, 115], dmg: [8, 12, 16] },
+    spawner: { range: 300, cd: 3.8, maxAlive: 2, hpK: 0.35, rewardK: 0.3, speed: [90, 98, 106], dmg: [6, 9, 12] },
     stumpRadius: 13,
-    maxCones: 7,
+    /** пень ближе этого — стреляем сначала по нему */
+    stumpPriority: 230,
+    maxCones: 4,
   },
   perks: {
     ricochetRange: 170,

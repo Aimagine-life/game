@@ -4,7 +4,7 @@ import type { LevelDef } from '../levels';
 import { clamp } from '../util';
 import { scrX, scrY, wldU, wldV } from '../proj';
 import { sfx } from '../audio';
-import { nearestTree, pushOutOfTrees, type Tree } from './trees';
+import { pickTarget, pushOutOfTrees, type Tree } from './trees';
 import { fireBullets } from './projectiles';
 import { spawnRing, spawnSparks, spawnText } from './effects';
 
@@ -188,7 +188,7 @@ export function updateHero(g: Game, dt: number): void {
   if (hasHp(g) && !h.dead && g.perks.regen > 0 && h.calm > P.regenDelay) healHero(g, P.regen * g.perks.regen * dt);
 
   // Автострельба по ближайшему живому дереву.
-  h.target = h.dead ? null : nearestTree(g, h.u, h.v, CFG.bullet.range);
+  h.target = h.dead ? null : pickTarget(g, h.u, h.v, CFG.bullet.range);
   h.cd = Math.max(0, h.cd - dt);
   if (active && h.target && h.cd <= 0) {
     fireBullets(g, h.u, h.v, h.target, h.level);

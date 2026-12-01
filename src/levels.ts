@@ -94,8 +94,8 @@ export const PROTO: LevelDef = {
   start: { u: 40, v: 0 },
   zones: [
     { from: 0, hp: [45, 80], reward: 100, species: SPECIES_W.z0, enemies: { shooter: 0.1, slammer: 0.06, spawner: 0 } },
-    { from: 1300, hp: [700, 1200], reward: 200, species: SPECIES_W.z1, enemies: { shooter: 0.16, slammer: 0.12, spawner: 0.05 } },
-    { from: 2400, hp: [6500, 11000], reward: 300, species: SPECIES_W.z2, enemies: { shooter: 0.18, slammer: 0.14, spawner: 0.07 } },
+    { from: 1300, hp: [700, 1200], reward: 200, species: SPECIES_W.z1, enemies: { shooter: 0.12, slammer: 0.12, spawner: 0.05 } },
+    { from: 2400, hp: [6500, 11000], reward: 300, species: SPECIES_W.z2, enemies: { shooter: 0.14, slammer: 0.14, spawner: 0.07 } },
   ],
   trees: { countMin: 195, countMax: 210, emptyUntil: 170, upperOnlyUntil: 0, enemyFrom: 380, stationClearing: 118 },
   stations: [
