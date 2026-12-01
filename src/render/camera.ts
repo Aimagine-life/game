@@ -1,5 +1,5 @@
 import { CFG } from '../config';
-import { COS, SIN } from '../proj';
+import { PROJ, scrX, scrY, wldU, wldV } from '../proj';
 import { clamp } from '../util';
 
 export class Camera {
@@ -22,20 +22,20 @@ export class Camera {
   }
 
   sx(u: number, v: number): number {
-    return this.cx + ((u - this.u) * COS + (v - this.v) * SIN) * this.S;
+    return this.cx + scrX(u - this.u, v - this.v) * this.S;
   }
 
   sy(u: number, v: number): number {
-    return this.cy + (-(u - this.u) * SIN + (v - this.v) * COS) * this.S;
+    return this.cy + scrY(u - this.u, v - this.v) * this.S;
   }
 
   /** Экран -> мир */
   wu(x: number, y: number): number {
-    return this.u + ((x - this.cx) * COS - (y - this.cy) * SIN) / this.S;
+    return this.u + wldU(x - this.cx, y - this.cy) / this.S;
   }
 
   wv(x: number, y: number): number {
-    return this.v + ((x - this.cx) * SIN + (y - this.cy) * COS) / this.S;
+    return this.v + wldV(x - this.cx, y - this.cy) / this.S;
   }
 
   /** u линеен по экрану, поэтому экстремумы — в углах. */
@@ -50,8 +50,8 @@ export class Camera {
   /** Матрица мир->экран для ctx.setTransform (с учётом dpr). */
   worldMatrix(dpr: number): [number, number, number, number, number, number] {
     const S = this.S * dpr;
-    const e = (this.cx - (this.u * COS + this.v * SIN) * this.S) * dpr;
-    const f = (this.cy - (-this.u * SIN + this.v * COS) * this.S) * dpr;
-    return [COS * S, -SIN * S, SIN * S, COS * S, e, f];
+    const e = (this.cx - scrX(this.u, this.v) * this.S) * dpr;
+    const f = (this.cy - scrY(this.u, this.v) * this.S) * dpr;
+    return [PROJ.a * S, PROJ.b * S, PROJ.c * S, PROJ.d * S, e, f];
   }
 }

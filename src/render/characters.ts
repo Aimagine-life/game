@@ -4,7 +4,7 @@ import type { Ally } from '../entities/allies';
 import type { Stump } from '../entities/enemies';
 import type { Cache } from '../entities/caches';
 import { easeOutBack } from '../util';
-import { starPath } from './util';
+import { groundEllipse, starPath } from './util';
 
 const OUT = COLORS.outline;
 export const ALLY_LEVEL_COLORS = ['#7ee05a', '#5fd0ff', '#c77dff'];
@@ -161,7 +161,7 @@ export function drawHero(ctx: CanvasRenderingContext2D, h: Hero, x: number, y: n
     // упал навзничь
     const k = Math.min(1, h.deadT / 0.35);
     ctx.fillStyle = 'rgba(20,40,10,0.25)';
-    ell(ctx, -8 * k, 0, 15 + 12 * k, 5.5);
+    groundEllipse(ctx, -8 * k, 0, 15 + 12 * k);
     ctx.fill();
     ctx.translate(-4 * k, -2 * k);
     ctx.rotate(-1.45 * k);
@@ -170,7 +170,7 @@ export function drawHero(ctx: CanvasRenderingContext2D, h: Hero, x: number, y: n
   // тень
   if (!h.dead) {
     ctx.fillStyle = 'rgba(20,40,10,0.25)';
-    ell(ctx, 0, 0, 15, 5.5);
+    groundEllipse(ctx, 0, 0, 15);
     ctx.fill();
   }
 
@@ -278,7 +278,7 @@ export function allyBody(ctx: CanvasRenderingContext2D, a: Ally, sc: number, tim
 
   if (shadow) {
     ctx.fillStyle = 'rgba(20,40,10,0.25)';
-    ell(ctx, 0, 0, 14, 5);
+    groundEllipse(ctx, 0, 0, 14);
     ctx.fill();
   }
 
@@ -401,7 +401,7 @@ export function drawChest(ctx: CanvasRenderingContext2D, x: number, y: number, S
   }
 
   ctx.fillStyle = 'rgba(20,40,10,0.28)';
-  ell(ctx, 0, 1, 30, 9);
+  groundEllipse(ctx, 0, 1, 30);
   ctx.fill();
 
   if (openK > 0) {
@@ -535,7 +535,7 @@ export function drawStump(ctx: CanvasRenderingContext2D, st: Stump, x: number, y
   ctx.lineCap = 'round';
   const sw = Math.sin(st.walk);
   ctx.fillStyle = 'rgba(20,40,10,0.25)';
-  ell(ctx, 0, 0, 12, 4.5);
+  groundEllipse(ctx, 0, 0, 12);
   ctx.fill();
   if (st.variant === 1) {
     // грибочек-бегун: ножка с глазами и красная шляпка в крапинку
@@ -623,7 +623,7 @@ export function drawCache(ctx: CanvasRenderingContext2D, c: Cache, x: number, y:
   ctx.strokeStyle = OUT;
   ctx.lineJoin = 'round';
   ctx.fillStyle = 'rgba(20,40,10,0.25)';
-  ell(ctx, 0, 0, 17, 6);
+  groundEllipse(ctx, 0, 0, 17);
   ctx.fill();
   rrect(ctx, -15, -20, 30, 20, 3);
   fs(ctx, '#b8833f');

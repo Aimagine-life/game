@@ -1,4 +1,5 @@
 import { COLORS, OUTLINE_PX } from '../config';
+import { groundEllipse } from './util';
 import { ENEMY_PALETTES, K_BOOMER, K_BOSS, K_SHOOTER, K_SLAMMER, K_SPAWNER, SPECIES, type TreePalette } from '../entities/trees';
 
 /** Пререндеренный спрайт. Размеры и якорь — в мировых юнитах. */
@@ -74,8 +75,7 @@ function trunk(ctx: CanvasRenderingContext2D, ol: number, h: number, w: number, 
 
 function shadow(ctx: CanvasRenderingContext2D, rx: number): void {
   ctx.fillStyle = 'rgba(20,40,10,0.22)';
-  ctx.beginPath();
-  ctx.ellipse(0, 1, rx, rx * 0.36, 0, 0, Math.PI * 2);
+  groundEllipse(ctx, 0, 1, rx);
   ctx.fill();
 }
 
@@ -696,8 +696,7 @@ function drawResin(ctx: CanvasRenderingContext2D, ol: number, pal: TreePalette):
 /** Гнилой Дуб: огромный ствол с пастью-дуплом, корни, фиолетовая крона Поросли. Глаза рисуются отдельно. */
 function drawBossTree(ctx: CanvasRenderingContext2D, ol: number, pal: TreePalette): void {
   ctx.fillStyle = 'rgba(20,10,30,0.3)';
-  ctx.beginPath();
-  ctx.ellipse(0, 2, 96, 30, 0, 0, Math.PI * 2);
+  groundEllipse(ctx, 0, 2, 96);
   ctx.fill();
   // корни
   for (const [x1, y1, w] of [

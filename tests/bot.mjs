@@ -201,11 +201,9 @@ async function inputChecks(browser) {
     await page.waitForTimeout(450);
     await page.mouse.up();
     return page.evaluate(() => {
-      const g = window.__game.g;
-      const a = (25 * Math.PI) / 180;
-      const du = g.hero.u - 160;
-      const dv = g.hero.v;
-      return { x: (du * Math.cos(a) + dv * Math.sin(a)) * g.cam.S, y: (-du * Math.sin(a) + dv * Math.cos(a)) * g.cam.S };
+      const G = window.__game;
+      const p = G.screenOf(G.g.hero.u - 160, G.g.hero.v);
+      return { x: p.x * G.g.cam.S, y: p.y * G.g.cam.S };
     });
   };
   let m = await drag(70, 0);

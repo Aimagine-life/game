@@ -1,6 +1,6 @@
 import { CFG, COLORS, OUTLINE_PX } from '../config';
 import type { Game } from '../state';
-import { COS, SIN } from '../proj';
+import { scrX, scrY, upU, upV } from '../proj';
 import { edgeAt, type World } from '../world';
 import type { Biome } from '../levels';
 import { lowerBoundU } from './util';
@@ -22,8 +22,8 @@ export class GroundCache {
     const M = Math.round(Math.max(110, Math.min(cam.W, cam.H) * 0.28));
     const key = `${cam.W}x${cam.H}@${cam.S}/${dpr}/${M}/${g.level.id}`;
     const oc = this.cam;
-    let dx = ((cam.u - oc.u) * COS + (cam.v - oc.v) * SIN) * cam.S;
-    let dy = (-(cam.u - oc.u) * SIN + (cam.v - oc.v) * COS) * cam.S;
+    let dx = scrX(cam.u - oc.u, cam.v - oc.v) * cam.S;
+    let dy = scrY(cam.u - oc.u, cam.v - oc.v) * cam.S;
     if (key !== this.key || Math.abs(dx) > M - 1 || Math.abs(dy) > M - 1) {
       if (key !== this.key) {
         this.key = key;
@@ -69,11 +69,11 @@ export function drawGround(ctx: CanvasRenderingContext2D, w: World, B: Biome, ca
   ctx.lineJoin = 'round';
   ctx.lineCap = 'round';
 
-  // Экранный «верх» на высоту h в мировых координатах: (+h*sin, -h*cos).
-  const wu = P.wallH * SIN;
-  const wv = -P.wallH * COS;
-  const cu = -P.cliffH * SIN;
-  const cv = P.cliffH * COS;
+  // Высота скалы и глубина обрыва — экранная вертикаль (правило в proj.ts).
+  const wu = upU(P.wallH);
+  const wv = upV(P.wallH);
+  const cu = upU(-P.cliffH);
+  const cv = upV(-P.cliffH);
 
   // Плато (фон сверху)
   ctx.fillStyle = B.plateau;
@@ -136,9 +136,10 @@ export function drawGround(ctx: CanvasRenderingContext2D, w: World, B: Biome, ca
   for (const c of w.cracks) {
     if (c.u < u0 || c.u > u1) continue;
     const base = edgeAt(w.top, w, c.u);
-    ctx.moveTo(c.u + SIN * c.h0, base - COS * c.h0);
-    ctx.lineTo(c.u + SIN * (c.h0 + c.h1) * 0.5 + 3, base - COS * (c.h0 + c.h1) * 0.5);
-    ctx.lineTo(c.u + SIN * c.h1, base - COS * c.h1);
+    const hm = (c.h0 + c.h1) * 0.5;
+    ctx.moveTo(c.u + upU(c.h0), base + upV(c.h0));
+    ctx.lineTo(c.u + upU(hm) + 3, base + upV(hm));
+    ctx.lineTo(c.u + upU(c.h1), base + upV(c.h1));
   }
   ctx.strokeStyle = B.rockDark;
   ctx.lineWidth = 2.4 / S;

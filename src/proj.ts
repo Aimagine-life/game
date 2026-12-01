@@ -1,24 +1,41 @@
 import { CFG } from './config';
 
-// Мир: u вдоль тропы, v поперёк (v>0 — к обрыву). На экран — поворот на -25°:
-// e_u = (cos, -sin) — вправо-вверх, e_v = (sin, cos) — вниз-вправо.
-export const ANG = (CFG.angleDeg * Math.PI) / 180;
-export const COS = Math.cos(ANG);
-export const SIN = Math.sin(ANG);
+// ЕДИНСТВЕННОЕ правило перспективы проекта.
+// Мир: u вдоль тропы, v поперёк (v>0 — к обрыву); всё, что в (u, v), лежит на земле.
+// На экран: поворот на -angleDeg, затем сжатие по вертикали экрана в TILT раз (камера смотрит на землю сверху
+// под углом) и общий множитель ZOOM, сохраняющий экранную длину шага вдоль тропы. Поэтому:
+//  • всё, что ЛЕЖИТ на земле (тропа, площадки, кольца, метки атак, следы взрывов, мины), рисуется в мировых
+//    координатах через cam.worldMatrix() — и само ложится в перспективу. Круг радиуса r в мире —
+//    эллипс r·ZOOM × r·ZOOM·TILT на экране (см. groundEllipse);
+//  • всё, что СТОИТ (деревья, персонажи, сундук, купюры, подписи, иконки над объектами), рисуется
+//    в экранных координатах в точке cam.sx/sy своего основания и не сжимается;
+//  • высота над землёй (скала, обрыв) — экранная вертикаль; в мировых координатах это вектор upU/upV.
+const ANG = (CFG.view.angleDeg * Math.PI) / 180;
+export const TILT = CFG.view.tilt;
+const C = Math.cos(ANG);
+const Sn = Math.sin(ANG);
+/** длина экранного шага вдоль тропы не зависит от наклона */
+export const ZOOM = 1 / Math.hypot(C, Sn * TILT);
 
-/** Мировой вектор -> экранный (без масштаба). */
-export const scrX = (du: number, dv: number): number => du * COS + dv * SIN;
-export const scrY = (du: number, dv: number): number => -du * SIN + dv * COS;
+/** Матрица проекции мир -> экран (без масштаба камеры): x = a·u + c·v, y = b·u + d·v. */
+export const PROJ = { a: C * ZOOM, b: -Sn * TILT * ZOOM, c: Sn * ZOOM, d: C * TILT * ZOOM } as const;
+const DET = PROJ.a * PROJ.d - PROJ.b * PROJ.c;
 
-/** Экранный вектор -> мировой (обратный поворот). */
-export const wldU = (dx: number, dy: number): number => dx * COS - dy * SIN;
-export const wldV = (dx: number, dy: number): number => dx * SIN + dy * COS;
+/** Мировой вектор -> экранный (без масштаба камеры). */
+export const scrX = (du: number, dv: number): number => du * PROJ.a + dv * PROJ.c;
+export const scrY = (du: number, dv: number): number => du * PROJ.b + dv * PROJ.d;
 
-/**
- * Метки на земле (зоны атак) рисуются приплюснутыми по вертикали экрана, как тени, —
- * так они читаются лежащими на земле. Зона попадания совпадает с нарисованным эллипсом.
- */
-export const GROUND_SQUASH = 0.58;
+/** Экранный вектор -> мировой (обратная проекция). */
+export const wldU = (dx: number, dy: number): number => (dx * PROJ.d - dy * PROJ.c) / DET;
+export const wldV = (dx: number, dy: number): number => (-dx * PROJ.b + dy * PROJ.a) / DET;
 
-/** «Расстояние» в метрике наземного эллипса: < r — точка внутри метки радиуса r. */
-export const groundDist = (du: number, dv: number): number => Math.hypot(scrX(du, dv), scrY(du, dv) / GROUND_SQUASH);
+/** Мировой вектор, который на экране выглядит как подъём вверх на h. */
+export const upU = (h: number): number => wldU(0, -h);
+export const upV = (h: number): number => wldV(0, -h);
+
+/** Полуоси экранного эллипса, которым выглядит мировой круг радиуса r (r уже в пикселях экрана: r·S). */
+export const groundRx = (r: number): number => r * ZOOM;
+export const groundRy = (r: number): number => r * ZOOM * TILT;
+
+/** Расстояние по земле. Метка радиуса r и её зона попадания — один и тот же мировой круг. */
+export const groundDist = (du: number, dv: number): number => Math.hypot(du, dv);

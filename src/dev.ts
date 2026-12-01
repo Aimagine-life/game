@@ -1,7 +1,7 @@
 // Dev-хук window.__game для бота и отладки. В прод-сборку не попадает:
 // вызов стоит за `if (__DEV_HOOK__)`, который в проде заменяется на false.
 import { CFG } from './config';
-import { scrX, scrY } from './proj';
+import { groundDist, scrX, scrY } from './proj';
 import { skipIntro, hintTarget, revive, closeInfo, type Game } from './state';
 import { dropMine, type MineKind } from './entities/mines';
 import { choose } from './entities/perks';
@@ -58,6 +58,10 @@ export function installDevHook(api: DevApi): void {
     setMove: (x: number | null, y = 0) => {
       api.input.forced = x === null ? null : { x, y };
     },
+    /** Расстояние по земле, как в проверках попадания игры. */
+    groundDist,
+    /** Мировой вектор -> экранный по единой проекции игры (без масштаба камеры). */
+    screenOf: (du: number, dv: number) => ({ x: scrX(du, dv), y: scrY(du, dv) }),
     /** Ввод мировым направлением: пересчёт в экранные, как делает игрок пальцем. */
     setMoveWorld: (du: number, dv: number) => {
       const x = scrX(du, dv);

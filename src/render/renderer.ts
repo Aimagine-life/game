@@ -2,19 +2,18 @@ import { CFG, COLORS, FONT, OUTLINE_PX } from '../config';
 import { hintTarget, type Game } from '../state';
 import { ALIVE, DEAD, DYING, K_NORMAL, K_SHOOTER, lowerBound, treeTop, type Tree } from '../entities/trees';
 import { hasHp } from '../entities/hero';
-import { GROUND_SQUASH } from '../proj';
 import { B_REST, type Bill } from '../entities/money';
 import { PAD_ACTIVE, PAD_GONE, type Pad } from '../entities/stations';
 import { P_COIN, P_CONFETTI, P_LEAF, P_SMOKE, P_STAR } from '../entities/effects';
 import { rocketZ } from '../entities/projectiles';
 import { fmt, easeOutCubic } from '../util';
-import { scrX, scrY } from '../proj';
+import { groundRx, groundRy, scrX, scrY } from '../proj';
 import { GroundCache } from './ground';
 import { SpriteBank, drawBill } from './sprites';
 import { WEAPON_LEN, drawAlly, drawCache, drawChest, drawHero, drawStump } from './characters';
 import { allyLocal, perkLocal, weaponLocal } from './icons';
 import { MINE_COLORS } from '../entities/mines';
-import { coin, starPath, text } from './util';
+import { coin, groundEllipse, starPath, text } from './util';
 import { drawHud, type UiRects } from './hud';
 import type { Input } from '../input';
 
@@ -98,15 +97,13 @@ export class Renderer {
       if (x < -30 || x > W + 30 || y < -30 || y > H + 30) continue;
       const armed = mn.t > CFG.mines.arm;
       const blink = armed && Math.floor(time * (mn.t > CFG.mines.fuse - 1 ? 12 : 4)) % 2 === 0;
-      ctx.beginPath();
-      ctx.ellipse(x, y, 11 * S, 6.5 * S, 0, 0, Math.PI * 2);
+      groundEllipse(ctx, x, y, 11 * S);
       ctx.fillStyle = '#3d3f47';
       ctx.fill();
       ctx.lineWidth = 2.5;
       ctx.strokeStyle = COLORS.outline;
       ctx.stroke();
-      ctx.beginPath();
-      ctx.ellipse(x, y - 2 * S, 7 * S, 4 * S, 0, 0, Math.PI * 2);
+      groundEllipse(ctx, x, y - 2 * S, 7 * S);
       ctx.fillStyle = MINE_COLORS[mn.kind];
       ctx.fill();
       ctx.beginPath();
@@ -415,7 +412,7 @@ export class Renderer {
     ctx.lineWidth = 3;
     ctx.strokeStyle = COLORS.outline;
     ctx.stroke();
-    text(ctx, '!', x, y + 1, r * 1.5, '#ffffff', { stroke: null });
+    text(ctx, '!', x, y + 1, r * 1.5, '#ffffff', { stroke: null, maxW: r * 2 - 6 });
   }
 
   private drawHeroHp(g: Game, S: number): void {
@@ -444,7 +441,7 @@ export class Renderer {
       ctx.lineWidth = 2.5;
       ctx.strokeStyle = '#f4c430';
       ctx.stroke();
-      text(ctx, String(g.save.level), lx, y + bh / 2 + 1, 11, '#ffffff', { lw: 3 });
+      text(ctx, String(g.save.level), lx, y + bh / 2 + 1, 11, '#ffffff', { lw: 3, maxW: 14 });
     }
     // щит из коры готов
     if (g.perks.bark > 0 && h.shieldT <= 0) {
@@ -496,18 +493,17 @@ export class Renderer {
     ctx.lineWidth = OUTLINE_PX / S;
     ctx.strokeStyle = COLORS.outline;
     ctx.stroke();
-    // глаза в массе
+    // дальше — стоящее (глаза, щупальца): в экранных координатах, без наклона земли
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     for (let k = 0; k < 7; k++) {
       const v = -150 + k * 50 + Math.sin(k * 3.1) * 14;
       const u = front(v) - 40 - (k % 3) * 34;
       const blink = Math.sin(time * 1.7 + k * 2.3) > 0.93 ? 0.2 : 1;
       ctx.beginPath();
-      ctx.ellipse(u, v, 4.5 * blink + 0.5, 6, 0, 0, Math.PI * 2);
+      ctx.ellipse(cam.sx(u, v), cam.sy(u, v), (4.5 * blink + 0.5) * S, 6 * S, 0, 0, Math.PI * 2);
       ctx.fillStyle = '#ffd23f';
       ctx.fill();
     }
-    // щупальца по фронту — в экранных координатах, вертикально
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.lineCap = 'round';
     for (let v = -160; v <= 160; v += 26) {
       const u = front(v) - 4;
@@ -540,11 +536,8 @@ export class Renderer {
   private drawGroundMarks(g: Game, S: number, time: number, top = false): void {
     const ctx = this.ctx;
     const cam = g.cam;
-    const Q = GROUND_SQUASH;
-    const ellipse = (x: number, y: number, r: number): void => {
-      ctx.beginPath();
-      ctx.ellipse(x, y, Math.max(0.5, r), Math.max(0.5, r * Q), 0, 0, Math.PI * 2);
-    };
+    // r — мировой радиус в пикселях (r·S): на земле это эллипс по правилу перспективы
+    const ellipse = (x: number, y: number, r: number): void => groundEllipse(ctx, x, y, groundRx(r));
     const mark = (u: number, v: number, r: number, k: number, target: boolean, rgb = '255,45,35', line = '#ff3b30'): void => {
       const x = cam.sx(u, v);
       const y = cam.sy(u, v);
@@ -569,15 +562,17 @@ export class Renderer {
       ctx.stroke();
       if (target) {
         // перекрестие прицела
+        const rx = groundRx(R);
+        const ry = groundRy(R);
         ctx.beginPath();
-        ctx.moveTo(x - R - 6, y);
-        ctx.lineTo(x - R * 0.55, y);
-        ctx.moveTo(x + R + 6, y);
-        ctx.lineTo(x + R * 0.55, y);
-        ctx.moveTo(x, y - R * Q - 5);
-        ctx.lineTo(x, y - R * Q * 0.5);
-        ctx.moveTo(x, y + R * Q + 5);
-        ctx.lineTo(x, y + R * Q * 0.5);
+        ctx.moveTo(x - rx - 6, y);
+        ctx.lineTo(x - rx * 0.55, y);
+        ctx.moveTo(x + rx + 6, y);
+        ctx.lineTo(x + rx * 0.55, y);
+        ctx.moveTo(x, y - ry - 5);
+        ctx.lineTo(x, y - ry * 0.5);
+        ctx.moveTo(x, y + ry + 5);
+        ctx.lineTo(x, y + ry * 0.5);
         ctx.lineWidth = 3;
         ctx.strokeStyle = '#ff3b30';
         ctx.stroke();
@@ -612,9 +607,10 @@ export class Renderer {
       for (let i = 0; i < 9; i++) {
         const a = (i / 9) * Math.PI * 2 + 0.3;
         const L = sl.r * S * k;
-        ctx.moveTo(x + Math.cos(a) * 10 * S, y + Math.sin(a) * 10 * S * GROUND_SQUASH);
-        ctx.lineTo(x + Math.cos(a + 0.15) * L * 0.55, y + Math.sin(a + 0.15) * L * 0.55 * GROUND_SQUASH);
-        ctx.lineTo(x + Math.cos(a - 0.05) * L, y + Math.sin(a - 0.05) * L * GROUND_SQUASH);
+        const at = (ang: number, len: number): [number, number] => [x + Math.cos(ang) * groundRx(len), y + Math.sin(ang) * groundRy(len)];
+        ctx.moveTo(...at(a, 10 * S));
+        ctx.lineTo(...at(a + 0.15, L * 0.55));
+        ctx.lineTo(...at(a - 0.05, L));
       }
       ctx.lineWidth = 3;
       ctx.strokeStyle = g.level.biome.index === 1 ? '#b79cf0' : '#5a3a20';
@@ -898,14 +894,7 @@ export class Renderer {
     ctx.translate(x0 + 9, 22);
     drawBill(ctx, OUTLINE_PX / S);
     ctx.restore();
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'middle';
-    ctx.lineJoin = 'round';
-    ctx.lineWidth = 4 / S;
-    ctx.strokeStyle = COLORS.outline;
-    ctx.strokeText(label, x0 + 22, 23);
-    ctx.fillStyle = '#ffffff';
-    ctx.fillText(label, x0 + 22, 23);
+    text(ctx, label, x0 + 22, 23, 17, '#ffffff', { align: 'left', lw: 4 / S, maxW: hs - (x0 + 22) - 6 });
 
     if (white > 0) {
       ctx.globalAlpha = white * 0.85;

@@ -1,4 +1,14 @@
 import { COLORS, FONT } from '../config';
+import { TILT } from '../proj';
+
+/**
+ * Путь плоского круглого предмета на земле (тень, мина, лужа) в локальных экранных координатах:
+ * эллипс rx × rx·TILT — по правилу перспективы из proj.ts. Для мирового радиуса передавай groundRx(r·S).
+ */
+export function groundEllipse(ctx: CanvasRenderingContext2D, x: number, y: number, rx: number): void {
+  ctx.beginPath();
+  ctx.ellipse(x, y, Math.max(0.5, rx), Math.max(0.5, rx * TILT), 0, 0, Math.PI * 2);
+}
 
 export function lowerBoundU(arr: { u: number }[], x: number): number {
   let lo = 0;
@@ -17,10 +27,41 @@ export interface TextOpts {
   stroke?: string | null;
   lw?: number;
   weight?: number;
+  /** ширина элемента, в который вписан текст (в текущих координатах); текст не выйдет за неё */
+  maxW?: number;
 }
 
-/** Текст с толстой тёмной обводкой (мультяшный стиль). */
-export function text(ctx: CanvasRenderingContext2D, s: string, x: number, y: number, size: number, fill: string, o: TextOpts = {}): void {
+/** Отступ текста от края экрана, CSS-пиксели. */
+const SCREEN_PAD = 8;
+
+/**
+ * ПРАВИЛО ОФОРМЛЕНИЯ: текст никогда не выходит за край экрана и за край своего элемента.
+ * Если строка не помещается в maxW или в экран (с учётом выравнивания и обводки), шрифт уменьшается до влезания.
+ * Возвращает итоговый размер шрифта (чтобы соседние надписи можно было выровнять по нему).
+ */
+export function fitTextSize(ctx: CanvasRenderingContext2D, s: string, x: number, size: number, o: TextOpts = {}): number {
+  const weight = o.weight ?? 900;
+  ctx.font = `${weight} ${size}px ${FONT}`;
+  const lw = o.stroke === null ? 0 : (o.lw ?? Math.max(2, size * 0.2));
+  const w = ctx.measureText(s).width + lw;
+  let limit = o.maxW ?? Infinity;
+  const m = ctx.getTransform();
+  // край экрана проверяем, только если текст не повёрнут (надписи, лежащие на земле, вписываются через maxW)
+  if (m.b === 0 && m.c === 0 && m.a > 0) {
+    const dpr = m.a; // экранные слои рисуются в масштабе dpr; для вложенных масштабов отступ тоже масштабируется
+    const left = (-m.e + SCREEN_PAD * dpr) / m.a;
+    const right = (ctx.canvas.width - m.e - SCREEN_PAD * dpr) / m.a;
+    const align = o.align ?? 'center';
+    const room = align === 'left' || align === 'start' ? right - x : align === 'right' || align === 'end' ? x - left : 2 * Math.min(x - left, right - x);
+    limit = Math.min(limit, room);
+  }
+  if (w <= limit || limit <= 0) return size;
+  return Math.max(1, Math.floor(size * (limit / w) * 10) / 10);
+}
+
+/** Текст с толстой тёмной обводкой (мультяшный стиль). Подчиняется правилу fitTextSize. */
+export function text(ctx: CanvasRenderingContext2D, s: string, x: number, y: number, size0: number, fill: string, o: TextOpts = {}): number {
+  const size = fitTextSize(ctx, s, x, size0, o);
   ctx.font = `${o.weight ?? 900} ${size}px ${FONT}`;
   ctx.textAlign = o.align ?? 'center';
   ctx.textBaseline = o.baseline ?? 'middle';
@@ -28,11 +69,12 @@ export function text(ctx: CanvasRenderingContext2D, s: string, x: number, y: num
   const stroke = o.stroke === undefined ? COLORS.outline : o.stroke;
   if (stroke) {
     ctx.strokeStyle = stroke;
-    ctx.lineWidth = o.lw ?? Math.max(2, size * 0.2);
+    ctx.lineWidth = (o.lw ?? Math.max(2, size0 * 0.2)) * (size / size0);
     ctx.strokeText(s, x, y);
   }
   ctx.fillStyle = fill;
   ctx.fillText(s, x, y);
+  return size;
 }
 
 /** Пятиконечная/многолучевая звезда. */
@@ -96,6 +138,6 @@ export function button(ctx: CanvasRenderingContext2D, cx: number, cy: number, w:
   ctx.lineWidth = 3.5;
   ctx.strokeStyle = COLORS.outline;
   ctx.stroke();
-  text(ctx, label, 0, 1, size, '#ffffff', { lw: 5 });
+  text(ctx, label, 0, 1, size, '#ffffff', { lw: 5, maxW: w - 24 });
   ctx.restore();
 }

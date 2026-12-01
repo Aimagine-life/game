@@ -169,9 +169,12 @@ export function updateHero(g: Game, dt: number): void {
   const mag = Math.hypot(mx, my);
   const speed = CFG.hero.speed * (1 + P.paws * g.perks.paws) * g.bonus.speed;
   if (mag > 0.001) {
-    // Экранное направление -> мировое обратным поворотом.
-    h.vu = wldU(mx, my) * speed;
-    h.vv = wldV(mx, my) * speed;
+    // Экранное направление -> мировое обратной проекцией; скорость по земле не зависит от направления.
+    const wu = wldU(mx, my);
+    const wv = wldV(mx, my);
+    const k = (mag * speed) / Math.hypot(wu, wv);
+    h.vu = wu * k;
+    h.vv = wv * k;
     h.moving = true;
     g.movedOnce = true;
   } else {

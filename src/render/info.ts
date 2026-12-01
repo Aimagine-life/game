@@ -11,7 +11,7 @@ import type { Hero } from '../entities/hero';
 import { drawCache, drawHero, drawStump } from './characters';
 import { drawPerkIcon } from './icons';
 import type { Sprite, SpriteBank } from './sprites';
-import { button, plate, starPath, text } from './util';
+import { button, groundEllipse, plate, starPath, text } from './util';
 import type { Rect } from './hud';
 
 // ---------- кнопки мин ----------
@@ -76,7 +76,7 @@ export function drawMineButton(
     ctx.lineWidth = 2.5;
     ctx.strokeStyle = COLORS.outline;
     ctx.stroke();
-    text(ctx, String(ready), bx, by + 1, 14, COLORS.outline, { stroke: null });
+    text(ctx, String(ready), bx, by + 1, 14, COLORS.outline, { stroke: null, maxW: 16 });
   }
 }
 
@@ -146,8 +146,8 @@ export function drawInfoCard(ctx: CanvasRenderingContext2D, g: Game, bank: Sprit
   const tag = v.tag.toUpperCase();
   const tw = ctx.measureText(tag).width + 26;
   plate(ctx, W / 2 - tw / 2, y0 + 14, tw, 26, 13, v.tagColor);
-  text(ctx, tag, W / 2, y0 + 28, 13, '#ffffff', { stroke: null });
-  text(ctx, v.title, W / 2, y0 + 62, 26, COLORS.outline, { stroke: null });
+  text(ctx, tag, W / 2, y0 + 28, 13, '#ffffff', { stroke: null, maxW: tw - 12 });
+  text(ctx, v.title, W / 2, y0 + 62, 26, COLORS.outline, { stroke: null, maxW: cw - 32 });
 
   // картинка
   const px = x0 + 16;
@@ -170,7 +170,7 @@ export function drawInfoCard(ctx: CanvasRenderingContext2D, g: Game, bank: Sprit
   // описание
   let y = py + picH + 18 + 4;
   for (const l of lines) {
-    text(ctx, l, W / 2, y, size, '#6b4a2b', { stroke: null, weight: 800 });
+    text(ctx, l, W / 2, y, size, '#6b4a2b', { stroke: null, weight: 800, maxW: cw - 32 });
     y += lh;
   }
   // кнопка
@@ -215,8 +215,7 @@ function drawPicture(ctx: CanvasRenderingContext2D, g: Game, bank: SpriteBank, k
   const mark = (x: number, y: number, r: number, col: string): void => {
     set();
     const pulse = 1 + 0.06 * Math.sin(t * 7);
-    ctx.beginPath();
-    ctx.ellipse(x, y, r * pulse, r * 0.58 * pulse, 0, 0, Math.PI * 2);
+    groundEllipse(ctx, x, y, r * pulse);
     ctx.fillStyle = col === 'red' ? 'rgba(255,59,48,0.28)' : 'rgba(255,140,40,0.3)';
     ctx.fill();
     ctx.lineWidth = 3;
@@ -404,8 +403,7 @@ function drawPicture(ctx: CanvasRenderingContext2D, g: Game, bank: SpriteBank, k
     const my = gy - 4;
     // мина у ног бобра и вспышка
     const ring = (t * 0.8) % 1;
-    ctx.beginPath();
-    ctx.ellipse(mx + 22, my, 18 + ring * 50, (18 + ring * 50) * 0.58, 0, 0, Math.PI * 2);
+    groundEllipse(ctx, mx + 22, my, 18 + ring * 50);
     ctx.lineWidth = 3;
     ctx.strokeStyle = MINE_COLORS[kind];
     ctx.globalAlpha *= 1 - ring;

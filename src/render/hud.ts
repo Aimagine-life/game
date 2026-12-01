@@ -124,7 +124,7 @@ export function drawHud(ctx: CanvasRenderingContext2D, g: Game, input: Input, ui
     ctx.save();
     ctx.translate(x + 44 + tw / 2, y + hgt / 2 + 1);
     ctx.scale(pop, pop);
-    text(ctx, val, 0, 0, size, '#ffffff', { lw: 5 });
+    text(ctx, val, 0, 0, size, '#ffffff', { lw: 5, maxW: w - 52 });
     ctx.restore();
   }
 
@@ -347,18 +347,18 @@ function ribbon(ctx: CanvasRenderingContext2D, cw: number, ch: number, label: st
   ctx.lineWidth = 3;
   ctx.strokeStyle = COLORS.outline;
   ctx.stroke();
-  text(ctx, label, 0, -ch / 2 + 41, 28, '#ffffff', { lw: 6 });
+  text(ctx, label, 0, -ch / 2 + 41, 28, '#ffffff', { lw: 6, maxW: cw - 52 });
 }
 
 function statRows(ctx: CanvasRenderingContext2D, rows: [string, string, boolean][], cw: number, y0: number): void {
   rows.forEach(([a, b, withCoin], i) => {
     const yy = y0 + i * 32;
-    text(ctx, a, -cw / 2 + 30, yy, 19, '#6b4a2b', { align: 'left', stroke: null });
-    if (withCoin) {
-      ctx.font = `900 21px ${FONT}`;
-      coin(ctx, cw / 2 - 30 - ctx.measureText(b).width - 16, yy, 10);
-    }
-    text(ctx, b, cw / 2 - 30, yy, 21, COLORS.outline, { align: 'right', stroke: null });
+    ctx.font = `900 21px ${FONT}`;
+    const bWidth = Math.min(ctx.measureText(b).width, (cw - 60) * 0.6);
+    // значение справа в приоритете, подпись слева занимает остаток до него (с монеткой и зазором)
+    text(ctx, a, -cw / 2 + 30, yy, 19, '#6b4a2b', { align: 'left', stroke: null, maxW: cw - 60 - bWidth - (withCoin ? 36 : 0) - 12 });
+    if (withCoin) coin(ctx, cw / 2 - 30 - bWidth - 16, yy, 10);
+    text(ctx, b, cw / 2 - 30, yy, 21, COLORS.outline, { align: 'right', stroke: null, maxW: (cw - 60) * 0.6 });
   });
 }
 
@@ -420,10 +420,10 @@ function levelUpBanner(ctx: CanvasRenderingContext2D, g: Game, y: number, cw: nu
   ctx.lineWidth = 3;
   ctx.strokeStyle = '#f4c430';
   ctx.stroke();
-  text(ctx, String(lv), bx, y + 1, 17, '#ffffff', { lw: 4 });
+  text(ctx, String(lv), bx, y + 1, 17, '#ffffff', { lw: 4, maxW: 28 });
   const tx = bx + 28;
-  text(ctx, `Бобёр достиг ${lv} уровня`, tx, y - 9, 16, '#6b4a2b', { align: 'left', stroke: null });
-  text(ctx, `+${LEVEL_HP * ups.length} здоровья · +${Math.round(LEVEL_DMG * 100 * ups.length)}% урона`, tx, y + 11, 13, '#8a6a3b', { align: 'left', stroke: null, weight: 700 });
+  text(ctx, `Бобёр достиг ${lv} уровня`, tx, y - 9, 16, '#6b4a2b', { align: 'left', stroke: null, maxW: x0 + w - tx - 10 });
+  text(ctx, `+${LEVEL_HP * ups.length} здоровья · +${Math.round(LEVEL_DMG * 100 * ups.length)}% урона`, tx, y + 11, 13, '#8a6a3b', { align: 'left', stroke: null, weight: 700, maxW: x0 + w - tx - 10 });
 }
 
 /** Значок уровня бобра с полоской опыта (карта мира). */
@@ -437,8 +437,8 @@ function levelBadge(ctx: CanvasRenderingContext2D, g: Game, x: number, y: number
   ctx.lineWidth = 3;
   ctx.strokeStyle = '#f4c430';
   ctx.stroke();
-  text(ctx, String(sv.level), x + 22, y + 23, 17, '#ffffff', { lw: 4 });
-  text(ctx, 'Бобёр', x + 46, y + 15, 13, '#ffffff', { align: 'left', stroke: null, weight: 800 });
+  text(ctx, String(sv.level), x + 22, y + 23, 17, '#ffffff', { lw: 4, maxW: 28 });
+  text(ctx, 'Бобёр', x + 46, y + 15, 13, '#ffffff', { align: 'left', stroke: null, weight: 800, maxW: 74 });
   const f = Math.max(0, Math.min(1, sv.xp / xpNeed(sv.level)));
   ctx.beginPath();
   ctx.roundRect(x + 46, y + 25, 70, 9, 4.5);
@@ -578,7 +578,7 @@ function drawLoseCard(ctx: CanvasRenderingContext2D, g: Game, ui: UiRects, W: nu
   ctx.stroke();
   ribbon(ctx, cw, ch, 'Поражение', '#d9534a');
   const reason = g.boss && g.boss.active ? `${g.level.boss?.name ?? 'Босс'} оказался сильнее` : byWall ? 'Поросль настигла бобра' : 'Бобёр выбился из сил';
-  text(ctx, reason, 0, -ch / 2 + 92, 18, '#6b4a2b', { stroke: null });
+  text(ctx, reason, 0, -ch / 2 + 92, 18, '#6b4a2b', { stroke: null, maxW: cw - 40 });
   statRows(
     ctx,
     [
@@ -685,8 +685,8 @@ function drawMap(ctx: CanvasRenderingContext2D, g: Game, ui: UiRects, W: number,
     if (y > L.viewTop - 60 && y < L.viewTop + L.viewH + 60) {
       const bw = Math.min(300, W - 40);
       plate(ctx, W / 2 - bw / 2, y - 34, bw, 68, 20, 'rgba(60,40,90,0.9)');
-      text(ctx, 'Планета 2 · Грибная луна', W / 2, y - 9, 18, '#e9ddff', { lw: 4 });
-      text(ctx, 'скоро', W / 2, y + 15, 14, '#b9a6e6', { stroke: null, weight: 800 });
+      text(ctx, 'Планета 2 · Грибная луна', W / 2, y - 9, 18, '#e9ddff', { lw: 4, maxW: bw - 24 });
+      text(ctx, 'скоро', W / 2, y + 15, 14, '#b9a6e6', { stroke: null, weight: 800, maxW: bw - 24 });
     }
   }
   // узлы
@@ -721,7 +721,7 @@ function drawMap(ctx: CanvasRenderingContext2D, g: Game, ui: UiRects, W: number,
       ctx.arc(p.x, y - 5, 7, Math.PI, 0);
       ctx.stroke();
     } else {
-      text(ctx, boss ? '★' : String(lv.number), p.x, y + 2, boss ? 30 : 26, '#ffffff', { lw: 5 });
+      text(ctx, boss ? '★' : String(lv.number), p.x, y + 2, boss ? 30 : 26, '#ffffff', { lw: 5, maxW: R * 2 - 16 });
     }
     for (let i = 0; i < 3; i++) starShape(ctx, p.x + (i - 1) * 20, y + R + 14, 8, i < stars, 2);
     const right = p.x < W / 2;
@@ -757,7 +757,7 @@ function drawMap(ctx: CanvasRenderingContext2D, g: Game, ui: UiRects, W: number,
     const x = W - 12 - w;
     plate(ctx, x, 12, w, 44, 22, 'rgba(30,22,14,0.85)');
     coin(ctx, x + 22, 34, 15);
-    text(ctx, val, x + 44 + tw / 2, 35, 24, '#ffe14a', { lw: 5 });
+    text(ctx, val, x + 44 + tw / 2, 35, 24, '#ffe14a', { lw: 5, maxW: w - 52 });
   }
   text(ctx, 'Мир 1 · Верда', W / 2, 92, Math.min(30, W / 12), '#ffffff', { lw: 6 });
   const doneN = WORLD1.filter((id) => (sv.stars[id] ?? 0) > 0).length;
@@ -798,7 +798,7 @@ function drawShop(ctx: CanvasRenderingContext2D, g: Game, ui: UiRects, W: number
   ctx.restore();
   // монеты
   coin(ctx, W / 2 - 40, y0 + 92, 12);
-  text(ctx, fmt(sv.coins), W / 2 - 22, y0 + 93, 22, '#b07a10', { align: 'left', stroke: null });
+  text(ctx, fmt(sv.coins), W / 2 - 22, y0 + 93, 22, '#b07a10', { align: 'left', stroke: null, maxW: cw / 2 + 2 });
   UPGRADES.forEach((u, i) => {
     const y = y0 + 118 + i * rowH;
     const lvl = sv.upg[u.id];
@@ -811,8 +811,8 @@ function drawShop(ctx: CanvasRenderingContext2D, g: Game, ui: UiRects, W: number
     ctx.fill();
     drawPerkIcon(ctx, u.icon, x0 + 46, y + (rowH - 8) / 2, 44, dpr, g.time);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    text(ctx, u.name, x0 + 78, y + 20, 17, COLORS.outline, { align: 'left', stroke: null });
-    text(ctx, lvl > 0 ? u.effect(lvl) : 'ещё не куплено', x0 + 78, y + 42, 13, '#6b4a2b', { align: 'left', stroke: null, weight: 700 });
+    text(ctx, u.name, x0 + 78, y + 20, 17, COLORS.outline, { align: 'left', stroke: null, maxW: cw - 194 });
+    text(ctx, lvl > 0 ? u.effect(lvl) : 'ещё не куплено', x0 + 78, y + 42, 13, '#6b4a2b', { align: 'left', stroke: null, weight: 700, maxW: cw - 194 });
     // пипки уровня
     for (let j = 0; j < u.max; j++) {
       ctx.beginPath();
@@ -832,10 +832,10 @@ function drawShop(ctx: CanvasRenderingContext2D, g: Game, ui: UiRects, W: number
     ctx.lineWidth = 3;
     ctx.strokeStyle = COLORS.outline;
     ctx.stroke();
-    if (maxed) text(ctx, 'макс', bx + bw / 2, by + bh / 2 + 1, 16, '#ffffff', { lw: 4 });
+    if (maxed) text(ctx, 'макс', bx + bw / 2, by + bh / 2 + 1, 16, '#ffffff', { lw: 4, maxW: bw - 12 });
     else {
       coin(ctx, bx + 16, by + bh / 2, 8);
-      text(ctx, fmt(cost), bx + 28, by + bh / 2 + 1, 16, can ? '#ffffff' : '#8a7a62', { align: 'left', lw: can ? 4 : 0, stroke: can ? undefined : null });
+      text(ctx, fmt(cost), bx + 28, by + bh / 2 + 1, 16, can ? '#ffffff' : '#8a7a62', { align: 'left', lw: can ? 4 : 0, stroke: can ? undefined : null, maxW: bw - 36 });
     }
     ui.shopRows.push({ r: { x: bx - 6, y: by - 6, w: bw + 12, h: bh + 12 }, id: u.id });
   });
@@ -949,13 +949,13 @@ function drawChoice(ctx: CanvasRenderingContext2D, g: Game, ui: UiRects, W: numb
     // блок «название, звёзды, описание» по центру плитки
     const blockH = 22 + (view.stars > 0 ? 22 : 0) + lines.length * 18;
     let ty = -blockH / 2 + 11;
-    text(ctx, view.title, tx, ty, 21, COLORS.outline, { align: 'left', stroke: null });
+    text(ctx, view.title, tx, ty, 21, COLORS.outline, { align: 'left', stroke: null, maxW: tw });
     if (view.stars > 0) {
       ty += 22;
       for (let j = 0; j < 3; j++) star(ctx, tx + 9 + j * 20, ty, 8, j < view.stars);
     }
     ty += view.stars > 0 ? 21 : 22;
-    lines.forEach((ln, j) => text(ctx, ln, tx, ty + j * 18, 14, '#6b4a2b', { align: 'left', stroke: null, weight: 700 }));
+    lines.forEach((ln, j) => text(ctx, ln, tx, ty + j * 18, 14, '#6b4a2b', { align: 'left', stroke: null, weight: 700, maxW: tw }));
     if (def.power) {
       ctx.beginPath();
       ctx.roundRect(cw / 2 - 66, -cardH / 2 - 10, 56, 22, 11);
@@ -964,7 +964,7 @@ function drawChoice(ctx: CanvasRenderingContext2D, g: Game, ui: UiRects, W: numb
       ctx.lineWidth = 2.5;
       ctx.strokeStyle = COLORS.outline;
       ctx.stroke();
-      text(ctx, 'СИЛА', cw / 2 - 38, -cardH / 2 + 1, 12, COLORS.outline, { stroke: null });
+      text(ctx, 'СИЛА', cw / 2 - 38, -cardH / 2 + 1, 12, COLORS.outline, { stroke: null, maxW: 46 });
     } else if (view.owned > 0) {
       ctx.beginPath();
       ctx.roundRect(cw / 2 - 66, -cardH / 2 - 10, 56, 22, 11);
@@ -973,7 +973,7 @@ function drawChoice(ctx: CanvasRenderingContext2D, g: Game, ui: UiRects, W: numb
       ctx.lineWidth = 2.5;
       ctx.strokeStyle = COLORS.outline;
       ctx.stroke();
-      text(ctx, `есть ×${view.owned}`, cw / 2 - 38, -cardH / 2 + 1, 11, COLORS.outline, { stroke: null });
+      text(ctx, `есть ×${view.owned}`, cw / 2 - 38, -cardH / 2 + 1, 11, COLORS.outline, { stroke: null, maxW: 46 });
     }
     ctx.restore();
     if (k >= 1) ui.cards[i] = { x: x - cw / 2, y: y - cardH / 2, w: cw, h: cardH };
@@ -985,7 +985,7 @@ function drawBossBar(ctx: CanvasRenderingContext2D, g: Game, W: number): void {
   const bw = Math.min(W - 60, 300);
   const x0 = W / 2 - bw / 2;
   const y = 80;
-  text(ctx, g.level.boss?.name ?? 'Босс', W / 2, y - 14, 15, b.enraged ? '#ff6a5a' : '#ffffff', { lw: 4 });
+  text(ctx, g.level.boss?.name ?? 'Босс', W / 2, y - 14, 15, b.enraged ? '#ff6a5a' : '#ffffff', { lw: 4, maxW: bw });
   ctx.beginPath();
   ctx.roundRect(x0 - 3, y - 2, bw + 6, 16, 8);
   ctx.fillStyle = 'rgba(30,22,14,0.85)';
