@@ -114,9 +114,12 @@ console.log('Ввод на уровне');
     G.teleport(p.u, p.v);
   });
   await page.waitForFunction(() => window.__game.ui().cards.length === 3, null, { timeout: 5000 });
+  // станция сама улучшает оружие — выбрать «не то» и остаться со слабым оружием нельзя
+  const up = await page.evaluate(() => ({ tier: window.__game.g.hero.level, cards: window.__game.g.choice.cards, bought: window.__game.g.stats.purchases.slice() }));
+  check('станция сама улучшает оружие, карточки — бонус сверху', up.tier === 1 && up.bought[0] === 'weapon' && !up.cards.includes('weapon'), `ступень ${up.tier}, карточки ${up.cards.join(',')}`);
   await tap(page, () => window.__game.ui().cards[0]);
   const st = await page.evaluate(() => ({ phase: window.__game.g.phase, n: window.__game.g.stats.purchases.length }));
-  check('тап по карточке применяет её', st.phase === 'play' && st.n === 1);
+  check('тап по карточке применяет её', st.phase === 'play' && st.n === 2);
   await page.evaluate(() => {
     const g = window.__game.g;
     g.hero.hp = 1;
@@ -208,6 +211,42 @@ console.log('Карта мира и мастерская');
   await page.waitForFunction(() => !!window.__game);
   const old = await page.evaluate(() => ({ s: window.__game.g.save, b: window.__game.g.bonus }));
   check('старое сохранение: урон и темп не потеряны', old.s.weapon === 'cone' && old.s.wlv.cone >= 4 && old.s.upg.hp === 1, `Шишкострел ур. ${old.s.wlv.cone}`);
+  check('нет ошибок в консоли', errors.length === 0, errors.join(' | '));
+  await page.close();
+}
+
+// ---------- 2б. Настройки громкости и журнал ----------
+console.log('Настройки и журнал');
+{
+  const { page, errors } = await open(browser, '?level=w1-1');
+  await page.evaluate((all) => {
+    localStorage.clear();
+    localStorage.setItem('lesoproryv.save.v1', JSON.stringify({ coins: 0, level: 1, xp: 0, stars: {}, upg: {}, seen: all }));
+  }, ALL_SEEN);
+  await page.reload();
+  await page.waitForFunction(() => !!window.__game);
+  await page.mouse.click(195, 500); // пропустить интро
+  await page.waitForTimeout(400);
+  await tap(page, () => window.__game.ui().sound);
+  const tracks = await page.evaluate(() => window.__game.ui().volume.map((v) => ({ kind: v.kind, x: v.x, w: v.w, y: v.r.y + v.r.h / 2 })));
+  check('шестерёнка открывает настройки с двумя бегунками', tracks.length === 2 && tracks[0].kind === 'sfx' && tracks[1].kind === 'music');
+  const t0 = await page.evaluate(() => window.__game.g.playTime);
+  const m = tracks.find((v) => v.kind === 'music');
+  await page.mouse.move(m.x + m.w * 0.7, m.y);
+  await page.mouse.down();
+  await page.mouse.move(m.x + m.w * 0.25, m.y, { steps: 5 });
+  await page.mouse.up();
+  await page.waitForTimeout(300);
+  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('lesoproryv.settings.v1') ?? '{}'));
+  const t1 = await page.evaluate(() => window.__game.g.playTime);
+  check('бегунок музыки двигается пальцем и запоминается', Math.abs(saved.music - 0.25) < 0.03 && Math.abs(saved.sfx - 0.8) < 0.001, JSON.stringify(saved));
+  check('пока настройки открыты, игра на паузе', t1 === t0);
+  await tap(page, () => window.__game.ui().settingsClose);
+  await page.waitForTimeout(400);
+  const t2 = await page.evaluate(() => ({ t: window.__game.g.playTime, open: window.__game.ui().volume.length }));
+  check('«Готово» закрывает настройки, игра продолжается', t2.t > t1 && t2.open === 0);
+  const log = await page.evaluate(() => JSON.parse(localStorage.getItem('lesoproryv.log.v1') ?? '[]'));
+  check('журнал пишет старт уровня и снимки боя', log.some((l) => l.includes(' level ') && l.includes('"id":"w1-1"')) && log.some((l) => l.includes(' snap ')), `записей: ${log.length}`);
   check('нет ошибок в консоли', errors.length === 0, errors.join(' | '));
   await page.close();
 }

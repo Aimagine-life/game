@@ -321,6 +321,7 @@ export function damageTree(g: Game, t: Tree, dmg: number, crit: boolean, color: 
   if (t.state !== ALIVE) return;
   if (t.frozenT > 0) dmg = Math.round(dmg * 1.25); // по замороженному — больнее
   t.hp -= dmg;
+  g.stats.dmgDealt += dmg;
   t.hitT = CFG.trees.hitT;
   t.bar = true;
   spawnNumber(g, t.u, t.v, dmg, crit, color, t.kind === K_STUMP ? 20 : 46);

@@ -10,6 +10,8 @@ import { fmt, easeOutCubic } from '../util';
 import { groundRx, groundRy, scrX, scrY } from '../proj';
 import { GroundCache } from './ground';
 import { drawWeaponAir, drawWeaponGround } from './weaponfx';
+import { drawSettings } from './settingsPanel';
+import { settings } from '../settings';
 import { SpriteBank, drawBill } from './sprites';
 import { drawAlly, drawCache, drawChest, drawHero, drawStump } from './characters';
 import { allyLocal, perkLocal, weaponLocal, weaponSpan } from './icons';
@@ -58,6 +60,8 @@ export class Renderer {
     shopActs: [],
     shopCoins: null,
     shopClose: null,
+    volume: [],
+    settingsClose: null,
     info: null,
     mines: [],
   };
@@ -336,6 +340,7 @@ export class Renderer {
 
     // --- HUD ---
     drawHud(ctx, g, input, this.ui, this.bank, dpr);
+    if (settings.open) drawSettings(ctx, this.ui, W, H, dpr);
   }
 
   private drawBoss(g: Game, x: number, y: number, S: number, dpr: number, time: number): void {

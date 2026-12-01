@@ -4,10 +4,11 @@ import { easeInOut } from './util';
 import { generateWorld, type World } from './world';
 import { Camera } from './render/camera';
 import type { LevelDef } from './levels';
-import { ALIVE, updateTrees, witherTree, type Tree } from './entities/trees';
+import { ALIVE, updateTrees, witherTree, zoneOf, type Tree } from './entities/trees';
 import { createHero, updateHero, type Hero } from './entities/hero';
 import { updateWeapons, type Field, type Shot, type Zap } from './entities/weapons';
 import { trimRank } from './arsenal';
+import { flushLog, logEvent } from './log';
 import type { ShopState } from './render/shop';
 import { updateAllies, type Ally } from './entities/allies';
 import { updateProjectiles, type Blast, type Bullet, type Rocket } from './entities/projectiles';
@@ -23,7 +24,7 @@ import { createBoss, updateBoss, type Boss } from './entities/boss';
 import { updateMines, type Mine, type MineKind } from './entities/mines';
 import { infoView, seenKey, type InfoKey } from './onboard';
 import { sfx } from './audio';
-import { addXp, loadSave, metaBonus, starsFor, winCoins, loseCoins, writeSave, type LevelResult, type MetaBonus, type Save } from './meta';
+import { addXp, billCoins, loadSave, metaBonus, starsFor, winCoins, loseCoins, writeSave, type LevelResult, type MetaBonus, type Save } from './meta';
 
 export type Phase = 'menu' | 'intro' | 'play' | 'cards' | 'info' | 'won' | 'lost';
 
@@ -113,7 +114,11 @@ export interface Game {
   cam: Camera;
   /** Ввод в экранных координатах, |move| <= 1 */
   move: { x: number; y: number };
-  stats: { trees: number; purchases: string[]; time: number; dmgTaken: number; dmgBy: Record<string, number> };
+  stats: { trees: number; purchases: string[]; time: number; dmgTaken: number; dmgDealt: number; dmgBy: Record<string, number> };
+  /** журнал: время до следующего снимка, урон на прошлом снимке, зона героя на прошлом шаге */
+  logT: number;
+  logDmg: number;
+  logZone: number;
 }
 
 export function createGame(seed: number, W: number, H: number, level: LevelDef, opts: { menu?: boolean; phase?: Phase } = {}): Game {
@@ -185,7 +190,10 @@ export function createGame(seed: number, W: number, H: number, level: LevelDef, 
     needHint: false,
     cam,
     move: { x: 0, y: 0 },
-    stats: { trees: 0, purchases: [], time: 0, dmgTaken: 0, dmgBy: {} },
+    stats: { trees: 0, purchases: [], time: 0, dmgTaken: 0, dmgDealt: 0, dmgBy: {} },
+    logT: 0,
+    logDmg: 0,
+    logZone: 0,
   };
   g.wall = createWall(g);
   g.boss = createBoss(g);
@@ -197,6 +205,19 @@ export function createGame(seed: number, W: number, H: number, level: LevelDef, 
     g.hero.maxHp += g.bonus.hp;
     g.hero.hp = g.hero.maxHp;
     g.money = g.moneyShown = g.bonus.cash;
+  }
+  if (!opts.menu || opts.phase !== 'menu') {
+    logEvent('level', {
+      id: level.id,
+      seed,
+      weapon: g.hero.weapon,
+      wlv: g.save.wlv[g.hero.weapon],
+      beaver: g.save.level,
+      hp: g.hero.maxHp,
+      dmgK: +g.bonus.dmg.toFixed(2),
+      rateK: +g.bonus.rate.toFixed(2),
+      zones: level.zones.map((z) => `${z.from}:${z.hp[0]}-${z.hp[1]}`).join(' '),
+    });
   }
   const f = followTarget(g);
   cam.u = f.u;
@@ -248,6 +269,47 @@ function updateCamera(g: Game, dt: number): void {
   const k = 1 - Math.exp(-C.follow * dt);
   cam.u += (f.u - cam.u) * k;
   cam.v += (f.v - cam.v) * k;
+}
+
+/** Как часто писать снимок состояния в журнал, с. */
+const LOG_EVERY = 5;
+
+/**
+ * Журнал боя: раз в LOG_EVERY секунд — снимок (чем и по кому стреляем, сколько урона нанесли), отдельно —
+ * вход в новую зону и момент, когда оружие оказалось слабее зоны.
+ */
+function updateLog(g: Game, dt: number): void {
+  if (g.level.heroHp === null || g.phase !== 'play') return;
+  const h = g.hero;
+  const zone = zoneOf(g.level, h.u);
+  if (zone !== g.logZone) {
+    g.logZone = zone;
+    logEvent('zone', { zone, tier: h.level, power: powerLevel(g), weak: zone > powerLevel(g), money: Math.round(g.money) });
+  }
+  g.logT -= dt;
+  if (g.logT > 0) return;
+  g.logT = LOG_EVERY;
+  const t = h.target;
+  const perks = Object.entries(g.perks)
+    .filter(([, n]) => n > 0)
+    .map(([k, n]) => `${k}${n > 1 ? '×' + n : ''}`)
+    .join(',');
+  logEvent('snap', {
+    t: Math.round(g.playTime),
+    at: Math.round((100 * (h.u - g.level.start.u)) / (g.chest.u - g.level.start.u)) + '%',
+    zone,
+    weapon: h.weapon,
+    tier: h.level,
+    dps: Math.round((g.stats.dmgDealt - g.logDmg) / LOG_EVERY),
+    target: t ? `z${t.zone} ${Math.round(t.hp)}/${t.maxHp}` : '-',
+    hp: `${Math.round(h.hp)}/${h.maxHp}`,
+    money: Math.round(g.money),
+    allies: g.allies.map((a) => a.level).join(''),
+    perks,
+    wallGap: g.level.wall ? Math.round(h.u - g.wall.u) : null,
+  });
+  g.logDmg = g.stats.dmgDealt;
+  flushLog();
 }
 
 /** Один шаг логики. */
@@ -305,6 +367,7 @@ export function update(g: Game, dt: number): void {
   updateChest(g, dt);
   updateWall(g, dt);
   updateNeedHint(g);
+  updateLog(g, dt);
   updateTips(g, dt);
   updateEffects(g, dt);
   if (g.phase === 'won') g.winT += dt;
@@ -322,6 +385,8 @@ export function update(g: Game, dt: number): void {
 /** Итог уровня: звёзды и монеты в сохранение. */
 export function finishLevel(g: Game, win: boolean): void {
   if (g.level.heroHp === null) return;
+  logEvent(win ? 'win' : 'lose', { id: g.level.id, t: Math.round(g.playTime), tier: g.hero.level, hp: Math.round(g.hero.hp), trees: g.stats.trees, earned: g.earned, by: g.stats.dmgBy });
+  flushLog();
   const s = g.save;
   const id = g.level.id;
   if (win) {
@@ -329,7 +394,8 @@ export function finishLevel(g: Game, win: boolean): void {
     const opened = g.caches.filter((c) => c.opened).length;
     const stars = starsFor(g.level, h.hp / h.maxHp, g.revived, opened);
     const first = !(s.stars[id] > 0);
-    const coins = Math.max(0, winCoins(g.level, stars, first) - g.coinsGiven);
+    const bills = billCoins(g.level, g.earned, first);
+    const coins = Math.max(0, winCoins(g.level, stars, first) + bills - g.coinsGiven);
     const best = stars > (s.stars[id] ?? 0);
     s.stars[id] = Math.max(s.stars[id] ?? 0, stars);
     s.coins += coins;
@@ -337,7 +403,7 @@ export function finishLevel(g: Game, win: boolean): void {
     const xp = Math.max(0, g.stats.trees + 25 * stars - g.xpGiven);
     g.levelUps.push(...addXp(s, xp));
     g.xpGiven += xp;
-    g.result = { win: true, stars, coins: coins + g.coinsGiven, best, xp: g.xpGiven, levelUps: g.levelUps.slice() };
+    g.result = { win: true, stars, coins: coins + g.coinsGiven, bills, best, xp: g.xpGiven, levelUps: g.levelUps.slice() };
   } else {
     const prog = (g.hero.u - g.level.start.u) / (g.chest.u - g.level.start.u);
     const coins = Math.max(0, loseCoins(g.level, prog) - g.coinsGiven);
@@ -346,7 +412,7 @@ export function finishLevel(g: Game, win: boolean): void {
     const xp = Math.max(0, g.stats.trees - g.xpGiven);
     g.levelUps.push(...addXp(s, xp));
     g.xpGiven += xp;
-    g.result = { win: false, stars: 0, coins: g.coinsGiven, best: false, xp: g.xpGiven, levelUps: g.levelUps.slice() };
+    g.result = { win: false, stars: 0, coins: g.coinsGiven, bills: 0, best: false, xp: g.xpGiven, levelUps: g.levelUps.slice() };
   }
   writeSave(s);
 }

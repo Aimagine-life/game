@@ -5,6 +5,10 @@ type Wave = OscillatorType;
 class Sfx {
   private ctx: AudioContext | null = null;
   private master: GainNode | null = null;
+  /** шины звуков и музыки под общим мастером: у каждой своя громкость из настроек */
+  private sfxBus: GainNode | null = null;
+  private musicBus: GainNode | null = null;
+  private vol = { sfx: 1, music: 1 };
   private noise: AudioBuffer | null = null;
   private last: Record<string, number> = {};
   private offline = false;
@@ -18,6 +22,7 @@ class Sfx {
     this.master = ctx.createGain();
     this.master.gain.value = 0.55;
     this.master.connect(ctx.destination);
+    this.makeBuses(ctx);
     const len = Math.floor(ctx.sampleRate * 0.6);
     this.noise = ctx.createBuffer(1, len, ctx.sampleRate);
     const d = this.noise.getChannelData(0);
@@ -44,10 +49,32 @@ class Sfx {
     comp.ratio.value = 6;
     this.master.connect(comp);
     comp.connect(this.ctx.destination);
+    this.makeBuses(this.ctx);
     const len = Math.floor(this.ctx.sampleRate * 0.6);
     this.noise = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
     const d = this.noise.getChannelData(0);
     for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+  }
+
+  private makeBuses(ctx: BaseAudioContext): void {
+    this.sfxBus = ctx.createGain();
+    this.musicBus = ctx.createGain();
+    this.sfxBus.gain.value = this.vol.sfx;
+    this.musicBus.gain.value = this.vol.music;
+    this.sfxBus.connect(this.master!);
+    this.musicBus.connect(this.master!);
+  }
+
+  /**
+   * Громкость из настроек: положения бегунков 0–1. Значения по умолчанию (звуки 0.8, музыка 0.7)
+   * дают прежнюю громкость; выше — немного громче, 0 — тишина.
+   */
+  setVolumes(sfxV: number, musicV: number): void {
+    this.vol = { sfx: sfxV / 0.8, music: musicV / 0.7 };
+    if (!this.ctx || !this.sfxBus || !this.musicBus) return;
+    const t = this.ctx.currentTime;
+    this.sfxBus.gain.setTargetAtTime(this.vol.sfx, t, 0.02);
+    this.musicBus.gain.setTargetAtTime(this.vol.music, t, 0.02);
   }
 
   setMuted(m: boolean): void {
@@ -55,11 +82,11 @@ class Sfx {
     if (this.ctx && this.master) this.master.gain.setTargetAtTime(m ? 0 : 0.55, this.ctx.currentTime, 0.02);
   }
 
-  /** Выход для музыки (src/music.ts): тот же контекст и мастер, поэтому громкость и mute общие.
-   *  null — звук ещё не разблокирован или выключен. */
+  /** Выход для музыки (src/music.ts): тот же контекст, своя шина под общим мастером — mute общий,
+   *  громкость музыки отдельная. null — звук ещё не разблокирован или выключен. */
   musicOut(): { ctx: BaseAudioContext; dest: AudioNode; offline: boolean } | null {
-    if (!this.ctx || !this.master || this.muted) return null;
-    return { ctx: this.ctx, dest: this.master, offline: this.offline };
+    if (!this.ctx || !this.musicBus || this.muted) return null;
+    return { ctx: this.ctx, dest: this.musicBus, offline: this.offline };
   }
 
   private gate(name: string, ms: number): boolean {
@@ -82,7 +109,7 @@ class Sfx {
     g.gain.exponentialRampToValueAtTime(vol, t + 0.006);
     g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
     o.connect(g);
-    g.connect(this.master!);
+    g.connect(this.sfxBus!);
     o.start(t);
     o.stop(t + dur + 0.02);
   }
@@ -101,7 +128,7 @@ class Sfx {
     g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
     s.connect(f);
     f.connect(g);
-    g.connect(this.master!);
+    g.connect(this.sfxBus!);
     s.start(t, Math.random() * 0.3);
     s.stop(t + dur + 0.02);
   }

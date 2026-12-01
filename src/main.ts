@@ -9,7 +9,8 @@ import { music, type MusicScene } from './music';
 import { ALIVE } from './entities/trees';
 import { Input } from './input';
 import { Renderer } from './render/renderer';
-import { hit } from './render/hud';
+import { hit, isGame } from './render/hud';
+import { loadSettings, saveSettings, setVolume, settings, type VolumeKind } from './settings';
 import { sfx } from './audio';
 import { installDevHook } from './dev';
 
@@ -70,8 +71,14 @@ function leaveLevel(): void {
 const input = new Input(
   canvas,
   (x, y) => {
+    if (settings.open) {
+      settingsDown(x, y);
+      return true;
+    }
     if (hit(renderer.ui.sound, x, y)) {
-      sfx.setMuted(!sfx.muted);
+      // в игре — настройки громкости, в рекламном демо — простой выключатель звука
+      if (isGame(g)) settings.open = true;
+      else sfx.setMuted(!sfx.muted);
       return true;
     }
     const ui = renderer.ui;
@@ -146,8 +153,34 @@ function menuTap(x: number, y: number): void {
   }
 }
 
+/** Поставить бегунок громкости по положению пальца. */
+function slide(kind: VolumeKind, x: number): void {
+  const track = renderer.ui.volume.find((v) => v.kind === kind);
+  if (track) setVolume(kind, (x - track.x) / track.w);
+}
+
+/** Нажатие при открытых настройках: взяться за бегунок или закрыть панель. */
+function settingsDown(x: number, y: number): void {
+  const ui = renderer.ui;
+  for (const v of ui.volume) {
+    if (hit(v.r, x, y)) {
+      settings.drag = v.kind;
+      slide(v.kind, x);
+      return;
+    }
+  }
+  if (hit(ui.settingsClose, x, y)) {
+    settings.open = false;
+    saveSettings();
+  }
+}
+
 let drag: { x0: number; y0: number; y: number; t: number; moved: boolean } | null = null;
-input.onMove = (_x, y) => {
+input.onMove = (x, y) => {
+  if (settings.drag) {
+    slide(settings.drag, x);
+    return;
+  }
   if (!drag || g.phase !== 'menu' || g.panel) return;
   const dy = y - drag.y;
   const now = performance.now();
@@ -161,6 +194,13 @@ input.onMove = (_x, y) => {
   drag.t = now;
 };
 input.onUp = (x, y) => {
+  if (settings.drag) {
+    // отпустили бегунок: запомнить и дать услышать результат
+    if (settings.drag === 'sfx') sfx.card();
+    settings.drag = null;
+    saveSettings();
+    return;
+  }
   if (!drag) return;
   const d = drag;
   drag = null;
@@ -197,6 +237,7 @@ window.addEventListener('keydown', (e) => {
   }
 });
 
+loadSettings();
 window.addEventListener('resize', resize);
 window.addEventListener('orientationchange', resize);
 resize();
@@ -225,6 +266,8 @@ function frame(now: number): void {
     if (g.phase === 'intro' && input.anyKey()) skipIntro(g);
     // стрелки/WASD листают карту мира
     if (g.phase === 'menu' && !g.panel && v.y) g.mapScroll += v.y * 700 * dt;
+    // при открытых настройках игра стоит на паузе
+    if (settings.open) acc = 0;
     while (acc >= CFG.step) {
       update(g, CFG.step);
       acc -= CFG.step;

@@ -4,7 +4,8 @@ import { sfx } from '../audio';
 import { addAlly } from './allies';
 import { spawnRing, spawnSparks, spawnText, P_STAR } from './effects';
 import { zoneOf } from './trees';
-import type { WeaponId } from '../arsenal';
+import { WEAPONS, tierName } from '../arsenal';
+import { logEvent } from '../log';
 
 /** Счётчики взятых перков (стакаются). */
 export interface Perks {
@@ -26,7 +27,7 @@ export interface Perks {
 }
 
 export type PerkId = keyof Perks;
-export type CardId = 'weapon' | 'ally' | PerkId;
+export type CardId = 'ally' | PerkId;
 
 export interface CardDef {
   title: string;
@@ -37,7 +38,6 @@ export interface CardDef {
 }
 
 export const CARDS: Record<CardId, CardDef> = {
-  weapon: { title: 'Новое оружие', desc: 'Больше урона и пуль за залп', power: true, color: '#ff9a2e' },
   ally: { title: 'Союзник', desc: 'Енот с базукой: ракеты бьют по площади', power: true, color: '#5fd0ff' },
   ricochet: { title: 'Рикошет', desc: 'Пуля отскакивает в соседнее дерево (50% урона)', power: false, color: '#9ad0ff' },
   burn: { title: 'Поджог', desc: 'Попадания поджигают: +40% урона за 2 с', power: false, color: '#ff7a3d' },
@@ -101,6 +101,8 @@ export interface Choice {
   cards: CardId[];
   source: 'station' | 'cache';
   station: number;
+  /** станция только что улучшила оружие (для заголовка окна) */
+  upgraded: boolean;
   t: number;
 }
 
@@ -124,10 +126,22 @@ export function stationCap(g: Game, station: number): number {
   return Math.min(CFG.weapons.length - 1, (st ? zoneOf(g.level, st.u) : 0) + 1);
 }
 
-/** Станция: оружие, союзник и случайный перк (если силовое недоступно — ещё перк). */
-export function rollStationCards(g: Game, station: number): CardId[] {
+/**
+ * Станция сама поднимает ступень оружия до предела станции. Сила оружия — не выбор: деревья следующей зоны
+ * вдесятеро крепче, и игрок, взявший вместо оружия бонус, застревал. Возвращает true, если оружие улучшено.
+ */
+export function upgradeWeaponAt(g: Game, station: number): boolean {
+  const h = g.hero;
+  if (h.level >= stationCap(g, station)) return false;
+  h.level++;
+  spawnText(g, h.u, h.v, 92, tierName(WEAPONS[h.weapon], h.level) + '!', '#ffe14a', 24, 1.4);
+  g.stats.purchases.push('weapon');
+  return true;
+}
+
+/** Карточки станции — бонус сверх оружия: союзник и два случайных перка. */
+export function rollStationCards(g: Game): CardId[] {
   const cards: CardId[] = [];
-  cards.push(g.hero.level < stationCap(g, station) ? 'weapon' : 'heavy');
   if (g.allies.length < 3) cards.push('ally');
   return cards.concat(randomPerks(g, 3 - cards.length, cards));
 }
@@ -137,17 +151,15 @@ export function rollCacheCards(g: Game): CardId[] {
   return randomPerks(g, 3, []);
 }
 
-export function openChoice(g: Game, cards: CardId[], source: 'station' | 'cache', station: number): void {
-  g.choice = { cards, source, station, t: 0 };
+export function openChoice(g: Game, cards: CardId[], source: 'station' | 'cache', station: number, upgraded = false): void {
+  g.choice = { cards, source, station, upgraded, t: 0 };
   g.phase = 'cards';
   sfx.card();
 }
 
 export function applyCard(g: Game, id: CardId, station: number): void {
   const h = g.hero;
-  if (id === 'weapon') {
-    h.level = Math.min(CFG.weapons.length - 1, h.level + 1);
-  } else if (id === 'ally') {
+  if (id === 'ally') {
     addAlly(g, station >= 0 ? stationCap(g, station) : 1, h.u - 30, h.v);
   } else {
     g.perks[id]++;
@@ -163,7 +175,7 @@ export function applyCard(g: Game, id: CardId, station: number): void {
     if (id === 'bark') h.shieldT = 0;
   }
   const c = CARDS[id];
-  spawnText(g, h.u, h.v, 70, (id === 'weapon' ? CFG.weapons[h.level].name : c.title) + '!', COLORS.crit, 22, 1.2);
+  spawnText(g, h.u, h.v, 70, c.title + '!', COLORS.crit, 22, 1.2);
   spawnRing(g, h.u, h.v, 16, 110, 0.5, '#ffffff', 6);
   spawnSparks(g, h.u, h.v, 20, 18, [c.color, '#ffffff'], 240, P_STAR);
   g.stats.purchases.push(id);
@@ -174,6 +186,7 @@ export function applyCard(g: Game, id: CardId, station: number): void {
 export function choose(g: Game, i: number): void {
   const ch = g.choice;
   if (!ch || g.phase !== 'cards' || i < 0 || i >= ch.cards.length) return;
+  logEvent('card', { pick: ch.cards[i], from: ch.cards.join(','), source: ch.source });
   applyCard(g, ch.cards[i], ch.station);
   g.choice = null;
   g.phase = 'play';
@@ -181,7 +194,7 @@ export function choose(g: Game, i: number): void {
 }
 
 /** Что показать на плитке: картинка, название, описание, звёзды уровня. */
-export type CardArt = { kind: 'weapon'; id: WeaponId; level: number } | { kind: 'ally'; level: number } | { kind: 'perk'; id: PerkId };
+export type CardArt = { kind: 'ally'; level: number } | { kind: 'perk'; id: PerkId };
 
 export interface CardView {
   title: string;
@@ -193,22 +206,7 @@ export interface CardView {
   owned: number;
 }
 
-function bulletsWord(n: number): string {
-  return n === 1 ? 'пуля' : n < 5 ? 'пули' : 'пуль';
-}
-
 export function cardView(g: Game, id: CardId, station: number): CardView {
-  if (id === 'weapon') {
-    const level = Math.min(CFG.weapons.length - 1, g.hero.level + 1);
-    const w = CFG.weapons[level];
-    return {
-      title: w.name,
-      desc: `${w.dmg.toLocaleString('en-US')} урона × ${w.bullets} ${bulletsWord(w.bullets)} за залп`,
-      art: { kind: 'weapon', id: g.hero.weapon, level },
-      stars: level,
-      owned: 0,
-    };
-  }
   if (id === 'ally') {
     const level = station >= 0 ? stationCap(g, station) : 1;
     const dmg = CFG.ally.dmg[level - 1];

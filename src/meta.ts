@@ -223,6 +223,8 @@ export interface LevelResult {
   win: boolean;
   stars: number;
   coins: number;
+  /** из них — за собранные на уровне купюры */
+  bills: number;
   /** побит рекорд звёзд */
   best: boolean;
   xp: number;
@@ -245,6 +247,17 @@ export function starsFor(level: LevelDef, hpFrac: number, revived: boolean, cach
 /** Награда за победу: больше за звёзды; повторное прохождение — половина. */
 export function winCoins(level: LevelDef, stars: number, firstWin: boolean): number {
   return Math.round(level.coins * (1 + 0.25 * (stars - 1)) * (firstWin ? 1 : 0.5));
+}
+
+/** Столько купюр уровня дают одну монету. */
+export const BILLS_PER_COIN = 400;
+
+/**
+ * Монеты за купюры, собранные на уровне: чем больше нарубил, тем больше монет.
+ * Не больше половины награды за уровень, чтобы выгоднее было идти дальше, а не топтаться; повтор — половина.
+ */
+export function billCoins(level: LevelDef, earned: number, firstWin: boolean): number {
+  return Math.round(Math.min(level.coins * 0.5, Math.floor(earned / BILLS_PER_COIN)) * (firstWin ? 1 : 0.5));
 }
 
 /** Утешительные монеты за поражение — по пройденной доле пути. */

@@ -2,11 +2,13 @@ import { CFG, COLORS, FONT } from '../config';
 import { hintTarget, type Game } from '../state';
 import { hasHp } from '../entities/hero';
 import { CARDS, cardView } from '../entities/perks';
-import { drawAllyIcon, drawPerkIcon, drawWeaponIcon } from './icons';
+import { drawAllyIcon, drawPerkIcon } from './icons';
 import { LEVELS, WORLD1 } from '../levels';
 import { LEVEL_DMG, LEVEL_HP, shopHasOffer, unlocked, xpNeed, type UpgId } from '../meta';
 import type { WeaponId } from '../arsenal';
 import { drawShop, type ShopAct, type ShopTab } from './shop';
+import { drawGear } from './settingsPanel';
+import type { VolumeKind } from '../settings';
 import type { Input } from '../input';
 import { sfx } from '../audio';
 import { fmt, easeOutBack } from '../util';
@@ -42,10 +44,18 @@ export interface UiRects {
   shopActs: { r: Rect; act: ShopAct }[];
   shopCoins: Rect | null;
   shopClose: Rect | null;
+  /** настройки: дорожки бегунков громкости (x, w — сама дорожка) и «Готово» */
+  volume: { r: Rect; kind: VolumeKind; x: number; w: number }[];
+  settingsClose: Rect | null;
   /** «Понятно» в окне-подсказке */
   info: Rect | null;
   /** кнопки мин */
   mines: { r: Rect; kind: MineKind }[];
+}
+
+/** Полная игра (не рекламное демо): есть настройки, карта, мастерская. */
+export function isGame(g: Game): boolean {
+  return __GAME__ && g.level.heroHp !== null;
 }
 
 export function hit(r: Rect | null, x: number, y: number): boolean {
@@ -105,6 +115,8 @@ export function drawHud(ctx: CanvasRenderingContext2D, g: Game, input: Input, ui
   ui.shopActs = [];
   ui.shopCoins = null;
   ui.shopClose = null;
+  ui.volume = [];
+  ui.settingsClose = null;
   if (__GAME__ && g.phase === 'menu') {
     drawMap(ctx, g, ui, W, H);
     if (g.panel === 'shop') drawShop(ctx, g, ui, W, H, dpr);
@@ -139,7 +151,7 @@ export function drawHud(ctx: CanvasRenderingContext2D, g: Game, input: Input, ui
     ctx.restore();
   }
 
-  // Кнопка звука (левый верх)
+  // Левый верх: в игре — шестерёнка настроек (громкость звуков и музыки), в рекламном демо — выключатель звука
   {
     const r = 22;
     const cx = 12 + r;
@@ -149,34 +161,37 @@ export function drawHud(ctx: CanvasRenderingContext2D, g: Game, input: Input, ui
     ctx.arc(cx, cy, r, 0, Math.PI * 2);
     ctx.fillStyle = 'rgba(30,22,14,0.78)';
     ctx.fill();
-    ctx.fillStyle = '#ffffff';
-    ctx.beginPath();
-    ctx.moveTo(cx - 11, cy - 5);
-    ctx.lineTo(cx - 5, cy - 5);
-    ctx.lineTo(cx + 2, cy - 11);
-    ctx.lineTo(cx + 2, cy + 11);
-    ctx.lineTo(cx - 5, cy + 5);
-    ctx.lineTo(cx - 11, cy + 5);
-    ctx.closePath();
-    ctx.fill();
-    ctx.lineCap = 'round';
-    ctx.lineWidth = 2.6;
-    ctx.strokeStyle = '#ffffff';
-    if (sfx.muted) {
-      ctx.strokeStyle = '#ff6b5a';
+    if (isGame(g)) drawGear(ctx, cx, cy);
+    else {
+      ctx.fillStyle = '#ffffff';
       ctx.beginPath();
-      ctx.moveTo(cx + 6, cy - 6);
-      ctx.lineTo(cx + 14, cy + 6);
-      ctx.moveTo(cx + 14, cy - 6);
-      ctx.lineTo(cx + 6, cy + 6);
-      ctx.stroke();
-    } else {
-      ctx.beginPath();
-      ctx.arc(cx + 3, cy, 6, -0.8, 0.8);
-      ctx.stroke();
-      ctx.beginPath();
-      ctx.arc(cx + 3, cy, 11, -0.8, 0.8);
-      ctx.stroke();
+      ctx.moveTo(cx - 11, cy - 5);
+      ctx.lineTo(cx - 5, cy - 5);
+      ctx.lineTo(cx + 2, cy - 11);
+      ctx.lineTo(cx + 2, cy + 11);
+      ctx.lineTo(cx - 5, cy + 5);
+      ctx.lineTo(cx - 11, cy + 5);
+      ctx.closePath();
+      ctx.fill();
+      ctx.lineCap = 'round';
+      ctx.lineWidth = 2.6;
+      ctx.strokeStyle = '#ffffff';
+      if (sfx.muted) {
+        ctx.strokeStyle = '#ff6b5a';
+        ctx.beginPath();
+        ctx.moveTo(cx + 6, cy - 6);
+        ctx.lineTo(cx + 14, cy + 6);
+        ctx.moveTo(cx + 14, cy - 6);
+        ctx.lineTo(cx + 6, cy + 6);
+        ctx.stroke();
+      } else {
+        ctx.beginPath();
+        ctx.arc(cx + 3, cy, 6, -0.8, 0.8);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(cx + 3, cy, 11, -0.8, 0.8);
+        ctx.stroke();
+      }
     }
   }
 
@@ -474,6 +489,8 @@ function drawWinCard(ctx: CanvasRenderingContext2D, g: Game, ui: UiRects, dpr: n
     ? [
         ['Время', fmtTime(g.stats.time), false],
         ['Получено урона', String(Math.round(g.stats.dmgTaken)), false],
+        // купюры уровня превращаются в монеты: чем больше нарубил, тем больше получил
+        ['Собрано купюр', `${fmt(g.earned)} → +${res?.bills ?? 0} монет`, false],
       ]
     : [
         ['Заработано', fmt(g.earned), true],
@@ -852,7 +869,7 @@ function drawChoice(ctx: CanvasRenderingContext2D, g: Game, ui: UiRects, W: numb
   const gap = 12;
   const total = ch.cards.length * cardH + (ch.cards.length - 1) * gap;
   const y0 = Math.max(150, H * 0.5 - total / 2);
-  const title = ch.source === 'cache' ? 'Тайник! Выбери бонус' : 'Выбери улучшение';
+  const title = ch.source === 'cache' ? 'Тайник! Выбери бонус' : ch.upgraded ? 'Оружие улучшено! Выбери бонус' : 'Выбери бонус';
   text(ctx, title, W / 2, y0 - 42, Math.min(28, W / 13), '#ffffff', { lw: 6 });
   ch.cards.forEach((id, i) => {
     const def = CARDS[id];
@@ -891,8 +908,7 @@ function drawChoice(ctx: CanvasRenderingContext2D, g: Game, ui: UiRects, W: numb
     // картинка (в экранных координатах)
     const ax = x + (tileX + tile / 2) * s;
     const size = 82 * s;
-    if (view.art.kind === 'weapon') drawWeaponIcon(ctx, view.art.id, view.art.level, ax, y, size, dpr, g.time, g.hero.trim);
-    else if (view.art.kind === 'ally') drawAllyIcon(ctx, view.art.level, ax, y, size, dpr, g.time);
+    if (view.art.kind === 'ally') drawAllyIcon(ctx, view.art.level, ax, y, size, dpr, g.time);
     else drawPerkIcon(ctx, view.art.id, ax, y, size * 0.95, dpr, g.time);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     // тексты

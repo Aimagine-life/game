@@ -6,7 +6,8 @@ import { clamp } from '../util';
 import { scrX, scrY, wldU, wldV } from '../proj';
 import { sfx } from '../audio';
 import { music } from '../music';
-import { ALIVE, pickTarget, pushOutOfTrees, type Tree } from './trees';
+import { ALIVE, pickTarget, pushOutOfTrees, zoneOf, type Tree } from './trees';
+import { logEvent } from '../log';
 import { fireWeapon } from './weapons';
 import { bossR } from './boss';
 import { finishLevel } from '../state';
@@ -113,6 +114,7 @@ export function healHero(g: Game, n: number): void {
 
 function die(g: Game): void {
   const h = g.hero;
+  logEvent('death', { t: Math.round(g.playTime), tier: h.level, zone: zoneOf(g.level, h.u), by: g.stats.dmgBy });
   h.hp = 0;
   h.dead = true;
   h.deadT = 0;

@@ -4,6 +4,8 @@
 import { CFG } from '../config';
 import type { Game } from '../state';
 import { sfx } from '../audio';
+import { BASE_DPS } from '../arsenal';
+import { logEvent } from '../log';
 import { K_BOSS, K_NORMAL, damageTree, targetsInRadius, type Tree } from './trees';
 import { spawnRing, spawnSparks, P_STAR } from './effects';
 
@@ -33,10 +35,10 @@ function detonate(g: Game, m: Mine): void {
   const list = targetsInRadius(g, m.u, m.v, R);
   const col = MINE_COLORS[m.kind];
   spawnRing(g, m.u, m.v, 10, R, 0.4, col, 6);
+  logEvent('mine', { kind: m.kind, targets: list.length, tier: h.level });
   if (m.kind === 'mineBlast') {
-    // урон растёт вместе с оружием и числом взятых карточек
-    const W = CFG.weapons[h.level];
-    const dmg = W.dmg * W.bullets * M.blastK * (1 + 0.3 * (n - 1)) * g.bonus.dmg;
+    // урон растёт вместе со ступенью оружия и числом взятых карточек: один взрыв валит обычные деревья зоны
+    const dmg = BASE_DPS[h.level] * M.blastSec * (1 + 0.3 * (n - 1)) * g.bonus.dmg;
     for (const t of list) damageTree(g, t, Math.round(dmg), false, col);
     g.blasts.push({ u: m.u, v: m.v, t: 0, dur: CFG.ally.blastDur, rot: g.fx() * 6.28 });
     sfx.explosion();

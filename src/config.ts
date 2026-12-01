@@ -147,7 +147,8 @@ export const CFG = {
     /** срабатывает, когда цель ближе этой доли радиуса действия */
     triggerK: 0.8,
     radius: { mineBlast: 85, mineFrost: 100, mineShock: 100, mineVoid: 65 },
-    blastK: 3,
+    /** взрывная мина: урон по каждой цели — столько секунд стрельбы оружием текущей ступени */
+    blastSec: 3.5,
     frostDur: 3.5,
     shockDur: 3,
     voidBoss: 0.03,
