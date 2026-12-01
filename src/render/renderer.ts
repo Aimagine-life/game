@@ -443,16 +443,6 @@ export class Renderer {
       ctx.stroke();
       text(ctx, String(g.save.level), lx, y + bh / 2 + 1, 11, '#ffffff', { lw: 3, maxW: 14 });
     }
-    // щит из коры готов
-    if (g.perks.bark > 0 && h.shieldT <= 0) {
-      ctx.beginPath();
-      ctx.arc(x - bw / 2 - 10, y + bh / 2, 7, 0, Math.PI * 2);
-      ctx.fillStyle = '#c89a5a';
-      ctx.fill();
-      ctx.lineWidth = 2.5;
-      ctx.strokeStyle = COLORS.outline;
-      ctx.stroke();
-    }
   }
 
   /** Стена Поросли: фиолетовая масса позади фронта, щупальца по фронту. */

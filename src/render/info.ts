@@ -221,8 +221,7 @@ function drawPicture(ctx: CanvasRenderingContext2D, g: Game, bank: SpriteBank, k
     ctx.lineWidth = 3;
     ctx.strokeStyle = col === 'red' ? '#ff3b30' : '#ff8a28';
     ctx.stroke();
-    ctx.beginPath();
-    ctx.ellipse(x, y, r * 0.55, r * 0.32, 0, 0, Math.PI * 2);
+    groundEllipse(ctx, x, y, r * 0.55);
     ctx.lineWidth = 2;
     ctx.stroke();
   };

@@ -8,7 +8,7 @@ import { ALIVE, pickTarget, pushOutOfTrees, type Tree } from './trees';
 import { fireBullets } from './projectiles';
 import { bossR } from './boss';
 import { finishLevel } from '../state';
-import { spawnRing, spawnSparks, spawnText } from './effects';
+import { P_LEAF, spawnRing, spawnSparks, spawnText } from './effects';
 
 export interface Hero {
   u: number;
@@ -38,6 +38,8 @@ export interface Hero {
   hurtT: number;
   /** перезарядка щита из коры (0 — щит готов) */
   shieldT: number;
+  /** щит в руке: 0 — нет (разбит или перк не взят), 1 — поднят; между — анимация появления */
+  shieldUp: number;
   dead: boolean;
   deadT: number;
 }
@@ -66,6 +68,7 @@ export function createHero(level: LevelDef): Hero {
     calm: 0,
     hurtT: 0,
     shieldT: 0,
+    shieldUp: 0,
     dead: false,
     deadT: 0,
   };
@@ -120,6 +123,8 @@ export function damageHero(g: Game, dmg: number, fu: number, fv: number, src = '
   if (g.perks.bark > 0 && h.shieldT <= 0) {
     h.shieldT = CFG.perks.barkCd / g.perks.bark;
     h.inv = 0.35;
+    h.shieldUp = 0; // щит разлетается щепками и отрастает после перезарядки
+    spawnSparks(g, h.u, h.v, 22, 10, ['#c89a5a', '#e0b070', '#6b4426'], 150, P_LEAF);
     spawnRing(g, h.u, h.v, 14, 46, 0.3, '#e0b070', 5);
     spawnText(g, h.u, h.v, 60, 'Блок!', '#f0c070', 18, 0.7);
     sfx.block();
@@ -192,6 +197,8 @@ export function updateHero(g: Game, dt: number): void {
   h.inv = Math.max(0, h.inv - dt);
   h.hurtT = Math.max(0, h.hurtT - dt);
   h.shieldT = Math.max(0, h.shieldT - dt);
+  const shieldReady = g.perks.bark > 0 && h.shieldT <= 0 && !h.dead;
+  h.shieldUp = shieldReady ? Math.min(1, h.shieldUp + dt / 0.35) : 0;
   h.calm += dt;
   if (h.dead) h.deadT += dt;
   if (hasHp(g) && !h.dead && g.perks.regen > 0 && h.calm > P.regenDelay) healHero(g, P.regen * g.perks.regen * dt);

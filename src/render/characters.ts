@@ -237,6 +237,9 @@ export function drawHero(ctx: CanvasRenderingContext2D, h: Hero, x: number, y: n
   rrect(ctx, -13, hy - 5.5, 31, 4.6, 2.2);
   fs(ctx, '#f4c430');
 
+  // щит из коры — настоящий щит в лапе (перк «Щит из коры»), появляется с отскоком
+  if (h.shieldUp > 0 && !h.dead) drawBarkShield(ctx, -2, -15 + bob, easeOutBack(h.shieldUp), S, time);
+
   // оружие
   const ax = h.aimX * face;
   const ang = Math.max(-1.35, Math.min(1.35, Math.atan2(h.aimY, Math.max(0.0001, ax))));
@@ -253,6 +256,40 @@ export function drawHero(ctx: CanvasRenderingContext2D, h: Hero, x: number, y: n
   ell(ctx, 0, 1, 4.2 / ws, 4.2 / ws);
   fs(ctx, '#a8693a');
   flash(ctx, len + 4, h.flashT / 0.05, CFG.weapons[h.level].color, 8 + h.level * 1.5);
+  ctx.restore();
+}
+
+/** Круглый щит-спил: кора по краю, годовые кольца, ремень. Стоит, а не лежит, — рисуется без наклона земли. */
+function drawBarkShield(ctx: CanvasRenderingContext2D, x: number, y: number, k: number, S: number, time: number): void {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(k, k);
+  // защитное свечение — чтобы щит читался поверх такого же бурого бобра
+  const glow = 0.55 + 0.25 * Math.sin(time * 5);
+  ell(ctx, 0, 0, 14.5, 15.5);
+  ctx.lineWidth = 3.2;
+  ctx.strokeStyle = `rgba(255,236,160,${glow})`;
+  ctx.stroke();
+  ctx.lineWidth = OUTLINE_PX / (S * Math.max(0.3, k));
+  ctx.strokeStyle = OUT;
+  ell(ctx, 0, 0, 12, 13);
+  fs(ctx, '#5a3820');
+  ell(ctx, 0.6, 0, 9.4, 10.4);
+  ctx.fillStyle = '#f2d08c';
+  ctx.fill();
+  ctx.lineWidth = 1.1 / S + 0.5;
+  ctx.strokeStyle = '#c4935a';
+  for (const r of [6.8, 4]) {
+    ell(ctx, 0.6, 0, r, r * 1.1);
+    ctx.stroke();
+  }
+  ell(ctx, 0.6, 0, 1.6, 1.7);
+  ctx.fillStyle = '#9a6a38';
+  ctx.fill();
+  // блик
+  ell(ctx, -3.5, -6, 3, 1.8, -0.5);
+  ctx.fillStyle = 'rgba(255,250,225,0.7)';
+  ctx.fill();
   ctx.restore();
 }
 
