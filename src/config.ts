@@ -58,10 +58,10 @@ export const CFG = {
   },
 
   weapons: [
-    { dmg: 12, cd: 0.33, bullets: 1, color: '#fff3a0', core: '#ffffff' },
-    { dmg: 50, cd: 0.3, bullets: 2, color: '#5fd0ff', core: '#e8fbff' },
-    { dmg: 500, cd: 0.25, bullets: 2, color: '#ff9a2e', core: '#fff1d6' },
-    { dmg: 1700, cd: 0.22, bullets: 3, color: '#ff2f6d', core: '#ffe3ec' },
+    { name: 'Пистолет', dmg: 12, cd: 0.33, bullets: 1, color: '#fff3a0', core: '#ffffff' },
+    { name: 'Спарка', dmg: 50, cd: 0.3, bullets: 2, color: '#5fd0ff', core: '#e8fbff' },
+    { name: 'Бластер', dmg: 500, cd: 0.25, bullets: 2, color: '#ff9a2e', core: '#fff1d6' },
+    { name: 'Миниган', dmg: 1700, cd: 0.22, bullets: 3, color: '#ff2f6d', core: '#ffe3ec' },
   ],
 
   bullet: {

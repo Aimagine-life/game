@@ -72,7 +72,7 @@ function randomPerks(g: Game, n: number, exclude: CardId[]): CardId[] {
 }
 
 /** Предел силы на станции: оружие не выше «зона станции + 1» (как в демо: сила соответствует зоне). */
-function stationCap(g: Game, station: number): number {
+export function stationCap(g: Game, station: number): number {
   const st = g.stations[station];
   return Math.min(CFG.weapons.length - 1, (st ? zoneOf(g.level, st.u) : 0) + 1);
 }
@@ -111,7 +111,7 @@ export function applyCard(g: Game, id: CardId, station: number): void {
     if (id === 'bark') h.shieldT = 0;
   }
   const c = CARDS[id];
-  spawnText(g, h.u, h.v, 70, c.title + '!', COLORS.crit, 22, 1.2);
+  spawnText(g, h.u, h.v, 70, (id === 'weapon' ? CFG.weapons[h.level].name : c.title) + '!', COLORS.crit, 22, 1.2);
   spawnRing(g, h.u, h.v, 16, 110, 0.5, '#ffffff', 6);
   spawnSparks(g, h.u, h.v, 20, 18, [c.color, '#ffffff'], 240, P_STAR);
   g.stats.purchases.push(id);
@@ -126,4 +126,48 @@ export function choose(g: Game, i: number): void {
   g.choice = null;
   g.phase = 'play';
   g.hero.inv = Math.max(g.hero.inv, 0.6);
+}
+
+/** Что показать на плитке: картинка, название, описание, звёзды уровня. */
+export type CardArt = { kind: 'weapon'; level: number } | { kind: 'ally'; level: number } | { kind: 'perk'; id: PerkId };
+
+export interface CardView {
+  title: string;
+  desc: string;
+  art: CardArt;
+  /** уровень силы (звёзды) или 0 */
+  stars: number;
+  /** сколько раз перк уже взят */
+  owned: number;
+}
+
+function bulletsWord(n: number): string {
+  return n === 1 ? 'пуля' : n < 5 ? 'пули' : 'пуль';
+}
+
+export function cardView(g: Game, id: CardId, station: number): CardView {
+  if (id === 'weapon') {
+    const level = Math.min(CFG.weapons.length - 1, g.hero.level + 1);
+    const w = CFG.weapons[level];
+    return {
+      title: w.name,
+      desc: `${w.dmg.toLocaleString('en-US')} урона × ${w.bullets} ${bulletsWord(w.bullets)} за залп`,
+      art: { kind: 'weapon', level },
+      stars: level,
+      owned: 0,
+    };
+  }
+  if (id === 'ally') {
+    const level = station >= 0 ? stationCap(g, station) : 1;
+    const dmg = CFG.ally.dmg[level - 1];
+    return {
+      title: 'Енот-ракетчик',
+      desc: `Ракеты по площади: ${dmg.toLocaleString('en-US')} урона`,
+      art: { kind: 'ally', level },
+      stars: level,
+      owned: 0,
+    };
+  }
+  const c = CARDS[id];
+  return { title: c.title, desc: c.desc, art: { kind: 'perk', id }, stars: 0, owned: g.perks[id] };
 }

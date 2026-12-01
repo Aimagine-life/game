@@ -2,6 +2,7 @@ import { CFG, COLORS, FONT, OUTLINE_PX } from '../config';
 import { hintTarget, type Game } from '../state';
 import { ALIVE, DEAD, DYING, K_NORMAL, K_SHOOTER, lowerBound, treeTop, type Tree } from '../entities/trees';
 import { hasHp } from '../entities/hero';
+import { GROUND_SQUASH } from '../proj';
 import { B_REST, type Bill } from '../entities/money';
 import { PAD_ACTIVE, PAD_GONE, type Pad } from '../entities/stations';
 import { P_COIN, P_CONFETTI, P_LEAF, P_SMOKE, P_STAR } from '../entities/effects';
@@ -10,7 +11,8 @@ import { fmt, easeOutCubic } from '../util';
 import { scrX, scrY } from '../proj';
 import { GroundCache } from './ground';
 import { SpriteBank, drawBill } from './sprites';
-import { drawAlly, drawCache, drawChest, drawHero, drawStump } from './characters';
+import { WEAPON_LEN, drawAlly, drawCache, drawChest, drawHero, drawStump } from './characters';
+import { allyLocal, perkLocal, weaponLocal } from './icons';
 import { coin, starPath, text } from './util';
 import { drawHud, type UiRects } from './hud';
 import type { Input } from '../input';
@@ -66,12 +68,12 @@ export class Renderer {
     // --- Площадки и кольцо сундука (на земле, повёрнуты с миром) ---
     for (const st of g.stations) {
       if (st.u < vu0 - 150 || st.u > vu1 + 150) continue;
-      for (const p of st.pads) this.drawPad(p, m, S, time);
+      for (const p of st.pads) this.drawPad(g, p, m, S, time);
     }
     this.drawChestRing(g, m, S, time);
     this.drawWall(g, m, dpr, S, time);
-    this.drawTelegraphs(g, m, S, time);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    this.drawGroundMarks(g, S, time);
 
     // --- Лежащие купюры ---
     for (const b of g.bills) if (b.state === B_REST) this.drawBillObj(b, g, dpr);
@@ -178,9 +180,12 @@ export class Renderer {
       ctx.fillRect(bx, by, bw * f, bh * 0.35);
     }
 
-    // --- Контуры красных кругов поверх крон: предупреждение должно быть видно всегда ---
-    this.drawTelegraphRims(g, m, S, time);
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    // --- Метки поверх крон (полупрозрачно): на земле их могут закрывать деревья переднего плана ---
+    ctx.globalAlpha = 0.6;
+    this.drawGroundMarks(g, S, time, true);
+    ctx.globalAlpha = 1;
+    // --- Траектории в воздухе: от ели к метке ---
+    this.drawAimArcs(g, S, time);
 
     // --- Здоровье героя ---
     if (hasHp(g) && !h.dead) this.drawHeroHp(g, S);
@@ -391,62 +396,155 @@ export class Renderer {
     }
   }
 
-  /** Красные круги на земле: удар корнями и место падения шишки. */
-  private drawTelegraphs(g: Game, m: number[], S: number, time: number): void {
-    if (!g.slams.length && !g.cones.length) return;
+  /**
+   * Метки атак на земле — приплюснутые эллипсы (как тени), чтобы читались лежащими на земле:
+   * удар корнями вокруг дуба, место падения шишки, прицел ели, следующий за героем во время замаха.
+   */
+  private drawGroundMarks(g: Game, S: number, time: number, top = false): void {
     const ctx = this.ctx;
-    ctx.setTransform(m[0], m[1], m[2], m[3], m[4], m[5]);
-    const circle = (u: number, v: number, r: number, k: number): void => {
-      const pulse = k > 0.7 ? 0.5 + 0.5 * Math.sin(time * 40) : 0;
+    const cam = g.cam;
+    const Q = GROUND_SQUASH;
+    const ellipse = (x: number, y: number, r: number): void => {
       ctx.beginPath();
-      ctx.arc(u, v, r, 0, Math.PI * 2);
-      ctx.fillStyle = `rgba(255,60,40,${0.14 + pulse * 0.1})`;
-      ctx.fill();
-      ctx.beginPath();
-      ctx.arc(u, v, Math.max(1, r * k), 0, Math.PI * 2);
-      ctx.fillStyle = 'rgba(255,60,40,0.3)';
-      ctx.fill();
-      ctx.beginPath();
-      ctx.arc(u, v, r, 0, Math.PI * 2);
-      ctx.lineWidth = 3.2 / S;
-      ctx.strokeStyle = '#ff4a3a';
-      ctx.stroke();
+      ctx.ellipse(x, y, Math.max(0.5, r), Math.max(0.5, r * Q), 0, 0, Math.PI * 2);
     };
-    for (const s of g.slams) circle(s.u, s.v, s.r, s.t / s.dur);
+    const mark = (u: number, v: number, r: number, k: number, target: boolean): void => {
+      const x = cam.sx(u, v);
+      const y = cam.sy(u, v);
+      const R = r * S;
+      const hot = k > 0.7 ? 0.5 + 0.5 * Math.sin(time * 40) : 0;
+      if (!top) {
+        ellipse(x, y, R);
+        ctx.fillStyle = `rgba(255,45,35,${0.2 + hot * 0.12})`;
+        ctx.fill();
+      }
+      ellipse(x, y, R * k);
+      ctx.fillStyle = 'rgba(255,45,35,0.38)';
+      ctx.fill();
+      ellipse(x, y, R);
+      if (!top) {
+        ctx.lineWidth = 5;
+        ctx.strokeStyle = 'rgba(59,42,26,0.45)';
+        ctx.stroke();
+      }
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = '#ff3b30';
+      ctx.stroke();
+      if (target) {
+        // перекрестие прицела
+        ctx.beginPath();
+        ctx.moveTo(x - R - 6, y);
+        ctx.lineTo(x - R * 0.55, y);
+        ctx.moveTo(x + R + 6, y);
+        ctx.lineTo(x + R * 0.55, y);
+        ctx.moveTo(x, y - R * Q - 5);
+        ctx.lineTo(x, y - R * Q * 0.5);
+        ctx.moveTo(x, y + R * Q + 5);
+        ctx.lineTo(x, y + R * Q * 0.5);
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = '#ff3b30';
+        ctx.stroke();
+      }
+    };
+    // удар корнями: эллипс вокруг ствола и трещины, растущие к краю
+    for (const sl of g.slams) {
+      const k = sl.t / sl.dur;
+      mark(sl.u, sl.v, sl.r, k, false);
+      if (top) continue;
+      const x = cam.sx(sl.u, sl.v);
+      const y = cam.sy(sl.u, sl.v);
+      ctx.beginPath();
+      for (let i = 0; i < 9; i++) {
+        const a = (i / 9) * Math.PI * 2 + 0.3;
+        const L = sl.r * S * k;
+        ctx.moveTo(x + Math.cos(a) * 10 * S, y + Math.sin(a) * 10 * S * GROUND_SQUASH);
+        ctx.lineTo(x + Math.cos(a + 0.15) * L * 0.55, y + Math.sin(a + 0.15) * L * 0.55 * GROUND_SQUASH);
+        ctx.lineTo(x + Math.cos(a - 0.05) * L, y + Math.sin(a - 0.05) * L * GROUND_SQUASH);
+      }
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = '#5a3a20';
+      ctx.stroke();
+    }
+    // место падения шишки и её тень
     for (const c of g.cones) {
       const k = c.t / c.dur;
-      circle(c.u1, c.v1, c.r, k);
-      // тень летящей шишки
-      ctx.beginPath();
-      ctx.ellipse(c.u0 + (c.u1 - c.u0) * k, c.v0 + (c.v1 - c.v0) * k, 6, 6, 0, 0, Math.PI * 2);
-      ctx.fillStyle = 'rgba(20,20,10,0.3)';
+      mark(c.u1, c.v1, c.r, k, true);
+      if (top) continue;
+      const u = c.u0 + (c.u1 - c.u0) * k;
+      const v = c.v0 + (c.v1 - c.v0) * k;
+      ellipse(cam.sx(u, v), cam.sy(u, v), 6 * S * (0.6 + 0.4 * k));
+      ctx.fillStyle = 'rgba(20,20,10,0.35)';
       ctx.fill();
+    }
+    // прицел ели во время замаха: следует за героем и сжимается к моменту броска
+    const h = g.hero;
+    const E = CFG.enemies.shooter;
+    for (const t of this.aimers(g)) {
+      const k = 1 - t.wind / E.windup;
+      const x = cam.sx(h.u, h.v);
+      const y = cam.sy(h.u, h.v);
+      const R = E.radius * S * (1 + 1.3 * (1 - k));
+      ctx.save();
+      ctx.setLineDash([8, 6]);
+      ctx.lineDashOffset = -time * 40;
+      ellipse(x, y, R);
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = '#ff3b30';
+      ctx.stroke();
+      ctx.restore();
     }
   }
 
-  private drawTelegraphRims(g: Game, m: number[], S: number, time: number): void {
-    if (!g.slams.length && !g.cones.length) return;
+  /** Ели, которые прямо сейчас целятся в героя. */
+  private aimers(g: Game): Tree[] {
+    const out: Tree[] = [];
+    const h = g.hero;
+    const trees = g.trees;
+    for (let i = lowerBound(trees, h.u - 300); i < trees.length && trees[i].u < h.u + 300; i++) {
+      const t = trees[i];
+      if (t.kind === K_SHOOTER && t.state === ALIVE && t.wind > 0) out.push(t);
+    }
+    return out;
+  }
+
+  /** Пунктирные дуги в воздухе: от целящейся ели к герою и остаток траектории шишки. */
+  private drawAimArcs(g: Game, S: number, time: number): void {
     const ctx = this.ctx;
-    ctx.setTransform(m[0], m[1], m[2], m[3], m[4], m[5]);
-    const rim = (u: number, v: number, r: number, k: number): void => {
-      const hot = k > 0.7 ? 0.5 + 0.5 * Math.sin(time * 40) : 0;
-      ctx.globalAlpha = 0.55 + hot * 0.35;
+    const cam = g.cam;
+    const h = g.hero;
+    const arc = (u0: number, v0: number, u1: number, v1: number, k0: number): void => {
       ctx.beginPath();
-      ctx.arc(u, v, r, 0, Math.PI * 2);
-      ctx.lineWidth = 3 / S;
-      ctx.strokeStyle = '#ff4a3a';
-      ctx.stroke();
-      // «часы»: сколько осталось до удара
-      ctx.globalAlpha = 0.9;
-      ctx.beginPath();
-      ctx.arc(u, v, r - 4 / S, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * k);
-      ctx.lineWidth = 5 / S;
-      ctx.strokeStyle = '#ffd23f';
-      ctx.stroke();
+      for (let i = 0; i <= 16; i++) {
+        const k = k0 + ((1 - k0) * i) / 16;
+        const u = u0 + (u1 - u0) * k;
+        const v = v0 + (v1 - v0) * k;
+        const z = 70 * (1 - k) + Math.sin(k * Math.PI) * 90;
+        const x = cam.sx(u, v);
+        const y = cam.sy(u, v) - z * S;
+        if (i === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      }
     };
-    for (const s of g.slams) rim(s.u, s.v, s.r, s.t / s.dur);
-    for (const c of g.cones) rim(c.u1, c.v1, c.r, c.t / c.dur);
-    ctx.globalAlpha = 1;
+    ctx.save();
+    ctx.setLineDash([6, 7]);
+    ctx.lineDashOffset = -time * 50;
+    ctx.lineCap = 'round';
+    for (const t of this.aimers(g)) {
+      arc(t.u, t.v, h.u, h.v, 0);
+      ctx.lineWidth = 4;
+      ctx.strokeStyle = 'rgba(59,42,26,0.5)';
+      ctx.stroke();
+      ctx.lineWidth = 2.2;
+      ctx.strokeStyle = '#ff6a5a';
+      ctx.stroke();
+    }
+    for (const c of g.cones) {
+      arc(c.u0, c.v0, c.u1, c.v1, c.t / c.dur);
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = 'rgba(255,255,255,0.7)';
+      ctx.stroke();
+    }
+    ctx.restore();
   }
 
   private drawCones(g: Game, S: number): void {
@@ -508,7 +606,7 @@ export class Renderer {
     this.ctx.drawImage(sp.c, -sp.ax * S, -sp.ay * S, sp.w * S, sp.h * S);
   }
 
-  private drawPad(p: Pad, m: number[], S: number, time: number): void {
+  private drawPad(g: Game, p: Pad, m: number[], S: number, time: number): void {
     if (p.state === PAD_GONE) return;
     const ctx = this.ctx;
     let sc = 1;
@@ -554,50 +652,55 @@ export class Renderer {
     ctx.roundRect(-hs + 6, -hs + 6, hs * 2 - 12, hs * 2 - 12, 10);
     ctx.stroke();
 
-    // Иконка
-    const ink = frac > 0.55 ? COLORS.outline : '#ffffff';
-    ctx.fillStyle = ink;
-    if (p.kind === 'upgrade') {
-      // стрелка вверх: «улучшение»
-      ctx.beginPath();
-      ctx.moveTo(0, -30);
-      ctx.lineTo(15, -14);
-      ctx.lineTo(6, -14);
-      ctx.lineTo(6, 2);
-      ctx.lineTo(-6, 2);
-      ctx.lineTo(-6, -14);
-      ctx.lineTo(-15, -14);
-      ctx.closePath();
-      ctx.fill();
-    } else if (p.kind === 'ally') {
-      ctx.beginPath();
-      ctx.arc(0, -15, 10.5, 0, Math.PI * 2);
-      ctx.moveTo(-11 + 5, -24);
-      ctx.arc(-9, -23, 5, 0, Math.PI * 2);
-      ctx.moveTo(14, -24);
-      ctx.arc(9, -23, 5, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.beginPath();
-      ctx.ellipse(0, 6, 15, 9, 0, Math.PI, 0);
-      ctx.closePath();
-      ctx.fill();
-      ctx.fillRect(16, -14, 10, 3.4);
-      ctx.fillRect(19.3, -17.3, 3.4, 10);
-    } else {
-      ctx.beginPath();
-      ctx.roundRect(-18, -22, 28, 10, 3);
-      ctx.roundRect(8, -20.5, 12, 6.5, 1.5);
-      ctx.fill();
+    // Картинка на плитке: то, что покупаешь
+    const px = S * sc;
+    if (p.kind === 'weapon') {
+      const lvl = Math.min(CFG.weapons.length - 1, p.level);
+      const k = 46 / ((WEAPON_LEN[lvl] ?? 30) + 10);
       ctx.save();
-      ctx.translate(-12, -13);
-      ctx.rotate(0.25);
-      ctx.beginPath();
-      ctx.roundRect(-1, -2, 8, 15, 2.5);
-      ctx.fill();
+      ctx.translate(0, -12);
+      ctx.scale(k, k);
+      weaponLocal(ctx, lvl, px * k, time);
       ctx.restore();
-      ctx.beginPath();
-      ctx.roundRect(-3, -12, 6, 6, 2);
-      ctx.fill();
+    } else if (p.kind === 'ally') {
+      ctx.save();
+      ctx.translate(-2, 4);
+      ctx.scale(0.72, 0.72);
+      allyLocal(ctx, p.level, px * 0.72, time);
+      ctx.restore();
+    } else {
+      // веер из трёх карточек: оружие, енот, бонус
+      const lvl = Math.min(CFG.weapons.length - 1, g.hero.level + 1);
+      const cardsArt: ((c: CanvasRenderingContext2D) => void)[] = [
+        (c) => {
+          const k = 15 / ((WEAPON_LEN[lvl] ?? 30) + 10);
+          c.scale(k, k);
+          weaponLocal(c, lvl, px * k, time);
+        },
+        (c) => {
+          c.translate(-1, 10);
+          c.scale(0.3, 0.3);
+          allyLocal(c, 1, px * 0.3, time);
+        },
+        (c) => {
+          c.scale(0.3, 0.3);
+          perkLocal(c, 'eye', px * 0.3, time);
+        },
+      ];
+      cardsArt.forEach((art, i) => {
+        ctx.save();
+        ctx.translate((i - 1) * 17, -10 + Math.abs(i - 1) * 3);
+        ctx.rotate((i - 1) * 0.28);
+        ctx.beginPath();
+        ctx.roundRect(-12, -16, 24, 32, 4);
+        ctx.fillStyle = '#fff6e0';
+        ctx.fill();
+        ctx.lineWidth = 2.2 / px;
+        ctx.strokeStyle = i === 1 ? '#e0a020' : COLORS.outline;
+        ctx.stroke();
+        art(ctx);
+        ctx.restore();
+      });
     }
     // Цена
     const label = fmt(p.price - p.paid);

@@ -9,6 +9,10 @@ window.__protoRun = function ({ profile, frames, hold = 0 }) {
   const G = window.__game;
   const g = G.g;
   const B = (window.__pb ||= { since: -1 });
+  // метрика наземной метки (как в игре: эллипс, приплюснутый по вертикали экрана)
+  const A = (25 * Math.PI) / 180;
+  const gd = (du, dv) => Math.hypot(du * Math.cos(A) + dv * Math.sin(A), (-du * Math.sin(A) + dv * Math.cos(A)) / 0.58);
+  const dist = (z, pu, pv) => (z.e ? gd(pu - z.u, pv - z.v) : Math.hypot(pu - z.u, pv - z.v));
   const PRIORITY = ['weapon', 'hide', 'regen', 'rapid', 'ally', 'heavy', 'bark', 'sap', 'ricochet', 'eye', 'burn', 'paws', 'greed'];
   for (let f = 0; f < frames; f++) {
     if (g.phase === 'won' || g.phase === 'lost') return { done: true };
@@ -42,12 +46,12 @@ window.__protoRun = function ({ profile, frames, hold = 0 }) {
       // реакция: опасность «замечена» не сразу
       const react = profile === 'skilled' ? 0.3 : 0.5;
       const dangers = [];
-      for (const s of g.slams) if (s.t >= react) dangers.push({ u: s.u, v: s.v, r: s.r + 22, rem: s.dur - s.t });
-      for (const c of g.cones) if (c.t >= react) dangers.push({ u: c.u1, v: c.v1, r: c.r + 22, rem: c.dur - c.t });
+      for (const s of g.slams) if (s.t >= react) dangers.push({ u: s.u, v: s.v, r: s.r + 22, rem: s.dur - s.t, e: true });
+      for (const c of g.cones) if (c.t >= react) dangers.push({ u: c.u1, v: c.v1, r: c.r + 22, rem: c.dur - c.t, e: true });
       if (profile === 'skilled') for (const s of g.stumps) if (s.state === 0) dangers.push({ u: s.u, v: s.v, r: 55, rem: 0.2 });
       let eu = 0, ev = 0, inside = false;
       for (const z of dangers) {
-        const a = h.u - z.u, b = h.v - z.v; const dd = Math.hypot(a, b) || 0.01;
+        const a = h.u - z.u, b = h.v - z.v; const dd = dist(z, h.u, h.v) || 0.01;
         if (dd < z.r) { inside = true; const w = 1 + (z.r - dd) / z.r; eu += (a / dd) * w; ev += (b / dd) * w; }
       }
       // свободно ли идти в направлении (cu,cv) на dist: нет стволов и края тропы
@@ -57,7 +61,7 @@ window.__protoRun = function ({ profile, frames, hold = 0 }) {
         for (const t of g.trees) { if (t.state === 0 && Math.abs(t.u - pu) < 45 && Math.hypot(t.u - pu, t.v - pv) < 41) return false; }
         return true;
       };
-      const danger = (pu, pv, horizon) => dangers.reduce((acc, z) => acc + (z.rem < horizon && Math.hypot(pu - z.u, pv - z.v) < z.r ? 1 + (z.r - Math.hypot(pu - z.u, pv - z.v)) / z.r : 0), 0);
+      const danger = (pu, pv, horizon) => dangers.reduce((acc, z) => acc + (z.rem < horizon && dist(z, pu, pv) < z.r ? 1 + (z.r - dist(z, pu, pv)) / z.r : 0), 0);
       if (inside) {
         // 16 направлений: выбираем свободное, где опасность ниже; при равенстве — по цели и прочь от стены
         let best = null, bs = 1e9;

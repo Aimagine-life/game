@@ -27,6 +27,8 @@ export interface Pad {
   bought: boolean;
   on: boolean;
   fxT: number;
+  /** уровень того, что лежит на площадке (оружие/союзник) */
+  level: number;
 }
 
 export interface Station {
@@ -51,6 +53,7 @@ export function createStations(level: LevelDef): Station[] {
       bought: false,
       on: false,
       fxT: 0,
+      level: i + 1,
     });
     const pads = level.stationMode === 'cards' ? [mk('upgrade', -S.padV)] : [mk('ally', -S.padV), mk('weapon', S.padV)];
     return { i, u, pads, bought: null };
@@ -91,7 +94,7 @@ function buy(g: Game, st: Station, pad: Pad): void {
   }
   if (pad.kind === 'weapon') {
     g.hero.level = Math.max(g.hero.level, lvl);
-    spawnText(g, pad.u, pad.v, 64, 'Новое оружие!', '#ffe14a', 24, 1.2);
+    spawnText(g, pad.u, pad.v, 64, CFG.weapons[g.hero.level].name + '!', '#ffe14a', 24, 1.2);
   } else {
     addAlly(g, lvl, pad.u, pad.v);
     spawnText(g, pad.u, pad.v, 64, 'Союзник!', '#ffe14a', 24, 1.2);

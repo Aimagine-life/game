@@ -1,7 +1,8 @@
 import { CFG, COLORS, FONT } from '../config';
 import { hintTarget, type Game } from '../state';
 import { hasHp } from '../entities/hero';
-import { CARDS, type CardId } from '../entities/perks';
+import { CARDS, cardView } from '../entities/perks';
+import { drawAllyIcon, drawPerkIcon, drawWeaponIcon } from './icons';
 import type { Input } from '../input';
 import { sfx } from '../audio';
 import { fmt, easeOutBack } from '../util';
@@ -251,7 +252,7 @@ export function drawHud(ctx: CanvasRenderingContext2D, g: Game, input: Input, ui
   ui.cards = [];
   if (g.phase === 'won') drawWinCard(ctx, g, ui, dpr, W, H);
   if (g.phase === 'lost') drawLoseCard(ctx, g, ui, W, H);
-  if (g.phase === 'cards') drawChoice(ctx, g, ui, W, H);
+  if (g.phase === 'cards') drawChoice(ctx, g, ui, W, H, dpr);
 }
 
 function vignette(ctx: CanvasRenderingContext2D, W: number, H: number, color: string): void {
@@ -425,162 +426,54 @@ function wrap(ctx: CanvasRenderingContext2D, s: string, maxW: number): string[] 
   return lines;
 }
 
-/** Простая иконка перка белым по цветному кругу. */
-function glyph(ctx: CanvasRenderingContext2D, id: CardId, r: number): void {
-  ctx.fillStyle = '#ffffff';
-  ctx.strokeStyle = '#ffffff';
-  ctx.lineWidth = r * 0.16;
-  ctx.lineCap = 'round';
-  ctx.lineJoin = 'round';
-  const k = r / 10;
-  const heart = (s: number, oy = 0): void => {
-    ctx.beginPath();
-    ctx.moveTo(0, (6 + oy) * s);
-    ctx.bezierCurveTo(-9 * s, (-1 + oy) * s, -5 * s, (-8 + oy) * s, 0, (-3 + oy) * s);
-    ctx.bezierCurveTo(5 * s, (-8 + oy) * s, 9 * s, (-1 + oy) * s, 0, (6 + oy) * s);
-    ctx.fill();
-  };
-  switch (id) {
-    case 'weapon':
-      ctx.beginPath();
-      ctx.roundRect(-8 * k, -5 * k, 14 * k, 5 * k, k);
-      ctx.roundRect(5 * k, -4.2 * k, 5 * k, 3.4 * k, k * 0.5);
-      ctx.roundRect(-7 * k, -1 * k, 4 * k, 8 * k, k);
-      ctx.fill();
-      break;
-    case 'ally':
-      ctx.beginPath();
-      ctx.arc(0, 1 * k, 7 * k, 0, Math.PI * 2);
-      ctx.moveTo(-5 * k, -4 * k);
-      ctx.lineTo(-3 * k, -10 * k);
-      ctx.lineTo(0, -5 * k);
-      ctx.lineTo(3 * k, -10 * k);
-      ctx.lineTo(5 * k, -4 * k);
-      ctx.fill();
-      ctx.fillStyle = '#3d3f47';
-      ctx.fillRect(-6 * k, -1 * k, 12 * k, 3.4 * k);
-      break;
-    case 'ricochet':
-      ctx.beginPath();
-      ctx.moveTo(-8 * k, 6 * k);
-      ctx.lineTo(-2 * k, -5 * k);
-      ctx.lineTo(3 * k, 4 * k);
-      ctx.lineTo(8 * k, -6 * k);
-      ctx.stroke();
-      ctx.beginPath();
-      ctx.arc(8 * k, -6 * k, 2.2 * k, 0, Math.PI * 2);
-      ctx.fill();
-      break;
-    case 'burn':
-      ctx.beginPath();
-      ctx.moveTo(0, -9 * k);
-      ctx.quadraticCurveTo(8 * k, 0, 5 * k, 5 * k);
-      ctx.quadraticCurveTo(0, 10 * k, -5 * k, 5 * k);
-      ctx.quadraticCurveTo(-8 * k, 0, 0, -9 * k);
-      ctx.fill();
-      break;
-    case 'rapid':
-      ctx.beginPath();
-      ctx.moveTo(-7 * k, -6 * k);
-      ctx.lineTo(-1 * k, 0);
-      ctx.lineTo(-7 * k, 6 * k);
-      ctx.moveTo(1 * k, -6 * k);
-      ctx.lineTo(7 * k, 0);
-      ctx.lineTo(1 * k, 6 * k);
-      ctx.stroke();
-      break;
-    case 'eye':
-      ctx.beginPath();
-      ctx.moveTo(-9 * k, 0);
-      ctx.quadraticCurveTo(0, -9 * k, 9 * k, 0);
-      ctx.quadraticCurveTo(0, 9 * k, -9 * k, 0);
-      ctx.fill();
-      ctx.fillStyle = COLORS.outline;
-      ctx.beginPath();
-      ctx.arc(0, 0, 3 * k, 0, Math.PI * 2);
-      ctx.fill();
-      break;
-    case 'greed':
-      ctx.beginPath();
-      ctx.arc(0, 0, 7.5 * k, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = COLORS.goldDark;
-      ctx.beginPath();
-      ctx.arc(0, 0, 4 * k, 0, Math.PI * 2);
-      ctx.fill();
-      break;
-    case 'hide':
-      heart(k * 1.05);
-      break;
-    case 'regen':
-      heart(k * 0.85, 1.5);
-      ctx.fillRect(4 * k, -9 * k, 2 * k, 6 * k);
-      ctx.fillRect(2 * k, -7 * k, 6 * k, 2 * k);
-      break;
-    case 'paws':
-      ctx.beginPath();
-      ctx.ellipse(0, 3 * k, 5 * k, 4 * k, 0, 0, Math.PI * 2);
-      for (const [x, y] of [
-        [-6, -3],
-        [-2, -7],
-        [2, -7],
-        [6, -3],
-      ]) {
-        ctx.moveTo(x * k + 2 * k, y * k);
-        ctx.arc(x * k, y * k, 2 * k, 0, Math.PI * 2);
-      }
-      ctx.fill();
-      break;
-    case 'bark':
-      ctx.beginPath();
-      ctx.moveTo(0, -9 * k);
-      ctx.lineTo(8 * k, -6 * k);
-      ctx.quadraticCurveTo(8 * k, 5 * k, 0, 9 * k);
-      ctx.quadraticCurveTo(-8 * k, 5 * k, -8 * k, -6 * k);
-      ctx.closePath();
-      ctx.fill();
-      break;
-    case 'heavy':
-      ctx.beginPath();
-      ctx.moveTo(-8 * k, -4 * k);
-      ctx.lineTo(3 * k, -4 * k);
-      ctx.quadraticCurveTo(9 * k, 0, 3 * k, 4 * k);
-      ctx.lineTo(-8 * k, 4 * k);
-      ctx.closePath();
-      ctx.fill();
-      break;
-    case 'sap':
-      ctx.beginPath();
-      ctx.moveTo(-7 * k, 7 * k);
-      ctx.quadraticCurveTo(-8 * k, -6 * k, 8 * k, -8 * k);
-      ctx.quadraticCurveTo(7 * k, 7 * k, -7 * k, 7 * k);
-      ctx.fill();
-      break;
-  }
+/** Смешать цвет с белым (k=0 — исходный, 1 — белый). */
+function tint(hex: string, k: number): string {
+  const n = parseInt(hex.slice(1), 16);
+  const c = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((v) => Math.round(v + (255 - v) * k));
+  return `rgb(${c[0]},${c[1]},${c[2]})`;
 }
 
-function drawChoice(ctx: CanvasRenderingContext2D, g: Game, ui: UiRects, W: number, H: number): void {
+function star(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, on: boolean): void {
+  ctx.beginPath();
+  for (let i = 0; i < 10; i++) {
+    const rr = i % 2 ? r * 0.45 : r;
+    const a = -Math.PI / 2 + (i * Math.PI) / 5;
+    ctx.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr);
+  }
+  ctx.closePath();
+  ctx.fillStyle = on ? '#ffcc33' : '#e6d9bd';
+  ctx.fill();
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = on ? COLORS.outline : '#c9b48a';
+  ctx.stroke();
+}
+
+function drawChoice(ctx: CanvasRenderingContext2D, g: Game, ui: UiRects, W: number, H: number, dpr: number): void {
   const ch = g.choice;
   if (!ch) return;
   const t = ch.t;
-  ctx.globalAlpha = Math.min(0.62, t * 3);
+  ctx.globalAlpha = Math.min(0.66, t * 3);
   ctx.fillStyle = '#0d140a';
   ctx.fillRect(0, 0, W, H);
   ctx.globalAlpha = 1;
-  const cw = Math.min(350, W - 28);
-  const cardH = 96;
-  const gap = 14;
+  const cw = Math.min(360, W - 24);
+  const cardH = 112;
+  const gap = 12;
   const total = ch.cards.length * cardH + (ch.cards.length - 1) * gap;
   const y0 = Math.max(150, H * 0.5 - total / 2);
   const title = ch.source === 'cache' ? 'Тайник! Выбери бонус' : 'Выбери улучшение';
-  text(ctx, title, W / 2, y0 - 44, Math.min(28, W / 13), '#ffffff', { lw: 6 });
+  text(ctx, title, W / 2, y0 - 42, Math.min(28, W / 13), '#ffffff', { lw: 6 });
   ch.cards.forEach((id, i) => {
     const def = CARDS[id];
+    const view = cardView(g, id, ch.station);
     const k = Math.max(0, Math.min(1, (t - i * 0.08) / 0.3));
     if (k <= 0) return;
     const s = easeOutBack(k);
     const x = W / 2;
     const y = y0 + i * (cardH + gap) + cardH / 2;
+    const tileX = -cw / 2 + 10;
+    const tile = 92;
+    // фон плитки
     ctx.save();
     ctx.translate(x, y);
     ctx.scale(s, s);
@@ -595,24 +488,40 @@ function drawChoice(ctx: CanvasRenderingContext2D, g: Game, ui: UiRects, W: numb
     ctx.lineWidth = 4;
     ctx.strokeStyle = def.power ? '#e0a020' : COLORS.outline;
     ctx.stroke();
-    const ix = -cw / 2 + 48;
+    // окно с картинкой
     ctx.beginPath();
-    ctx.arc(ix, 0, 30, 0, Math.PI * 2);
-    ctx.fillStyle = def.color;
+    ctx.roundRect(tileX, -tile / 2, tile, tile, 14);
+    ctx.fillStyle = tint(def.color, view.art.kind === 'perk' ? 0.62 : 0.78);
     ctx.fill();
-    ctx.lineWidth = 3.5;
+    ctx.lineWidth = 3;
     ctx.strokeStyle = COLORS.outline;
     ctx.stroke();
-    ctx.save();
-    ctx.translate(ix, 0);
-    glyph(ctx, id, 17);
     ctx.restore();
-    const tx = -cw / 2 + 92;
-    const tw = cw - 108;
-    text(ctx, def.title, tx, -18, 21, COLORS.outline, { align: 'left', stroke: null });
-    ctx.font = `700 15px ${FONT}`;
-    const lines = wrap(ctx, def.desc, tw).slice(0, 2);
-    lines.forEach((ln, j) => text(ctx, ln, tx, 8 + j * 19, 15, '#6b4a2b', { align: 'left', stroke: null, weight: 700 }));
+    // картинка (в экранных координатах)
+    const ax = x + (tileX + tile / 2) * s;
+    const size = 82 * s;
+    if (view.art.kind === 'weapon') drawWeaponIcon(ctx, view.art.level, ax, y, size, dpr, g.time);
+    else if (view.art.kind === 'ally') drawAllyIcon(ctx, view.art.level, ax, y, size, dpr, g.time);
+    else drawPerkIcon(ctx, view.art.id, ax, y, size * 0.95, dpr, g.time);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    // тексты
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(s, s);
+    const tx = tileX + tile + 14;
+    const tw = cw / 2 - tx - 12;
+    ctx.font = `700 14px ${FONT}`;
+    const lines = wrap(ctx, view.desc, tw).slice(0, view.stars > 0 ? 2 : 3);
+    // блок «название, звёзды, описание» по центру плитки
+    const blockH = 22 + (view.stars > 0 ? 22 : 0) + lines.length * 18;
+    let ty = -blockH / 2 + 11;
+    text(ctx, view.title, tx, ty, 21, COLORS.outline, { align: 'left', stroke: null });
+    if (view.stars > 0) {
+      ty += 22;
+      for (let j = 0; j < 3; j++) star(ctx, tx + 9 + j * 20, ty, 8, j < view.stars);
+    }
+    ty += view.stars > 0 ? 21 : 22;
+    lines.forEach((ln, j) => text(ctx, ln, tx, ty + j * 18, 14, '#6b4a2b', { align: 'left', stroke: null, weight: 700 }));
     if (def.power) {
       ctx.beginPath();
       ctx.roundRect(cw / 2 - 66, -cardH / 2 - 10, 56, 22, 11);
@@ -622,6 +531,15 @@ function drawChoice(ctx: CanvasRenderingContext2D, g: Game, ui: UiRects, W: numb
       ctx.strokeStyle = COLORS.outline;
       ctx.stroke();
       text(ctx, 'СИЛА', cw / 2 - 38, -cardH / 2 + 1, 12, COLORS.outline, { stroke: null });
+    } else if (view.owned > 0) {
+      ctx.beginPath();
+      ctx.roundRect(cw / 2 - 66, -cardH / 2 - 10, 56, 22, 11);
+      ctx.fillStyle = '#ffffff';
+      ctx.fill();
+      ctx.lineWidth = 2.5;
+      ctx.strokeStyle = COLORS.outline;
+      ctx.stroke();
+      text(ctx, `есть ×${view.owned}`, cw / 2 - 38, -cardH / 2 + 1, 11, COLORS.outline, { stroke: null });
     }
     ctx.restore();
     if (k >= 1) ui.cards[i] = { x: x - cw / 2, y: y - cardH / 2, w: cw, h: cardH };

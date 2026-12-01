@@ -7,7 +7,7 @@ import { easeOutBack } from '../util';
 import { starPath } from './util';
 
 const OUT = COLORS.outline;
-const ALLY_LEVEL_COLORS = ['#7ee05a', '#5fd0ff', '#c77dff'];
+export const ALLY_LEVEL_COLORS = ['#7ee05a', '#5fd0ff', '#c77dff'];
 
 function fs(ctx: CanvasRenderingContext2D, fill: string): void {
   ctx.fillStyle = fill;
@@ -38,10 +38,16 @@ function flash(ctx: CanvasRenderingContext2D, x: number, k: number, color: strin
   ctx.globalAlpha = 1;
 }
 
+/** Длина оружия до дула (юниты) и масштаб в лапах: каждое следующее крупнее. */
+export const WEAPON_LEN = [17, 24, 30, 34];
+export const WEAPON_SCALE = [1, 1.08, 1.18, 1.3];
+
 /** Оружие героя по уровню; ось ствола — +x, начало — рукоять. Возвращает длину до дула. */
-function weapon(ctx: CanvasRenderingContext2D, level: number, spin: number): number {
+export function weaponArt(ctx: CanvasRenderingContext2D, level: number, spin: number, time: number): number {
+  const glow = 0.6 + 0.4 * Math.sin(time * 6);
   switch (level) {
     case 0: {
+      // Пистолет
       rrect(ctx, -2, 1, 4.5, 7.5, 1.5);
       fs(ctx, '#6b4426');
       rrect(ctx, -3, -4.2, 15, 6.6, 2);
@@ -51,6 +57,7 @@ function weapon(ctx: CanvasRenderingContext2D, level: number, spin: number): num
       return 17;
     }
     case 1: {
+      // Спарка: два ствола, прицел, голубая подсветка
       rrect(ctx, 3, 3, 4.5, 8, 1);
       fs(ctx, '#2f3f5c');
       rrect(ctx, 15, -4.6, 9, 3, 1);
@@ -59,42 +66,80 @@ function weapon(ctx: CanvasRenderingContext2D, level: number, spin: number): num
       fs(ctx, '#9aa3b5');
       rrect(ctx, -6, -5.5, 22, 10, 3);
       fs(ctx, '#2f3f5c');
+      rrect(ctx, 2, -9, 7, 3.6, 1.2);
+      fs(ctx, '#5b6273');
       ctx.fillStyle = '#5fd0ff';
       ctx.fillRect(-3, -3.6, 16, 2.6);
+      ctx.globalAlpha *= glow;
+      ctx.fillStyle = '#bff0ff';
+      ctx.fillRect(-1, -3.1, 6, 1.6);
+      ctx.globalAlpha /= glow;
       return 24;
     }
     case 2: {
-      rrect(ctx, 4, 3.5, 7, 6, 1.5);
+      // Бластер: энергоячейка, рёбра охлаждения, светящееся сопло
+      ctx.beginPath();
+      ctx.moveTo(-6, -5);
+      ctx.lineTo(-12, -9);
+      ctx.lineTo(-9, -1);
+      ctx.closePath();
+      fs(ctx, '#d96f12');
+      rrect(ctx, 4, 3.5, 7, 7, 1.5);
       fs(ctx, '#ffd23f');
-      rrect(ctx, 19, -4, 10, 8, 2.5);
+      rrect(ctx, 19, -4.5, 11, 9, 2.5);
       fs(ctx, '#5a3a20');
       rrect(ctx, -7, -6.5, 28, 12, 5);
       fs(ctx, '#ff9a2e');
       ctx.fillStyle = '#d96f12';
-      ctx.fillRect(-4, 1.5, 22, 2.5);
-      rrect(ctx, 1, -11, 12, 5, 2);
+      for (const x of [8, 11, 14]) ctx.fillRect(x, -5.5, 1.6, 10);
+      rrect(ctx, 1, -11.5, 12, 5, 2);
       fs(ctx, '#3b2a1a');
-      ell(ctx, 29, 0, 2.2, 3.4);
-      ctx.fillStyle = '#ffd23f';
+      ell(ctx, -1, 0, 3.4, 3.4);
+      ctx.fillStyle = `rgba(255,236,120,${0.6 + 0.4 * glow})`;
+      ctx.fill();
+      ell(ctx, 30, 0, 2.6, 3.8);
+      ctx.fillStyle = '#fff3a0';
       ctx.fill();
       return 30;
     }
     default: {
-      // три вращающихся ствола
+      // Миниган: три вращающихся ствола, лента патронов, золотые кольца
       const ys = [0, 1, 2].map((k) => ({ y: Math.sin(spin + k * 2.094) * 3.4 - 1.3, z: Math.cos(spin + k * 2.094) }));
       ys.sort((a, b) => a.z - b.z);
       for (const b of ys) {
         rrect(ctx, 16, b.y, 17, 2.6, 1);
         fs(ctx, b.z > 0 ? '#c4cad6' : '#8a93a6');
       }
-      rrect(ctx, 28, -6, 3.4, 12, 1);
+      rrect(ctx, 22, -6.2, 3, 12.4, 1);
+      fs(ctx, '#f2b632');
+      rrect(ctx, 29, -6, 3.4, 12, 1);
       fs(ctx, '#5b6273');
+      // лента патронов
+      const lw0 = ctx.lineWidth;
+      ctx.beginPath();
+      ctx.moveTo(-6, 6);
+      ctx.quadraticCurveTo(-2, 16, 8, 9);
+      ctx.lineWidth = 3.4;
+      ctx.strokeStyle = '#8a6a2a';
+      ctx.stroke();
+      ctx.fillStyle = '#f2b632';
+      for (let i = 0; i < 4; i++) {
+        const t = i / 3;
+        const x = -6 + (8 + 6) * t;
+        const y = 6 + Math.sin(t * Math.PI) * 6.5;
+        ctx.fillRect(x - 1, y - 2, 2, 4);
+      }
+      ctx.strokeStyle = OUT;
+      ctx.lineWidth = lw0;
       ell(ctx, -3, 3, 7.5, 7.5);
       fs(ctx, '#8b1d3a');
       rrect(ctx, -1, -6.5, 19, 13, 4);
       fs(ctx, '#ff2f6d');
       ctx.fillStyle = '#c21d4f';
       ctx.fillRect(1, 2, 15, 2.6);
+      ell(ctx, 8, -1, 2.6, 2.6);
+      ctx.fillStyle = `rgba(255,220,230,${0.5 + 0.5 * glow})`;
+      ctx.fill();
       rrect(ctx, 4, -11, 9, 4.5, 2);
       fs(ctx, '#3b2a1a');
       return 34;
@@ -199,8 +244,13 @@ export function drawHero(ctx: CanvasRenderingContext2D, h: Hero, x: number, y: n
   ctx.translate(4, -18 + bob);
   ctx.rotate(ang);
   ctx.translate(-h.recoil * 4, 0);
-  const len = weapon(ctx, h.level, h.spin);
-  ell(ctx, 0, 1, 4.2, 4.2);
+  const ws = WEAPON_SCALE[h.level] ?? 1;
+  ctx.scale(ws, ws);
+  ctx.lineWidth = OUTLINE_PX / (S * ws);
+  const len = weaponArt(ctx, h.level, h.spin, time);
+  ctx.lineWidth = OUTLINE_PX / (S * ws);
+  ctx.strokeStyle = OUT;
+  ell(ctx, 0, 1, 4.2 / ws, 4.2 / ws);
   fs(ctx, '#a8693a');
   flash(ctx, len + 4, h.flashT / 0.05, CFG.weapons[h.level].color, 8 + h.level * 1.5);
   ctx.restore();
@@ -212,6 +262,12 @@ export function drawAlly(ctx: CanvasRenderingContext2D, a: Ally, x: number, y: n
   const sc = S * 1.1 * pop;
   if (sc <= 0.01) return;
   ctx.setTransform(dpr * sc * face, 0, 0, dpr * sc, dpr * x, dpr * y);
+  allyBody(ctx, a, sc, time, true);
+}
+
+/** Енот с базукой в текущей трансформации; sc — пикселей на юнит (для толщины контура). */
+export function allyBody(ctx: CanvasRenderingContext2D, a: Ally, sc: number, time: number, shadow: boolean): void {
+  const face = a.face;
   ctx.lineWidth = OUTLINE_PX / sc;
   ctx.strokeStyle = OUT;
   ctx.lineJoin = 'round';
@@ -220,9 +276,11 @@ export function drawAlly(ctx: CanvasRenderingContext2D, a: Ally, x: number, y: n
   const bob = a.moving ? -Math.abs(sw) * 2.2 : Math.sin(time * 3 + a.level) * 0.6;
   const lc = ALLY_LEVEL_COLORS[(a.level - 1) % ALLY_LEVEL_COLORS.length];
 
-  ctx.fillStyle = 'rgba(20,40,10,0.25)';
-  ell(ctx, 0, 0, 14, 5);
-  ctx.fill();
+  if (shadow) {
+    ctx.fillStyle = 'rgba(20,40,10,0.25)';
+    ell(ctx, 0, 0, 14, 5);
+    ctx.fill();
+  }
 
   // полосатый хвост
   ctx.save();

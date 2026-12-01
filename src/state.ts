@@ -20,7 +20,8 @@ import { emptyPerks, type Choice, type Perks } from './entities/perks';
 export type Phase = 'intro' | 'play' | 'cards' | 'won' | 'lost';
 
 const TIPS: Record<string, string> = {
-  telegraph: 'Красный круг — сейчас ударит. Отойди!',
+  shooter: 'Рыжая ель целится в тебя — уйди с красной метки!',
+  slammer: 'Фиолетовый дуб бьёт корнями — отойди от него!',
   wall: 'Сзади ползёт Поросль. Не стой на месте!',
   cache: 'Тайник! Прорубись к нему за бонусом',
 };
@@ -61,6 +62,8 @@ export interface Game {
   revived: boolean;
   shake: number;
   tip: { text: string; t: number } | null;
+  /** замедление времени (реальные секунды) — при первой встрече с атакой */
+  slowT: number;
   tipsShown: Record<string, boolean>;
   tipQueue: string[];
   money: number;
@@ -118,6 +121,7 @@ export function createGame(seed: number, W: number, H: number, level: LevelDef):
     revived: false,
     shake: 0,
     tip: null,
+    slowT: 0,
     tipsShown: {},
     tipQueue: [],
     money: 0,
@@ -248,6 +252,8 @@ function updateTips(g: Game, dt: number): void {
     if (g.tip || g.tipsShown[key]) continue;
     g.tipsShown[key] = true;
     g.tip = { text: TIPS[key], t: 0 };
+    // первая встреча с атакой: на секунду замедляем время, чтобы успеть прочитать и увидеть метку
+    if (key === 'shooter' || key === 'slammer') g.slowT = 1.3;
   }
   g.tipQueue.length = 0;
 }

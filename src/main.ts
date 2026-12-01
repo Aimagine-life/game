@@ -85,7 +85,10 @@ function frame(now: number): void {
   if (!paused) {
     if (dt > CFG.maxFrameDt) dt = CFG.maxFrameDt;
     if (dt < 0) dt = 0;
-    acc += dt;
+    // замедление при первой встрече с атакой (идёт в реальном времени)
+    const scale = g.slowT > 0 && g.phase === 'play' ? 0.3 : 1;
+    if (g.slowT > 0) g.slowT = Math.max(0, g.slowT - dt);
+    acc += dt * scale;
     const v = input.vector();
     g.move.x = v.x;
     g.move.y = v.y;

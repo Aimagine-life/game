@@ -18,6 +18,7 @@ import {
 } from './trees';
 import { constrain, damageHero } from './hero';
 import { spawnSparks, spawnSmoke } from './effects';
+import { groundDist } from '../proj';
 
 /** Шишка в полёте: летит из (u0,v0) в (u1,v1), там красный круг. */
 export interface Cone {
@@ -127,7 +128,6 @@ export function updateEnemies(g: Game, dt: number): void {
             dmg: E.shooter.dmg[z],
             rot: g.fx() * 6,
           });
-          g.tipQueue.push('telegraph');
         }
       }
       continue;
@@ -136,12 +136,13 @@ export function updateEnemies(g: Game, dt: number): void {
     if (t.atkT > 0 || !active) continue;
     if (t.kind === K_SHOOTER && d < E.shooter.range && g.cones.length < E.maxCones) {
       t.wind = E.shooter.windup;
+      g.tipQueue.push('shooter');
       t.atkT = rr(g.rng, E.shooter.cd[0], E.shooter.cd[1]);
     } else if (t.kind === K_SLAMMER && d < E.slammer.trigger) {
       t.wind = E.slammer.windup;
       t.atkT = E.slammer.cd + E.slammer.windup;
       g.slams.push({ u: t.u, v: t.v, t: 0, dur: E.slammer.windup, r: E.slammer.radius, dmg: E.slammer.dmg[z], tree: t });
-      g.tipQueue.push('telegraph');
+      g.tipQueue.push('slammer');
     } else if (t.kind === K_SPAWNER && d < E.spawner.range) {
       let alive = 0;
       for (const s of g.stumps) if (s.spawner === t && s.state === ALIVE) alive++;
@@ -157,7 +158,7 @@ export function updateEnemies(g: Game, dt: number): void {
     c.t += dt;
     c.rot += dt * 9;
     if (c.t >= c.dur) {
-      if (Math.hypot(h.u - c.u1, h.v - c.v1) < c.r + CFG.hero.radius * 0.5) damageHero(g, c.dmg, c.u1, c.v1, 'cone');
+      if (groundDist(h.u - c.u1, h.v - c.v1) < c.r + CFG.hero.radius * 0.5) damageHero(g, c.dmg, c.u1, c.v1, 'cone');
       spawnSparks(g, c.u1, c.v1, 4, 7, ['#8a5a33', '#c08a4a', '#5a3a20'], 150);
       sfx.thud();
       continue;
@@ -173,7 +174,7 @@ export function updateEnemies(g: Game, dt: number): void {
     if (s.tree.state !== ALIVE) continue; // дерево срублено — удар отменён
     s.t += dt;
     if (s.t >= s.dur) {
-      if (Math.hypot(h.u - s.u, h.v - s.v) < s.r + CFG.hero.radius * 0.5) damageHero(g, s.dmg, s.u, s.v, 'slam');
+      if (groundDist(h.u - s.u, h.v - s.v) < s.r + CFG.hero.radius * 0.5) damageHero(g, s.dmg, s.u, s.v, 'slam');
       for (let k = 0; k < 10; k++) {
         const a = (k / 10) * Math.PI * 2;
         spawnSparks(g, s.u + Math.cos(a) * s.r * 0.75, s.v + Math.sin(a) * s.r * 0.75, 2, 1, ['#6b4426', '#8a5a33'], 90);

@@ -13,3 +13,12 @@ export const scrY = (du: number, dv: number): number => -du * SIN + dv * COS;
 /** Экранный вектор -> мировой (обратный поворот). */
 export const wldU = (dx: number, dy: number): number => dx * COS - dy * SIN;
 export const wldV = (dx: number, dy: number): number => dx * SIN + dy * COS;
+
+/**
+ * Метки на земле (зоны атак) рисуются приплюснутыми по вертикали экрана, как тени, —
+ * так они читаются лежащими на земле. Зона попадания совпадает с нарисованным эллипсом.
+ */
+export const GROUND_SQUASH = 0.58;
+
+/** «Расстояние» в метрике наземного эллипса: < r — точка внутри метки радиуса r. */
+export const groundDist = (du: number, dv: number): number => Math.hypot(scrX(du, dv), scrY(du, dv) / GROUND_SQUASH);
