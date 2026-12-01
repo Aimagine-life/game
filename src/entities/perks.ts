@@ -18,6 +18,10 @@ export interface Perks {
   bark: number;
   heavy: number;
   sap: number;
+  mineBlast: number;
+  mineFrost: number;
+  mineShock: number;
+  mineVoid: number;
 }
 
 export type PerkId = keyof Perks;
@@ -45,12 +49,51 @@ export const CARDS: Record<CardId, CardDef> = {
   bark: { title: 'Щит из коры', desc: 'Блокирует один удар раз в 6 с', power: false, color: '#c89a5a' },
   heavy: { title: 'Тяжёлые пули', desc: '+35% урона пуль', power: false, color: '#ff5a8a' },
   sap: { title: 'Сок жизни', desc: 'Каждое срубленное дерево лечит 3', power: false, color: '#9be07a' },
+  mineBlast: { title: 'Мины', desc: 'Бобёр оставляет мины: взрыв по площади', power: false, color: '#ff7a3d' },
+  mineFrost: { title: 'Ледяные мины', desc: 'Замораживают: деревья не атакуют, пни ползут', power: false, color: '#7ad8ff' },
+  mineShock: { title: 'Шоковые мины', desc: 'Парализуют врагов на 3 с', power: false, color: '#ffe14a' },
+  mineVoid: { title: 'Испаритель', desc: 'Редкая мина: стирает обычные деревья рядом', power: false, color: '#c77dff' },
 };
 
-export const PERK_IDS: PerkId[] = ['ricochet', 'burn', 'rapid', 'eye', 'greed', 'hide', 'regen', 'paws', 'bark', 'heavy', 'sap'];
+export const PERK_IDS: PerkId[] = [
+  'ricochet',
+  'burn',
+  'rapid',
+  'eye',
+  'greed',
+  'hide',
+  'regen',
+  'paws',
+  'bark',
+  'heavy',
+  'sap',
+  'mineBlast',
+  'mineFrost',
+  'mineShock',
+  'mineVoid',
+];
+
+/** Вес выпадения: испаритель — редкий. */
+const PERK_WEIGHT: Partial<Record<PerkId, number>> = { mineVoid: 0.35 };
 
 export function emptyPerks(): Perks {
-  return { ricochet: 0, burn: 0, rapid: 0, eye: 0, greed: 0, hide: 0, regen: 0, paws: 0, bark: 0, heavy: 0, sap: 0 };
+  return {
+    ricochet: 0,
+    burn: 0,
+    rapid: 0,
+    eye: 0,
+    greed: 0,
+    hide: 0,
+    regen: 0,
+    paws: 0,
+    bark: 0,
+    heavy: 0,
+    sap: 0,
+    mineBlast: 0,
+    mineFrost: 0,
+    mineShock: 0,
+    mineVoid: 0,
+  };
 }
 
 export interface Choice {
@@ -64,7 +107,10 @@ function randomPerks(g: Game, n: number, exclude: CardId[]): CardId[] {
   const pool = PERK_IDS.filter((p) => !exclude.includes(p));
   const out: CardId[] = [];
   while (out.length < n && pool.length) {
-    const i = Math.floor(g.rng() * pool.length);
+    const ws = pool.map((p) => PERK_WEIGHT[p] ?? 1);
+    let x = g.rng() * ws.reduce((a, b) => a + b, 0);
+    let i = 0;
+    while (i < pool.length - 1 && x > ws[i]) x -= ws[i++];
     out.push(pool[i]);
     pool.splice(i, 1);
   }

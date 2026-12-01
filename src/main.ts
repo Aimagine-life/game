@@ -1,7 +1,8 @@
 import { CFG } from './config';
 import { createGame, revive, skipIntro, update, type Game } from './state';
-import { LEVELS, DEMO, type LevelDef } from './levels';
+import { LEVELS, DEMO, WORLD1, type LevelDef } from './levels';
 import { choose } from './entities/perks';
+import { buyUpgrade, loadSave, unlocked } from './meta';
 import { Input } from './input';
 import { Renderer } from './render/renderer';
 import { hit } from './render/hud';
@@ -16,8 +17,15 @@ let dpr = 1;
 let W = window.innerWidth;
 let H = window.innerHeight;
 const params = new URLSearchParams(location.search);
+// Карта мира: в сборке прототипа (или с ?menu=1), если уровень не задан явно в адресе.
+const MENU = params.get('menu') === '1' || (__DEFAULT_LEVEL__ !== 'demo' && !params.get('level'));
 let level: LevelDef = LEVELS[params.get('level') ?? __DEFAULT_LEVEL__] ?? DEMO;
-let g: Game = createGame(seedFromUrl(), W, H, level);
+if (MENU) {
+  const sv = loadSave();
+  const id = WORLD1.find((x) => unlocked(sv, WORLD1, x) && !(sv.stars[x] > 0)) ?? WORLD1[0];
+  level = LEVELS[id];
+}
+let g: Game = createGame(seedFromUrl(), W, H, level, { menu: MENU, phase: MENU ? 'menu' : 'intro' });
 let paused = false;
 
 function seedFromUrl(): number {
@@ -38,7 +46,12 @@ function resize(): void {
 
 function restart(seed = g.seed, lv: LevelDef = level): void {
   level = lv;
-  g = createGame(seed, W, H, level);
+  g = createGame(seed, W, H, level, { menu: g.hasMenu });
+}
+
+/** Назад на карту мира (фоном — текущий уровень). */
+function goMap(): void {
+  g = createGame(g.seed, W, H, level, { menu: true, phase: 'menu' });
 }
 
 const input = new Input(
@@ -48,17 +61,49 @@ const input = new Input(
       sfx.setMuted(!sfx.muted);
       return true;
     }
+    const ui = renderer.ui;
+    if (hit(ui.home, x, y)) {
+      goMap();
+      return true;
+    }
+    if (g.phase === 'menu') {
+      if (g.panel === 'shop') {
+        for (const row of ui.shopRows) {
+          if (hit(row.r, x, y)) {
+            if (buyUpgrade(g.save, row.id)) sfx.purchase();
+            return true;
+          }
+        }
+        if (hit(ui.shopClose, x, y)) g.panel = null;
+        return true;
+      }
+      if (hit(ui.shopBtn, x, y)) {
+        g.panel = 'shop';
+        sfx.card();
+        return true;
+      }
+      for (const lv of ui.levels) {
+        if (hit(lv.r, x, y)) {
+          restart(g.seed, LEVELS[lv.id]);
+          return true;
+        }
+      }
+      return true;
+    }
     if (g.phase === 'intro') {
       skipIntro(g);
       return true;
     }
     if (g.phase === 'won') {
-      if (hit(renderer.ui.replay, x, y)) restart();
+      if (hit(ui.next, x, y) && level.next) restart(g.seed, LEVELS[level.next]);
+      else if (hit(ui.map, x, y)) goMap();
+      else if (hit(ui.replay, x, y)) restart();
       return true;
     }
     if (g.phase === 'lost') {
-      if (hit(renderer.ui.revive, x, y)) revive(g);
-      else if (hit(renderer.ui.replay, x, y)) restart();
+      if (hit(ui.revive, x, y)) revive(g);
+      else if (hit(ui.replay, x, y)) restart();
+      else if (hit(ui.map, x, y)) goMap();
       return true;
     }
     if (g.phase === 'cards') {
@@ -107,6 +152,7 @@ if (__DEV_HOOK__) {
   installDevHook({
     game: () => g,
     restart: (seed?: number, id?: string) => restart(seed ?? g.seed, (id && LEVELS[id]) || level),
+    goMap,
     setPaused: (p: boolean) => {
       paused = p;
       last = performance.now();

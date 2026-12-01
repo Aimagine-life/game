@@ -13,6 +13,7 @@ import { GroundCache } from './ground';
 import { SpriteBank, drawBill } from './sprites';
 import { WEAPON_LEN, drawAlly, drawCache, drawChest, drawHero, drawStump } from './characters';
 import { allyLocal, perkLocal, weaponLocal } from './icons';
+import { MINE_COLORS } from '../entities/mines';
 import { coin, starPath, text } from './util';
 import { drawHud, type UiRects } from './hud';
 import type { Input } from '../input';
@@ -23,6 +24,7 @@ const K_ALLY = 2;
 const K_CHEST = 3;
 const K_STUMP = 4;
 const K_CACHE = 5;
+const K_BOSS_ITEM = 6;
 
 interface Item {
   y: number;
@@ -35,7 +37,19 @@ interface Item {
 export class Renderer {
   bank = new SpriteBank();
   private ground = new GroundCache();
-  ui: UiRects = { sound: { x: 0, y: 0, w: 0, h: 0 }, replay: null, revive: null, cards: [] };
+  ui: UiRects = {
+    sound: { x: 0, y: 0, w: 0, h: 0 },
+    replay: null,
+    revive: null,
+    cards: [],
+    next: null,
+    map: null,
+    home: null,
+    levels: [],
+    shopBtn: null,
+    shopRows: [],
+    shopClose: null,
+  };
   private items: Item[] = [];
   private pool: Item[] = [];
 
@@ -74,6 +88,30 @@ export class Renderer {
     this.drawWall(g, m, dpr, S, time);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     this.drawGroundMarks(g, S, time);
+
+    // --- Мины на земле ---
+    for (const mn of g.mines) {
+      const x = cam.sx(mn.u, mn.v);
+      const y = cam.sy(mn.u, mn.v);
+      if (x < -30 || x > W + 30 || y < -30 || y > H + 30) continue;
+      const armed = mn.t > CFG.mines.arm;
+      const blink = armed && Math.floor(time * (mn.t > CFG.mines.fuse - 1 ? 12 : 4)) % 2 === 0;
+      ctx.beginPath();
+      ctx.ellipse(x, y, 11 * S, 6.5 * S, 0, 0, Math.PI * 2);
+      ctx.fillStyle = '#3d3f47';
+      ctx.fill();
+      ctx.lineWidth = 2.5;
+      ctx.strokeStyle = COLORS.outline;
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.ellipse(x, y - 2 * S, 7 * S, 4 * S, 0, 0, Math.PI * 2);
+      ctx.fillStyle = MINE_COLORS[mn.kind];
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(x, y - 3 * S, 2.4 * S, 0, Math.PI * 2);
+      ctx.fillStyle = blink ? '#ffffff' : '#7a2a20';
+      ctx.fill();
+    }
 
     // --- Лежащие купюры ---
     for (const b of g.bills) if (b.state === B_REST) this.drawBillObj(b, g, dpr);
@@ -130,6 +168,12 @@ export class Renderer {
       const y = cam.sy(st.u, st.v);
       if (inView(x, y, 60)) push(x, y, K_STUMP, i, false);
     });
+    if (g.boss && g.boss.state !== DEAD) {
+      const b = g.boss;
+      const x = cam.sx(b.u, b.v);
+      const y = cam.sy(b.u, b.v);
+      if (inView(x, y, 320)) push(x, y, K_BOSS_ITEM, 0, false);
+    }
     g.caches.forEach((c, i) => {
       if (c.lost) return;
       const x = cam.sx(c.u, c.v);
@@ -149,6 +193,7 @@ export class Renderer {
       } else if (it.k === K_ALLY) drawAlly(ctx, g.allies[it.i], it.x, it.y, S, dpr, time);
       else if (it.k === K_STUMP) drawStump(ctx, g.stumps[it.i], it.x, it.y, S, dpr);
       else if (it.k === K_CACHE) drawCache(ctx, g.caches[it.i], it.x, it.y, S, dpr, time);
+      else if (it.k === K_BOSS_ITEM) this.drawBoss(g, it.x, it.y, S, dpr, time);
       else drawChest(ctx, it.x, it.y, S, dpr, g.chest.opened ? easeOutCubic(Math.min(1, g.chest.openT / 0.45)) : 0, time);
     }
     // Силуэт героя просвечивает сквозь кроны, стоящие перед ним.
@@ -164,6 +209,7 @@ export class Renderer {
       if (t.state !== ALIVE) continue;
       const top = treeTop(t) * t.scale;
       if (t.kind === K_SHOOTER && t.wind > 0) this.drawAlert(it.x, it.y - (top + 34) * S, S, time);
+      if (t.frozenT > 0 || t.stunT > 0) this.drawStatus(it.x, it.y - (top + 24) * S, S, time, t.frozenT > 0);
       if (!t.bar) continue;
       const bw = 44 * S;
       const bh = Math.max(5, 7 * S);
@@ -188,7 +234,7 @@ export class Renderer {
     this.drawAimArcs(g, S, time);
 
     // --- Здоровье героя ---
-    if (hasHp(g) && !h.dead) this.drawHeroHp(g, S);
+    if (hasHp(g) && !h.dead && g.phase !== 'menu') this.drawHeroHp(g, S);
 
     // --- Снаряды ---
     this.drawCones(g, S);
@@ -279,6 +325,83 @@ export class Renderer {
     drawHud(ctx, g, input, this.ui, this.bank, dpr);
   }
 
+  private drawBoss(g: Game, x: number, y: number, S: number, dpr: number, time: number): void {
+    const b = g.boss!;
+    const sp = this.bank.boss;
+    let sx = 1;
+    let sy = 1;
+    if (b.hitT > 0) {
+      const k = b.hitT / CFG.trees.hitT;
+      const w = Math.sin((1 - k) * Math.PI * 2.2) * k * 0.04;
+      sx += w;
+      sy -= w;
+    }
+    if (b.roarT > 0) {
+      x += Math.sin(time * 80) * 3 * S * b.roarT;
+      sy *= 1 + 0.04 * b.roarT;
+    }
+    if (b.state === DYING) {
+      const k = Math.max(0, b.dieT / 1.2);
+      x += Math.sin(time * 60) * 5 * S * k;
+      sx *= k;
+      sy *= k;
+      if (sx < 0.01) return;
+    }
+    const ctx = this.ctx;
+    sx *= b.scale;
+    sy *= b.scale;
+    ctx.setTransform(dpr * sx, 0, 0, dpr * sy, dpr * x, dpr * y);
+    ctx.drawImage(sp.c, -sp.ax * S, -sp.ay * S, sp.w * S, sp.h * S);
+    if (b.state !== ALIVE) return;
+    // глаза: жёлтые, в ярости красные; мигают при рыке
+    const col = b.enraged ? '#ff3b30' : '#ffd23f';
+    const pulse = 0.75 + 0.25 * Math.sin(time * (b.enraged ? 14 : 5));
+    for (const ex of [-19, 19]) {
+      ctx.beginPath();
+      ctx.ellipse(ex * S, -96 * S, 9 * S * pulse, 5.5 * S, (ex > 0 ? 1 : -1) * 0.25, 0, Math.PI * 2);
+      ctx.fillStyle = col;
+      ctx.fill();
+    }
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+
+  /** Над замороженным — снежинка, над парализованным — кружащие звёздочки. */
+  private drawStatus(x: number, y: number, S: number, time: number, frozen: boolean): void {
+    const ctx = this.ctx;
+    if (frozen) {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(time * 1.5);
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineCap = 'round';
+      for (const [w, c] of [
+        [5, COLORS.outline],
+        [2.5, '#7ad8ff'],
+      ] as const) {
+        ctx.lineWidth = w;
+        ctx.strokeStyle = c;
+        ctx.beginPath();
+        for (let i = 0; i < 3; i++) {
+          const a = (i * Math.PI) / 3;
+          ctx.moveTo(Math.cos(a) * -10 * S, Math.sin(a) * -10 * S);
+          ctx.lineTo(Math.cos(a) * 10 * S, Math.sin(a) * 10 * S);
+        }
+        ctx.stroke();
+      }
+      ctx.restore();
+    } else {
+      for (let i = 0; i < 3; i++) {
+        const a = time * 5 + (i * Math.PI * 2) / 3;
+        starPath(ctx, x + Math.cos(a) * 14 * S, y + Math.sin(a) * 5 * S, 5 * S, 2.2 * S, 5, a);
+        ctx.fillStyle = '#ffe14a';
+        ctx.fill();
+        ctx.lineWidth = 1.5;
+        ctx.strokeStyle = COLORS.outline;
+        ctx.stroke();
+      }
+    }
+  }
+
   /** Красный «!» над деревом, которое замахивается. */
   private drawAlert(x: number, y: number, S: number, time: number): void {
     const ctx = this.ctx;
@@ -309,6 +432,18 @@ export class Renderer {
     ctx.fillRect(x - bw / 2, y, bw * f, bh);
     ctx.fillStyle = 'rgba(255,255,255,0.35)';
     ctx.fillRect(x - bw / 2, y, bw * f, bh * 0.35);
+    // уровень бобра
+    if (g.hasMenu || g.save.level > 1) {
+      const lx = x + bw / 2 + 11;
+      ctx.beginPath();
+      ctx.arc(lx, y + bh / 2, 9, 0, Math.PI * 2);
+      ctx.fillStyle = '#a8693a';
+      ctx.fill();
+      ctx.lineWidth = 2.5;
+      ctx.strokeStyle = '#f4c430';
+      ctx.stroke();
+      text(ctx, String(g.save.level), lx, y + bh / 2 + 1, 11, '#ffffff', { lw: 3 });
+    }
     // щит из коры готов
     if (g.perks.bark > 0 && h.shieldT <= 0) {
       ctx.beginPath();
@@ -408,18 +543,18 @@ export class Renderer {
       ctx.beginPath();
       ctx.ellipse(x, y, Math.max(0.5, r), Math.max(0.5, r * Q), 0, 0, Math.PI * 2);
     };
-    const mark = (u: number, v: number, r: number, k: number, target: boolean): void => {
+    const mark = (u: number, v: number, r: number, k: number, target: boolean, rgb = '255,45,35', line = '#ff3b30'): void => {
       const x = cam.sx(u, v);
       const y = cam.sy(u, v);
       const R = r * S;
       const hot = k > 0.7 ? 0.5 + 0.5 * Math.sin(time * 40) : 0;
       if (!top) {
         ellipse(x, y, R);
-        ctx.fillStyle = `rgba(255,45,35,${0.2 + hot * 0.12})`;
+        ctx.fillStyle = `rgba(${rgb},${0.2 + hot * 0.12})`;
         ctx.fill();
       }
       ellipse(x, y, R * k);
-      ctx.fillStyle = 'rgba(255,45,35,0.38)';
+      ctx.fillStyle = `rgba(${rgb},0.38)`;
       ctx.fill();
       ellipse(x, y, R);
       if (!top) {
@@ -428,7 +563,7 @@ export class Renderer {
         ctx.stroke();
       }
       ctx.lineWidth = 3;
-      ctx.strokeStyle = '#ff3b30';
+      ctx.strokeStyle = line;
       ctx.stroke();
       if (target) {
         // перекрестие прицела
@@ -446,6 +581,24 @@ export class Renderer {
         ctx.stroke();
       }
     };
+    // гнилая поляна вокруг босса
+    if (g.boss && !top) {
+      const b = g.boss;
+      const R = (g.level.boss?.arena ?? 200) * 0.8 * S;
+      ellipse(cam.sx(b.u, b.v), cam.sy(b.u, b.v), R);
+      ctx.fillStyle = 'rgba(60,30,80,0.22)';
+      ctx.fill();
+    }
+    // бум-гриб с подожжённым запалом: оранжевая зона взрыва
+    {
+      const trees = g.trees;
+      const [vu0, vu1] = cam.visibleU();
+      const F = CFG.enemies.boomer;
+      for (let i = lowerBound(trees, vu0 - 100); i < trees.length && trees[i].u < vu1 + 100; i++) {
+        const t = trees[i];
+        if (t.fuse > 0) mark(t.u, t.v, F.radius, 1 - t.fuse / F.fuse, false, '255,150,30', '#ff8a1a');
+      }
+    }
     // удар корнями: эллипс вокруг ствола и трещины, растущие к краю
     for (const sl of g.slams) {
       const k = sl.t / sl.dur;
@@ -462,11 +615,12 @@ export class Renderer {
         ctx.lineTo(x + Math.cos(a - 0.05) * L, y + Math.sin(a - 0.05) * L * GROUND_SQUASH);
       }
       ctx.lineWidth = 3;
-      ctx.strokeStyle = '#5a3a20';
+      ctx.strokeStyle = g.level.biome.index === 1 ? '#b79cf0' : '#5a3a20';
       ctx.stroke();
     }
     // место падения шишки и её тень
     for (const c of g.cones) {
+      if (c.t < 0) continue;
       const k = c.t / c.dur;
       mark(c.u1, c.v1, c.r, k, true);
       if (top) continue;
@@ -539,6 +693,7 @@ export class Renderer {
       ctx.stroke();
     }
     for (const c of g.cones) {
+      if (c.t < 0) continue;
       arc(c.u0, c.v0, c.u1, c.v1, c.t / c.dur);
       ctx.lineWidth = 2;
       ctx.strokeStyle = 'rgba(255,255,255,0.7)';
@@ -551,6 +706,7 @@ export class Renderer {
     const ctx = this.ctx;
     const cam = g.cam;
     for (const c of g.cones) {
+      if (c.t < 0) continue;
       const k = c.t / c.dur;
       const u = c.u0 + (c.u1 - c.u0) * k;
       const v = c.v0 + (c.v1 - c.v0) * k;
@@ -561,6 +717,28 @@ export class Renderer {
       ctx.translate(x, y);
       ctx.rotate(c.rot);
       ctx.scale(S, S);
+      if (g.level.biome.index === 1) {
+        // споровый шарик
+        ctx.beginPath();
+        ctx.arc(0, 0, 8, 0, Math.PI * 2);
+        ctx.fillStyle = '#9a5ad8';
+        ctx.fill();
+        ctx.lineWidth = OUTLINE_PX / S;
+        ctx.strokeStyle = COLORS.outline;
+        ctx.stroke();
+        ctx.fillStyle = '#e0c8ff';
+        for (const [x, y] of [
+          [-3, -3],
+          [3, 1],
+          [-1, 4],
+        ]) {
+          ctx.beginPath();
+          ctx.arc(x, y, 1.6, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+        continue;
+      }
       ctx.beginPath();
       ctx.ellipse(0, 0, 6, 9, 0, 0, Math.PI * 2);
       ctx.fillStyle = '#8a5a33';
@@ -581,7 +759,7 @@ export class Renderer {
   }
 
   private drawTree(t: Tree, x: number, y: number, S: number, dpr: number): void {
-    const sp = t.kind !== K_NORMAL ? this.bank.enemy[t.kind] : this.bank.trees[t.species][t.variant];
+    const sp = t.kind !== K_NORMAL ? (this.bank.enemy[t.kind][t.variant] ?? this.bank.enemy[t.kind][0]) : this.bank.trees[t.species][t.variant];
     let sx = t.scale;
     let sy = t.scale;
     if (t.wind > 0) {
@@ -595,8 +773,14 @@ export class Renderer {
       sx *= 1 + w;
       sy *= 1 - w;
     }
-    if (t.state === DYING) {
-      const k = t.dieT / CFG.trees.dieT;
+    if (t.state === DYING && t.fuse > 0) {
+      // бум-гриб раздувается и мигает перед взрывом
+      const k = 1 - t.fuse / CFG.enemies.boomer.fuse;
+      const sw = 1 + 0.32 * k + Math.sin(k * 60) * 0.04 * k;
+      sx *= sw;
+      sy *= sw;
+    } else if (t.state === DYING) {
+      const k = Math.min(1, t.dieT / CFG.trees.dieT);
       sx *= k;
       sy *= k;
     }

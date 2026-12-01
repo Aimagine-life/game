@@ -2,6 +2,7 @@ import { CFG, COLORS, OUTLINE_PX } from '../config';
 import type { Game } from '../state';
 import { COS, SIN } from '../proj';
 import { edgeAt, type World } from '../world';
+import type { Biome } from '../levels';
 import { lowerBoundU } from './util';
 import { Camera } from './camera';
 
@@ -19,7 +20,7 @@ export class GroundCache {
   draw(ctx: CanvasRenderingContext2D, g: Game, dpr: number): void {
     const cam = g.cam;
     const M = Math.round(Math.max(110, Math.min(cam.W, cam.H) * 0.28));
-    const key = `${cam.W}x${cam.H}@${cam.S}/${dpr}/${M}`;
+    const key = `${cam.W}x${cam.H}@${cam.S}/${dpr}/${M}/${g.level.id}`;
     const oc = this.cam;
     let dx = ((cam.u - oc.u) * COS + (cam.v - oc.v) * SIN) * cam.S;
     let dy = (-(cam.u - oc.u) * SIN + (cam.v - oc.v) * COS) * cam.S;
@@ -37,7 +38,7 @@ export class GroundCache {
       oc.cy = cam.cy + M;
       oc.u = cam.u;
       oc.v = cam.v;
-      drawGround(this.cx, g.world, oc, dpr);
+      drawGround(this.cx, g.world, g.level.biome, oc, dpr);
       dx = 0;
       dy = 0;
     }
@@ -47,7 +48,7 @@ export class GroundCache {
 }
 
 /** Земля в мировой трансформации: плато, скала, трава, обрыв, лианы, пучки. */
-export function drawGround(ctx: CanvasRenderingContext2D, w: World, cam: Camera, dpr: number): void {
+export function drawGround(ctx: CanvasRenderingContext2D, w: World, B: Biome, cam: Camera, dpr: number): void {
   const P = CFG.path;
   const S = cam.S;
   const [vu0, vu1] = cam.visibleU();
@@ -62,7 +63,7 @@ export function drawGround(ctx: CanvasRenderingContext2D, w: World, cam: Camera,
 
   const m = cam.worldMatrix(dpr);
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  ctx.fillStyle = COLORS.void;
+  ctx.fillStyle = B.void;
   ctx.fillRect(0, 0, cam.W, cam.H);
   ctx.setTransform(m[0], m[1], m[2], m[3], m[4], m[5]);
   ctx.lineJoin = 'round';
@@ -75,7 +76,7 @@ export function drawGround(ctx: CanvasRenderingContext2D, w: World, cam: Camera,
   const cv = P.cliffH * COS;
 
   // Плато (фон сверху)
-  ctx.fillStyle = COLORS.plateau;
+  ctx.fillStyle = B.plateau;
   ctx.beginPath();
   ctx.moveTo(U(i0) + wu, w.top[i0] + wv);
   for (let i = i0 + 1; i <= i1; i++) ctx.lineTo(U(i) + wu, w.top[i] + wv);
@@ -85,7 +86,7 @@ export function drawGround(ctx: CanvasRenderingContext2D, w: World, cam: Camera,
   ctx.fill();
 
   // Скальная стена
-  ctx.fillStyle = COLORS.rock;
+  ctx.fillStyle = B.rock;
   ctx.beginPath();
   ctx.moveTo(U(i0), w.top[i0]);
   for (let i = i0 + 1; i <= i1; i++) ctx.lineTo(U(i), w.top[i]);
@@ -94,7 +95,7 @@ export function drawGround(ctx: CanvasRenderingContext2D, w: World, cam: Camera,
   ctx.fill();
 
   // Обрыв
-  ctx.fillStyle = COLORS.cliff;
+  ctx.fillStyle = B.cliff;
   ctx.beginPath();
   ctx.moveTo(U(i0), w.bot[i0]);
   for (let i = i0 + 1; i <= i1; i++) ctx.lineTo(U(i), w.bot[i]);
@@ -104,7 +105,7 @@ export function drawGround(ctx: CanvasRenderingContext2D, w: World, cam: Camera,
 
   // Слои породы на скале и обрыве (тёмные штрихи)
   ctx.lineWidth = 2.2 / S;
-  ctx.strokeStyle = COLORS.rockDark;
+  ctx.strokeStyle = B.rockDark;
   ctx.setLineDash([26, 14]);
   for (const f of [0.38, 0.72]) {
     ctx.beginPath();
@@ -116,7 +117,7 @@ export function drawGround(ctx: CanvasRenderingContext2D, w: World, cam: Camera,
     }
     ctx.stroke();
   }
-  ctx.strokeStyle = COLORS.cliffDark;
+  ctx.strokeStyle = B.cliffDark;
   ctx.setLineDash([34, 20]);
   for (const f of [0.3, 0.62]) {
     ctx.beginPath();
@@ -139,12 +140,12 @@ export function drawGround(ctx: CanvasRenderingContext2D, w: World, cam: Camera,
     ctx.lineTo(c.u + SIN * (c.h0 + c.h1) * 0.5 + 3, base - COS * (c.h0 + c.h1) * 0.5);
     ctx.lineTo(c.u + SIN * c.h1, base - COS * c.h1);
   }
-  ctx.strokeStyle = COLORS.rockDark;
+  ctx.strokeStyle = B.rockDark;
   ctx.lineWidth = 2.4 / S;
   ctx.stroke();
 
   // Трава
-  ctx.fillStyle = COLORS.grass;
+  ctx.fillStyle = B.grass;
   ctx.beginPath();
   ctx.moveTo(U(i0), w.top[i0]);
   for (let i = i0 + 1; i <= i1; i++) ctx.lineTo(U(i), w.top[i]);
@@ -153,7 +154,7 @@ export function drawGround(ctx: CanvasRenderingContext2D, w: World, cam: Camera,
   ctx.fill();
 
   // Светлые пятна на траве
-  ctx.fillStyle = COLORS.grassLight;
+  ctx.fillStyle = B.grassLight;
   ctx.beginPath();
   for (let i = lowerBoundU(w.patches, u0 - 80); i < w.patches.length; i++) {
     const p = w.patches[i];
@@ -183,7 +184,7 @@ export function drawGround(ctx: CanvasRenderingContext2D, w: World, cam: Camera,
   const H = cam.H;
 
   // Пучки травы
-  ctx.fillStyle = COLORS.tuft;
+  ctx.fillStyle = B.tuft;
   ctx.beginPath();
   for (let i = lowerBoundU(w.tufts, u0); i < w.tufts.length; i++) {
     const t = w.tufts[i];
@@ -230,10 +231,10 @@ export function drawGround(ctx: CanvasRenderingContext2D, w: World, cam: Camera,
   ctx.strokeStyle = COLORS.outline;
   ctx.lineWidth = 5 * S;
   ctx.stroke(stems);
-  ctx.strokeStyle = COLORS.vine;
+  ctx.strokeStyle = B.vine;
   ctx.lineWidth = 2.4 * S;
   ctx.stroke(stems);
-  ctx.fillStyle = COLORS.vineLeaf;
+  ctx.fillStyle = B.vineLeaf;
   ctx.fill(leaves);
   ctx.lineWidth = 1.4 * S;
   ctx.strokeStyle = COLORS.outline;
@@ -256,9 +257,9 @@ export function drawGround(ctx: CanvasRenderingContext2D, w: World, cam: Camera,
     ctx.lineWidth = OUTLINE_PX * 1.6;
     ctx.strokeStyle = 'rgba(59,42,26,0.55)';
     ctx.stroke(p);
-    ctx.fillStyle = COLORS.plateauBush;
+    ctx.fillStyle = B.bush;
     ctx.fill(p);
-    ctx.fillStyle = COLORS.plateauBushLight;
+    ctx.fillStyle = B.bushLight;
     ctx.beginPath();
     ctx.arc(x - r * 0.3, y - r * 0.95, r * 0.35, 0, Math.PI * 2);
     ctx.fill();

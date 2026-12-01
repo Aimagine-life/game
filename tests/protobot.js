@@ -13,7 +13,7 @@ window.__protoRun = function ({ profile, frames, hold = 0 }) {
   const A = (25 * Math.PI) / 180;
   const gd = (du, dv) => Math.hypot(du * Math.cos(A) + dv * Math.sin(A), (-du * Math.sin(A) + dv * Math.cos(A)) / 0.58);
   const dist = (z, pu, pv) => (z.e ? gd(pu - z.u, pv - z.v) : Math.hypot(pu - z.u, pv - z.v));
-  const PRIORITY = ['weapon', 'hide', 'regen', 'rapid', 'ally', 'heavy', 'bark', 'sap', 'ricochet', 'eye', 'burn', 'paws', 'greed'];
+  const PRIORITY = ['weapon', 'hide', 'regen', 'mineFrost', 'rapid', 'ally', 'mineBlast', 'heavy', 'bark', 'mineShock', 'mineVoid', 'sap', 'ricochet', 'eye', 'burn', 'paws', 'greed'];
   for (let f = 0; f < frames; f++) {
     if (g.phase === 'won' || g.phase === 'lost') return { done: true };
     if (g.phase === 'cards') {
@@ -37,6 +37,14 @@ window.__protoRun = function ({ profile, frames, hold = 0 }) {
     if (!goal && profile !== 'careless' && wallGap > 330) {
       for (const c of g.caches) if (!c.opened && !c.lost && Math.hypot(c.u - h.u, c.v - h.v) < 320 && c.u > h.u - 120) { goal = { u: c.u, v: c.v, r: 4 }; break; }
     }
+    // бой с боссом: держаться на дистанции вокруг него, медленно обходя по кругу
+    const BS = g.boss;
+    if (BS && BS.state === 0 && (BS.active || Math.hypot(BS.u - h.u, BS.v - h.v) < 420)) {
+      let a0 = Math.atan2(h.v - BS.v, h.u - BS.u);
+      if (profile !== 'careless') a0 += 0.25;
+      const R = 240;
+      goal = { u: BS.u + Math.cos(a0) * R, v: Math.max(-128, Math.min(128, BS.v + Math.sin(a0) * R)), r: 10 };
+    }
     if (!goal) goal = { u: h.u + 150, v: 0, r: 4 };
     let du = goal.u - h.u, dv = goal.v - h.v;
     let d = Math.hypot(du, dv);
@@ -49,6 +57,8 @@ window.__protoRun = function ({ profile, frames, hold = 0 }) {
       for (const s of g.slams) if (s.t >= react) dangers.push({ u: s.u, v: s.v, r: s.r + 22, rem: s.dur - s.t, e: true });
       for (const c of g.cones) if (c.t >= react) dangers.push({ u: c.u1, v: c.v1, r: c.r + 22, rem: c.dur - c.t, e: true });
       if (profile === 'skilled') for (const s of g.stumps) if (s.state === 0) dangers.push({ u: s.u, v: s.v, r: 55, rem: 0.2 });
+      // смоляк/бум-гриб с подожжённым запалом
+      for (const t of g.trees) if (t.fuse > 0) dangers.push({ u: t.u, v: t.v, r: 85 + 22, rem: t.fuse, e: true });
       let eu = 0, ev = 0, inside = false;
       for (const z of dangers) {
         const a = h.u - z.u, b = h.v - z.v; const dd = dist(z, h.u, h.v) || 0.01;

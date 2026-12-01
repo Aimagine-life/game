@@ -537,6 +537,39 @@ export function drawStump(ctx: CanvasRenderingContext2D, st: Stump, x: number, y
   ctx.fillStyle = 'rgba(20,40,10,0.25)';
   ell(ctx, 0, 0, 12, 4.5);
   ctx.fill();
+  if (st.variant === 1) {
+    // грибочек-бегун: ножка с глазами и красная шляпка в крапинку
+    rrect(ctx, -6 + sw * 2.5, -6, 4.5, 7, 2);
+    fs(ctx, '#d8c8a8');
+    rrect(ctx, 2 - sw * 2.5, -6, 4.5, 7, 2);
+    fs(ctx, '#d8c8a8');
+    const bob = -Math.abs(sw) * 1.5;
+    rrect(ctx, -8, -24 + bob, 16, 20, 6);
+    fs(ctx, '#f1e6cf');
+    for (const ex of [-3.5, 3.5]) {
+      ell(ctx, ex + 1.5, -15 + bob, 2.6, 3);
+      fs(ctx, '#ffffff');
+      ell(ctx, ex + 2.3, -14.5 + bob, 1.3, 1.5);
+      ctx.fillStyle = '#111';
+      ctx.fill();
+    }
+    ctx.beginPath();
+    ctx.moveTo(-14, -22 + bob);
+    ctx.bezierCurveTo(-14, -42 + bob, 14, -42 + bob, 14, -22 + bob);
+    ctx.quadraticCurveTo(0, -19 + bob, -14, -22 + bob);
+    ctx.closePath();
+    fs(ctx, '#e8463a');
+    ctx.fillStyle = '#fff8ee';
+    for (const [x, y, r] of [
+      [-6, -30, 2.4],
+      [4, -34, 2.8],
+      [8, -26, 1.8],
+    ]) {
+      ell(ctx, x, y + bob, r, r * 0.75);
+      ctx.fill();
+    }
+    return;
+  }
   // ножки
   rrect(ctx, -7 + sw * 2.5, -7, 5, 8, 2);
   fs(ctx, '#5b3a22');

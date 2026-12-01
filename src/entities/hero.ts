@@ -4,8 +4,10 @@ import type { LevelDef } from '../levels';
 import { clamp } from '../util';
 import { scrX, scrY, wldU, wldV } from '../proj';
 import { sfx } from '../audio';
-import { pickTarget, pushOutOfTrees, type Tree } from './trees';
+import { ALIVE, pickTarget, pushOutOfTrees, type Tree } from './trees';
 import { fireBullets } from './projectiles';
+import { bossR } from './boss';
+import { finishLevel } from '../state';
 import { spawnRing, spawnSparks, spawnText } from './effects';
 
 export interface Hero {
@@ -74,16 +76,19 @@ export function constrain(g: Game, o: { u: number; v: number }, r: number): void
   const hw = CFG.path.halfWidth;
   o.v = clamp(o.v, -hw + r - 2, hw - r + 2);
   o.u = clamp(o.u, CFG.hero.minU, g.level.length - 12);
-  const c = g.chest;
-  const du = o.u - c.u;
-  const dv = o.v - c.v;
-  const R = CFG.chest.radius + r;
-  const d2 = du * du + dv * dv;
-  if (d2 < R * R) {
-    const d = Math.sqrt(d2) || 0.001;
-    o.u = c.u + (du / d) * R;
-    o.v = c.v + (dv / d) * R;
-  }
+  const pushOut = (cu: number, cv: number, R: number): void => {
+    const du = o.u - cu;
+    const dv = o.v - cv;
+    const d2 = du * du + dv * dv;
+    if (d2 < R * R) {
+      const d = Math.sqrt(d2) || 0.001;
+      o.u = cu + (du / d) * R;
+      o.v = cv + (dv / d) * R;
+    }
+  };
+  pushOut(g.chest.u, g.chest.v, CFG.chest.radius + r);
+  const b = g.boss;
+  if (b && b.state === ALIVE) pushOut(b.u, b.v, bossR(g) + r);
 }
 
 export function hasHp(g: Game): boolean {
@@ -104,6 +109,7 @@ function die(g: Game): void {
   g.phase = 'lost';
   g.lostT = 0;
   g.stats.time = g.playTime;
+  finishLevel(g, false);
   sfx.lose();
 }
 
@@ -161,7 +167,7 @@ export function updateHero(g: Game, dt: number): void {
   const mx = active ? g.move.x : 0;
   const my = active ? g.move.y : 0;
   const mag = Math.hypot(mx, my);
-  const speed = CFG.hero.speed * (1 + P.paws * g.perks.paws);
+  const speed = CFG.hero.speed * (1 + P.paws * g.perks.paws) * g.bonus.speed;
   if (mag > 0.001) {
     // Экранное направление -> мировое обратным поворотом.
     h.vu = wldU(mx, my) * speed;
@@ -192,7 +198,7 @@ export function updateHero(g: Game, dt: number): void {
   h.cd = Math.max(0, h.cd - dt);
   if (active && h.target && h.cd <= 0) {
     fireBullets(g, h.u, h.v, h.target, h.level);
-    h.cd = CFG.weapons[h.level].cd / (1 + P.rapid * g.perks.rapid);
+    h.cd = CFG.weapons[h.level].cd / ((1 + P.rapid * g.perks.rapid) * g.bonus.rate);
     h.recoil = 1;
     h.flashT = 0.05;
     sfx.shot(h.level);

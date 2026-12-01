@@ -1,5 +1,5 @@
-// Тест прототипа «с угрозой» (?level=proto): ввод карточек и «Ещё шанс» настоящими тапами,
-// прохождение тремя профилями бота на нескольких сидах, скриншоты.
+// Тест игры (мир 1 «Верда», 15 уровней + мета): ввод (карточки, «Ещё шанс», карта, мастерская,
+// «Дальше»), звуки, прохождение всех уровней ботами, скриншоты.
 // Запуск: npm run test:proto   (нужен playwright)
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
@@ -13,15 +13,15 @@ const file = path.join(root, 'dist-test', 'index.html');
 const outDir = path.join(root, 'tests', 'out');
 fs.mkdirSync(outDir, { recursive: true });
 const botSrc = fs.readFileSync(path.join(root, 'tests', 'protobot.js'), 'utf8');
-const SEEDS = [20261201, 7, 42, 1337, 99];
-const URL = 'file://' + file + '?level=proto';
+const LEVELS = Array.from({ length: 15 }, (_, i) => `w1-${i + 1}`);
+const QUICK = process.env.QUICK === '1';
 
-async function open(browser, dsf = 1) {
+async function open(browser, query, dsf = 1) {
   const page = await browser.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: dsf });
   const errors = [];
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
   page.on('pageerror', (e) => errors.push(String(e)));
-  await page.goto(URL);
+  await page.goto('file://' + file + query);
   await page.waitForFunction(() => !!window.__game);
   await page.addScriptTag({ content: botSrc });
   return { page, errors };
@@ -32,13 +32,32 @@ const check = (name, ok, extra = '') => {
   results.push(ok);
   console.log(`  ${ok ? '✓' : '✗'} ${name}${extra ? ' — ' + extra : ''}`);
 };
+const tap = async (page, sel) => {
+  const r = await page.evaluate(sel);
+  if (!r) return false;
+  await page.mouse.click(r.x + r.w / 2, r.y + r.h / 2);
+  await page.waitForTimeout(80);
+  return true;
+};
+
+/**
+ * Сохранение «как у игрока к уровню n»: уровень бобра и покупки в мастерской,
+ * которые обычно накоплены к этому месту мира. Без него — чистый старт.
+ */
+const metaFor = (n) => ({
+  coins: 0,
+  level: 1 + Math.floor((n - 1) * 0.7),
+  xp: 0,
+  stars: {},
+  upg: { hp: Math.floor((n - 1) / 2), dmg: Math.floor((n - 1) / 2), rate: Math.floor((n - 1) / 3), speed: 0, cash: Math.floor((n - 1) / 4) },
+});
 
 const browser = await chromium.launch();
 
-// 1. Живой ввод: карточки и «Ещё шанс»
-console.log('Ввод в прототипе');
+// ---------- 1. Ввод на уровне: карточки и «Ещё шанс» ----------
+console.log('Ввод на уровне');
 {
-  const { page, errors } = await open(browser);
+  const { page, errors } = await open(browser, '?level=w1-6');
   await page.waitForTimeout(300);
   await page.mouse.click(195, 500); // пропустить интро
   await page.evaluate(() => {
@@ -48,12 +67,9 @@ console.log('Ввод в прототипе');
     G.teleport(p.u, p.v);
   });
   await page.waitForFunction(() => window.__game.ui().cards.length === 3, null, { timeout: 5000 });
-  const r = await page.evaluate(() => window.__game.ui().cards[0]);
-  await page.mouse.click(r.x + r.w / 2, r.y + r.h / 2);
-  await page.waitForTimeout(100);
+  await tap(page, () => window.__game.ui().cards[0]);
   const st = await page.evaluate(() => ({ phase: window.__game.g.phase, n: window.__game.g.stats.purchases.length }));
   check('тап по карточке применяет её', st.phase === 'play' && st.n === 1);
-  // Смерть от стены -> «Ещё шанс»
   await page.evaluate(() => {
     const g = window.__game.g;
     g.hero.hp = 1;
@@ -61,152 +77,229 @@ console.log('Ввод в прототипе');
     g.wall.u = g.hero.u + 30;
   });
   await page.waitForFunction(() => window.__game.ui().revive !== null, null, { timeout: 5000 });
-  const rv = await page.evaluate(() => window.__game.ui().revive);
-  await page.mouse.click(rv.x + rv.w / 2, rv.y + rv.h / 2);
-  await page.waitForTimeout(100);
+  await tap(page, () => window.__game.ui().revive);
   const after = await page.evaluate(() => ({ phase: window.__game.g.phase, hp: window.__game.g.hero.hp, gap: window.__game.g.hero.u - window.__game.g.wall.u }));
   check('«Ещё шанс» возвращает в игру', after.phase === 'play' && after.hp > 50 && after.gap >= 400, `hp=${Math.round(after.hp)} gap=${Math.round(after.gap)}`);
-  // Вторая смерть -> только «Заново»
-  await page.evaluate(() => {
-    const g = window.__game.g;
-    g.hero.inv = 0;
-    g.hero.hp = 1;
-    g.wall.u = g.hero.u + 30;
-  });
-  await page.waitForFunction(() => window.__game.ui().replay !== null, null, { timeout: 5000 });
-  const noRevive = await page.evaluate(() => window.__game.ui().revive === null);
-  const rp = await page.evaluate(() => window.__game.ui().replay);
-  await page.mouse.click(rp.x + rp.w / 2, rp.y + rp.h / 2);
-  await page.waitForTimeout(100);
-  const ph = await page.evaluate(() => window.__game.g.phase);
-  check('второй раз шанса нет, «Заново» перезапускает', noRevive && ph === 'intro');
   check('нет ошибок в консоли', errors.length === 0, errors.join(' | '));
   await page.close();
 }
 
-// 2. Прохождение ботами
-const runBot = async (page, profile, seed, shots) => {
-  await page.evaluate(({ seed }) => {
+// ---------- 2. Карта мира, мастерская, «Дальше», сохранение ----------
+console.log('Карта мира и мастерская');
+{
+  const { page, errors } = await open(browser, '?menu=1');
+  await page.evaluate(() => localStorage.clear());
+  await page.evaluate(() => window.__game.map());
+  await page.waitForTimeout(200);
+  const nodes = await page.evaluate(() => window.__game.ui().levels.map((l) => l.id));
+  check('на карте открыт только первый уровень', nodes.length === 1 && nodes[0] === 'w1-1', nodes.join(','));
+  // монеты для мастерской
+  await page.evaluate(() => {
+    const g = window.__game.g;
+    g.save.coins = 200;
+  });
+  await tap(page, () => window.__game.ui().shopBtn);
+  const before = await page.evaluate(() => ({ c: window.__game.g.save.coins, hp: window.__game.g.save.upg.hp }));
+  await tap(page, () => window.__game.ui().shopRows.find((r) => r.id === 'hp').r);
+  const bought = await page.evaluate(() => ({ c: window.__game.g.save.coins, hp: window.__game.g.save.upg.hp }));
+  check('мастерская: покупка за монеты', bought.hp === before.hp + 1 && bought.c < before.c, `монеты ${before.c} → ${bought.c}`);
+  await tap(page, () => window.__game.ui().shopClose);
+  // старт уровня с карты
+  await tap(page, () => window.__game.ui().levels[0].r);
+  const lv = await page.evaluate(() => ({ id: window.__game.g.level.id, phase: window.__game.g.phase, maxHp: window.__game.g.hero.maxHp }));
+  check('тап по уровню на карте запускает его, прокачка действует', lv.id === 'w1-1' && lv.phase === 'intro' && lv.maxHp === 112, `здоровье ${lv.maxHp}`);
+  // быстрая победа -> звёзды, монеты, «Дальше»
+  await page.evaluate(() => {
     const G = window.__game;
-    G.pause(true);
-    G.restart(seed, 'proto');
     G.skipIntro();
-    window.__pb = undefined;
-  }, { seed });
+    G.give(5000);
+    G.teleport(G.g.chest.u, G.g.chest.v + 40);
+  });
+  await page.waitForFunction(() => window.__game.ui().next !== null, null, { timeout: 8000 });
+  const res = await page.evaluate(() => ({ r: window.__game.g.result, stars: window.__game.g.save.stars['w1-1'] }));
+  check('победа даёт звёзды, монеты и опыт', res.r.win && res.r.stars >= 1 && res.r.coins > 0 && res.r.xp > 0 && res.stars >= 1, JSON.stringify(res.r));
+  await page.screenshot({ path: path.join(outDir, 'm3-win.png') });
+  await tap(page, () => window.__game.ui().next);
+  const nxt = await page.evaluate(() => window.__game.g.level.id);
+  check('«Дальше» запускает следующий уровень', nxt === 'w1-2', nxt);
+  // прогресс сохраняется
+  await page.reload();
+  await page.waitForFunction(() => !!window.__game);
+  const saved = await page.evaluate(() => window.__game.g.save);
+  check('прогресс сохраняется после перезагрузки', saved.stars['w1-1'] >= 1 && saved.upg.hp === 1);
+  check('нет ошибок в консоли', errors.length === 0, errors.join(' | '));
+  await page.close();
+}
+
+// ---------- 3. Звуки: у каждого оружия свой ----------
+console.log('Звуки');
+{
+  const { page, errors } = await open(browser, '?level=w1-1');
+  const snd = await page.evaluate(async () => {
+    const out = [];
+    for (const key of [0, 1, 2, 3, 'rocket', 'fuse', 'explosion', 'roar']) {
+      const ctx = new OfflineAudioContext(1, 44100 * 0.9, 44100);
+      window.__game.sfx.attachOffline(ctx);
+      if (typeof key === 'number') window.__game.sfx.shot(key);
+      else window.__game.sfx[key]();
+      const d = (await ctx.startRendering()).getChannelData(0);
+      let sum = 0;
+      let zc = 0;
+      for (let i = 1; i < d.length; i++) {
+        sum += d[i] * d[i];
+        if (d[i] >= 0 !== d[i - 1] >= 0) zc++;
+      }
+      out.push({ key, rms: Math.sqrt(sum / d.length), zc });
+    }
+    return out;
+  });
+  check('все звуки слышны', snd.every((s) => s.rms > 0.0008), snd.map((s) => `${s.key}:${s.rms.toFixed(4)}`).join(' '));
+  const w = snd.slice(0, 4);
+  const distinct = w.every((a, i) => w.every((b, j) => i === j || Math.abs(a.zc - b.zc) / Math.max(a.zc, b.zc) > 0.12 || Math.abs(a.rms - b.rms) / Math.max(a.rms, b.rms) > 0.2));
+  check('звуки четырёх видов оружия различаются', distinct);
+  check('нет ошибок в консоли', errors.length === 0, errors.join(' | '));
+  await page.close();
+}
+
+// ---------- 4. Прохождение мира ботами ----------
+const runBot = async (page, level, profile, seed, meta, shots = null) => {
+  await page.evaluate(
+    ({ level, seed, meta }) => {
+      const G = window.__game;
+      G.pause(true);
+      localStorage.clear();
+      if (meta) localStorage.setItem('lesoproryv.save.v1', JSON.stringify(meta));
+      G.restart(seed, level);
+      G.skipIntro();
+      window.__pb = undefined;
+    },
+    { level, seed, meta },
+  );
   const seen = {};
-  const shot = async (name) => {
-    await page.evaluate(() => window.__game.render());
-    await page.screenshot({ path: path.join(outDir, name + '.png') });
-    console.log(`    скриншот: tests/out/${name}.png`);
-  };
   for (let i = 0; i < 4000; i++) {
     if (shots) {
       const s = await page.evaluate(() => {
         const g = window.__game.g;
         const h = g.hero;
-        const near = (u, v) => Math.hypot(u - h.u, v - h.v) < 200;
+        const near = (u, v) => Math.hypot(u - h.u, v - h.v) < 220;
         return {
-          moving: g.playTime > 1.6,
-          tele: g.slams.some((x) => x.t > 0.45 && near(x.u, x.v)) || g.cones.some((c) => c.t > 0.4 && near(c.u1, c.v1)),
+          tele: g.cones.some((c) => c.t > 0.4 && near(c.u1, c.v1)) || g.slams.some((x) => x.t > 0.45 && near(x.u, x.v)),
           cards: g.phase === 'cards' && g.choice && g.choice.t > 0.6,
-          won: g.phase === 'won' && g.winT > 0.8,
-          lost: g.phase === 'lost' && g.lostT > 1.3,
+          boss: !!g.boss && g.boss.active && g.slams.some((x) => x.tree === g.boss && x.t > 0.5),
+          mine: g.mines.length > 0 && g.trees.some((t) => t.frozenT > 1 || t.stunT > 1),
+          won: g.phase === 'won' && g.winT > 1.6,
         };
       });
-      for (const [k, name] of [
-        ['moving', 'p1-start'],
-        ['tele', 'p2-telegraph'],
-        ['cards', 'p3-cards'],
-        ['won', 'p5-win'],
-        ['lost', 'p6-lose'],
-      ]) {
-        if (s[k] && !seen[k] && shots.includes(name)) {
+      for (const [k, name] of Object.entries(shots)) {
+        if (s[k] && !seen[k]) {
           seen[k] = true;
-          await shot(name);
+          await page.evaluate(() => window.__game.render());
+          await page.screenshot({ path: path.join(outDir, name + '.png') });
+          console.log(`    скриншот: tests/out/${name}.png`);
         }
       }
     }
-    const r = await page.evaluate(({ profile, frames, wait }) => {
-      if (wait && window.__game.g.phase === 'cards' && window.__game.g.choice.t < 0.7) {
-        window.__game.step(12); // дать карточкам «выехать» для скриншота
-        return { done: false };
-      }
-      return window.__protoRun({ profile, frames, hold: wait ? 0.7 : 0 });
-    }, { profile, frames: shots ? 12 : 240, wait: !!shots });
+    await page.evaluate(
+      ({ profile, frames, wait }) => {
+        const g = window.__game.g;
+        if (wait && g.phase === 'cards' && g.choice.t < 0.7) {
+          window.__game.step(12);
+          return;
+        }
+        if (g.phase === 'won' || g.phase === 'lost') {
+          window.__game.step(12);
+          return;
+        }
+        window.__protoRun({ profile, frames, hold: wait ? 0.7 : 0 });
+      },
+      { profile, frames: shots ? 12 : 240, wait: !!shots },
+    );
     const st = await page.evaluate(() => ({ phase: window.__game.g.phase, t: window.__game.g.playTime, winT: window.__game.g.winT, lostT: window.__game.g.lostT }));
-    if ((st.phase === 'won' && st.winT > 1) || (st.phase === 'lost' && st.lostT > 1.5) || st.t > 300) break;
-    if (r.done && !shots) break;
-    if (r.done) await page.evaluate(() => window.__game.step(12));
+    if ((st.phase === 'won' && st.winT > 2) || (st.phase === 'lost' && st.lostT > 1.5) || st.t > 300) break;
   }
   return page.evaluate(() => {
     const g = window.__game.g;
-    return {
-      win: g.chest.opened,
-      t: g.playTime,
-      hp: Math.round(g.hero.hp),
-      maxHp: g.hero.maxHp,
-      prog: Math.round(Math.min(1, (g.hero.u - g.level.start.u) / (g.chest.u - g.level.start.u)) * 100),
-      dmg: Math.round(g.stats.dmgTaken),
-      cards: g.stats.purchases.slice(),
-      dmgBy: Object.fromEntries(Object.entries(g.stats.dmgBy).map(([k, v]) => [k, Math.round(v)])),
-    };
+    return { win: g.chest.opened, t: g.playTime, dmg: Math.round(g.stats.dmgTaken) };
   });
 };
 
-console.log('Прохождение ботами (5 сидов на профиль)');
-const summary = {};
+console.log('Мир 1: все 15 уровней');
 {
-  const { page, errors } = await open(browser);
-  for (const profile of ['skilled', 'average', 'careless']) {
-    const rows = [];
-    for (const seed of SEEDS) rows.push(await runBot(page, profile, seed, null));
-    const wins = rows.filter((r) => r.win).length;
-    summary[profile] = rows;
-    const ts = rows.filter((r) => r.win).map((r) => r.t.toFixed(0));
-    console.log(
-      `  ${profile.padEnd(8)} побед ${wins}/5; время побед: ${ts.join(', ') || '—'} с; ` +
-        rows.map((r) => (r.win ? `HP ${r.hp}/${r.maxHp}` : `погиб на ${r.prog}%`)).join(' · '),
-    );
+  const { page, errors } = await open(browser, '?level=w1-1');
+  const SEEDS = QUICK ? [20261201] : [20261201, 7, 42];
+  let skilledNoMeta = 0;
+  let careless = 0;
+  let runs = 0;
+  for (const [i, id] of LEVELS.entries()) {
+    const n = i + 1;
+    let wMeta = 0;
+    let wNo = 0;
+    let wCare = 0;
+    for (const seed of SEEDS) {
+      if ((await runBot(page, id, 'skilled', seed, metaFor(n))).win) wMeta++;
+      if ((await runBot(page, id, 'skilled', seed, null)).win) wNo++;
+      if ((await runBot(page, id, 'careless', seed, null)).win) wCare++;
+    }
+    skilledNoMeta += wNo;
+    careless += wCare;
+    runs += SEEDS.length;
+    const ok = wMeta >= Math.ceil(SEEDS.length * 0.66);
+    console.log(`  ${ok ? '✓' : '✗'} ${id.padEnd(6)} аккуратный с прокачкой ${wMeta}/${SEEDS.length} · без прокачки ${wNo}/${SEEDS.length} · беспечный ${wCare}/${SEEDS.length}`);
+    results.push(ok);
   }
-  const w = (p) => summary[p].filter((r) => r.win).length;
-  const avgDmg = (p) => summary[p].reduce((a, r) => a + r.dmg, 0) / summary[p].length;
-  check('аккуратный бот проходит уровень (≥4 из 5)', w('skilled') >= 4);
-  check(
-    'умение решает: беспечный проигрывает хотя бы раз и получает ≥1.5× урона аккуратного',
-    w('careless') <= 4 && avgDmg('careless') >= 1.5 * avgDmg('skilled'),
-    `побед ${w('careless')}/5, урон ${avgDmg('careless').toFixed(0)} против ${avgDmg('skilled').toFixed(0)}`,
-  );
-  check('победы не дольше 120 с', Object.values(summary).flat().every((r) => !r.win || r.t <= 120));
+  check('без прокачки аккуратный проходит большинство уровней (≥70%)', skilledNoMeta >= 0.7 * runs, `${skilledNoMeta}/${runs}`);
+  check('умение решает: беспечный без прокачки выигрывает заметно реже', careless <= skilledNoMeta * 0.5, `${careless}/${runs} против ${skilledNoMeta}/${runs}`);
   check('нет ошибок в консоли', errors.length === 0, errors.join(' | '));
   await page.close();
 }
 
-// 3. Скриншоты (DPR 2)
+// ---------- 5. Скриншоты ----------
 console.log('Скриншоты');
 {
-  const { page, errors } = await open(browser, 2);
-  await runBot(page, 'skilled', 20261201, ['p1-start', 'p2-telegraph', 'p3-cards', 'p5-win']);
-  // Поросль вплотную: состояние ставится вручную, чтобы показать стену и предупреждение
+  const { page, errors } = await open(browser, '?menu=1', 2);
+  await page.evaluate(() => {
+    localStorage.setItem(
+      'lesoproryv.save.v1',
+      JSON.stringify({ coins: 640, level: 4, xp: 120, stars: { 'w1-1': 3, 'w1-2': 3, 'w1-3': 2, 'w1-4': 2, 'w1-5': 1, 'w1-6': 2, 'w1-7': 1 }, upg: { hp: 2, dmg: 1, rate: 1, speed: 0, cash: 1 } }),
+    );
+    window.__game.map();
+    window.__game.pause(true);
+    window.__game.step(30);
+    window.__game.render();
+  });
+  await page.screenshot({ path: path.join(outDir, 'm1-map.png') });
+  await page.evaluate(() => {
+    window.__game.g.panel = 'shop';
+    window.__game.step(10);
+    window.__game.render();
+  });
+  await page.screenshot({ path: path.join(outDir, 'm2-shop.png') });
+  console.log('    скриншот: tests/out/m1-map.png, m2-shop.png');
+  await runBot(page, 'w1-6', 'skilled', 20261201, metaFor(6), { tele: 'p2-telegraph', cards: 'p3-cards' });
+  // мины: выдаём ледяную мину, чтобы показать заморозку
   await page.evaluate(() => {
     const G = window.__game;
-    G.restart(7, 'proto');
+    G.restart(7, 'w1-9');
     G.skipIntro();
+    G.g.perks.mineFrost = 2;
+    G.g.perks.mineBlast = 1;
     window.__pb = undefined;
-    for (let i = 0; i < 30; i++) window.__protoRun({ profile: 'skilled', frames: 120 });
-    const g = G.g;
-    g.wall.active = true;
-    g.wall.u = g.hero.u - 150;
-    G.setMove(0, 0);
-    G.step(24);
-    G.render();
   });
-  await page.screenshot({ path: path.join(outDir, 'p4-wall.png') });
-  console.log('    скриншот: tests/out/p4-wall.png (стена подведена вручную)');
-  await runBot(page, 'careless', 42, ['p6-lose']);
+  for (let i = 0; i < 300; i++) {
+    const done = await page.evaluate(() => {
+      window.__protoRun({ profile: 'skilled', frames: 12 });
+      const g = window.__game.g;
+      return g.trees.some((t) => t.frozenT > 1.5) && g.hero.u > 600;
+    });
+    if (done) break;
+  }
+  await page.evaluate(() => window.__game.render());
+  await page.screenshot({ path: path.join(outDir, 'p7-mines.png') });
+  console.log('    скриншот: tests/out/p7-mines.png');
+  await runBot(page, 'w1-15', 'skilled', 20261201, metaFor(15), { boss: 'p8-boss', won: 'p5-win' });
   check('нет ошибок в консоли', errors.length === 0, errors.join(' | '));
   await page.close();
 }
 
 await browser.close();
-fs.writeFileSync(path.join(outDir, 'proto-results.json'), JSON.stringify(summary, null, 2));
 process.exit(results.every(Boolean) ? 0 : 1);

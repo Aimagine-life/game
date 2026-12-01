@@ -331,6 +331,66 @@ export function perkLocal(ctx: CanvasRenderingContext2D, id: PerkId, pxPerUnit: 
       ctx.stroke();
       break;
     }
+    case 'mineBlast':
+    case 'mineFrost':
+    case 'mineShock':
+    case 'mineVoid': {
+      const col = { mineBlast: '#ff7a3d', mineFrost: '#7ad8ff', mineShock: '#ffe14a', mineVoid: '#c77dff' }[id];
+      // корпус мины
+      ctx.beginPath();
+      ctx.ellipse(0, 6, 18, 10, 0, 0, Math.PI * 2);
+      fs(ctx, '#3d3f47');
+      ctx.beginPath();
+      ctx.ellipse(0, 2, 12, 7, 0, 0, Math.PI * 2);
+      fs(ctx, col);
+      ctx.beginPath();
+      ctx.arc(0, 0, 3.2, 0, Math.PI * 2);
+      ctx.fillStyle = Math.sin(time * 8) > 0 ? '#ffffff' : '#7a2a20';
+      ctx.fill();
+      // значок действия
+      ctx.save();
+      ctx.translate(11, -12);
+      if (id === 'mineBlast') {
+        ctx.beginPath();
+        for (let i = 0; i < 12; i++) {
+          const r = i % 2 ? 4 : 9;
+          const a = (i / 12) * Math.PI * 2;
+          ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+        }
+        ctx.closePath();
+        fs(ctx, '#ffd23f');
+      } else if (id === 'mineFrost') {
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = lw * 1.1;
+        ctx.beginPath();
+        for (let i = 0; i < 3; i++) {
+          const a = (i * Math.PI) / 3;
+          ctx.moveTo(-Math.cos(a) * 8, -Math.sin(a) * 8);
+          ctx.lineTo(Math.cos(a) * 8, Math.sin(a) * 8);
+        }
+        ctx.stroke();
+      } else if (id === 'mineShock') {
+        ctx.beginPath();
+        ctx.moveTo(2, -10);
+        ctx.lineTo(-5, 1);
+        ctx.lineTo(0, 1);
+        ctx.lineTo(-3, 10);
+        ctx.lineTo(6, -2);
+        ctx.lineTo(1, -2);
+        ctx.closePath();
+        fs(ctx, '#ffe14a');
+      } else {
+        ctx.beginPath();
+        ctx.arc(0, 0, 8, 0, Math.PI * 2);
+        fs(ctx, '#2a1240');
+        ctx.beginPath();
+        ctx.arc(0, 0, 4, 0, Math.PI * 2);
+        ctx.fillStyle = '#c77dff';
+        ctx.fill();
+      }
+      ctx.restore();
+      break;
+    }
     case 'sap': {
       ctx.beginPath();
       ctx.moveTo(-16, 16);

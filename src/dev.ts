@@ -11,6 +11,7 @@ import { sfx } from './audio';
 export interface DevApi {
   game: () => Game;
   restart: (seed?: number, level?: string) => void;
+  goMap: () => void;
   setPaused: (p: boolean) => void;
   step: (n: number) => void;
   render: () => void;
@@ -28,6 +29,8 @@ export function installDevHook(api: DevApi): void {
     restart: (seed?: number, level?: string) => api.restart(seed, level),
     /** Выбрать карточку i в окне выбора. */
     choose: (i: number) => choose(api.game(), i),
+    /** Открыть карту мира. */
+    map: () => api.goMap(),
     revive: () => revive(api.game()),
     pause: (p = true) => api.setPaused(p),
     /** n шагов логики по CFG.step. */
@@ -59,6 +62,8 @@ export function installDevHook(api: DevApi): void {
     /** Экранные прямоугольники кнопок (звук, «Сыграть ещё раз»). */
     ui: () => api.ui(),
     soundOn: () => !sfx.muted,
+    /** Звук для теста: отрисовать в OfflineAudioContext. */
+    sfx,
     /** Экранная позиция героя. */
     heroScreen: () => {
       const g = api.game();

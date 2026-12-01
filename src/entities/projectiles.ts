@@ -3,7 +3,7 @@ import type { Game } from '../state';
 import { rr } from '../rng';
 import { segCircle } from '../util';
 import { sfx } from '../audio';
-import { ALIVE, K_STUMP, damageTree, lowerBound, type Tree } from './trees';
+import { ALIVE, K_STUMP, damageTree, hitRadius, lowerBound, type Tree } from './trees';
 import { spawnSmoke, spawnSparks, P_STAR } from './effects';
 
 export interface Bullet {
@@ -50,7 +50,7 @@ export function rollHeroDamage(g: Game, base: number): { dmg: number; crit: bool
   const D = CFG.damage;
   const P = CFG.perks;
   const pk = g.perks;
-  let dmg = base * (1 + P.heavy * pk.heavy) * (1 + rr(g.rng, -D.spread, D.spread));
+  let dmg = base * (1 + P.heavy * pk.heavy) * g.bonus.dmg * (1 + rr(g.rng, -D.spread, D.spread));
   const crit = g.rng() < D.critChance + P.critChance * pk.eye;
   if (crit) dmg *= rr(g.rng, D.critMin, D.critMax) + P.critPower * pk.eye;
   return { dmg: Math.max(1, Math.round(dmg)), crit };
@@ -146,6 +146,11 @@ function firstTreeOnSegment(g: Game, u0: number, v0: number, u1: number, v1: num
       best = t;
     }
   }
+  const b = g.boss;
+  if (b && b.state === ALIVE) {
+    const k = segCircle(u0, v0, u1, v1, b.u, b.v, hitRadius(b));
+    if (k >= 0 && k < bt) best = b;
+  }
   return best;
 }
 
@@ -224,6 +229,11 @@ export function explode(g: Game, u: number, v: number, level: number): void {
       damageTree(g, t, dmg, crit);
     }
   }
+  const bs = g.boss;
+  if (bs && bs.state === ALIVE && Math.hypot(bs.u - u, bs.v - v) <= R + 50) {
+    const { dmg, crit } = rollRocketDamage(g, level);
+    damageTree(g, bs, dmg, crit);
+  }
   spawnSparks(g, u, v, 24, 8, ['#ffd23f', '#ff7a3d', '#ffffff'], 170, P_STAR);
   for (let i = 0; i < 4; i++) spawnSmoke(g, u + rr(g.fx, -18, 18), v + rr(g.fx, -18, 18), rr(g.fx, 10, 34), rr(g.fx, 9, 14));
   sfx.explosion();
@@ -250,7 +260,7 @@ export function updateProjectiles(g: Game, dt: number): void {
     b.life -= dt;
     let hit: Tree | null = null;
     if (b.target.state === ALIVE) {
-      if (segCircle(b.pu, b.pv, b.u, b.v, b.target.u, b.target.v, B.hitR) >= 0) hit = b.target;
+      if (segCircle(b.pu, b.pv, b.u, b.v, b.target.u, b.target.v, hitRadius(b.target)) >= 0) hit = b.target;
     } else {
       hit = firstTreeOnSegment(g, b.pu, b.pv, b.u, b.v, B.hitR);
     }
@@ -284,7 +294,7 @@ export function updateProjectiles(g: Game, dt: number): void {
     }
     let hit: Tree | null = null;
     if (r.target.state === ALIVE) {
-      if (segCircle(r.pu, r.pv, r.u, r.v, r.target.u, r.target.v, B.hitR) >= 0) hit = r.target;
+      if (segCircle(r.pu, r.pv, r.u, r.v, r.target.u, r.target.v, hitRadius(r.target)) >= 0) hit = r.target;
     } else {
       hit = firstTreeOnSegment(g, r.pu, r.pv, r.u, r.v, B.hitR);
     }

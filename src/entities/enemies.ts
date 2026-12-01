@@ -7,6 +7,7 @@ import { sfx } from '../audio';
 import {
   ALIVE,
   DEAD,
+  damageTree,
   K_SHOOTER,
   K_SLAMMER,
   K_SPAWNER,
@@ -55,15 +56,18 @@ export interface Stump extends Tree {
 }
 
 function spawnStump(g: Game, src: Tree): void {
-  const E = CFG.enemies;
-  const z = src.zone;
-  const zd = g.level.zones[z];
   const a = g.rng() * Math.PI * 2;
+  spawnStumpAt(g, src.u + Math.cos(a) * 30, src.v + Math.sin(a) * 30, src.zone, src);
+}
+
+export function spawnStumpAt(g: Game, u: number, v: number, z: number, src: Tree | null = null): void {
+  const E = CFG.enemies;
+  const zd = g.level.zones[z];
   const hp = Math.round(((zd.hp[0] + zd.hp[1]) / 2) * E.spawner.hpK);
   const st: Stump = {
     id: -1,
-    u: src.u + Math.cos(a) * 30,
-    v: src.v + Math.sin(a) * 30,
+    u,
+    v,
     species: 1,
     variant: 0,
     scale: 1,
@@ -90,10 +94,32 @@ function spawnStump(g: Game, src: Tree): void {
     hitCd: 0.6,
     walk: 0,
     face: 1,
-    spawner: src,
+    spawner: src ?? (g.boss as Tree),
+    fuse: 0,
+    frozenT: 0,
+    stunT: 0,
   };
+  st.variant = g.level.biome.index;
   g.stumps.push(st);
   spawnSmoke(g, st.u, st.v, 10, 9);
+}
+
+/** Взрыв бум-гриба: валит соседей (цепочкой — другие бум-грибы тоже взрываются) и задевает бобра. */
+export function boomerExplode(g: Game, t: Tree): void {
+  const B = CFG.enemies.boomer;
+  const R = B.radius;
+  g.blasts.push({ u: t.u, v: t.v, t: 0, dur: CFG.ally.blastDur * 1.2, rot: g.fx() * 6.28 });
+  const dmg = g.level.zones[t.zone].hp[1] * B.dmgK;
+  const near = (o: Tree): boolean => o !== t && o.state === ALIVE && groundDist(o.u - t.u, o.v - t.v) < R + 18;
+  for (const o of g.trees) if (Math.abs(o.u - t.u) < R + 30 && near(o)) damageTree(g, o, Math.round(dmg), false, '#ffb347');
+  for (const o of g.stumps) if (near(o)) damageTree(g, o, Math.round(dmg), false, '#ffb347');
+  if (g.boss && g.boss.state === ALIVE && groundDist(g.boss.u - t.u, g.boss.v - t.v) < R + 60) damageTree(g, g.boss, Math.round(dmg), false, '#ffb347');
+  const h = g.hero;
+  if (groundDist(h.u - t.u, h.v - t.v) < R + CFG.hero.radius * 0.5) damageHero(g, B.heroDmg[t.zone] ?? 14, t.u, t.v, 'boom');
+  spawnSparks(g, t.u, t.v, 20, 14, ['#e6f28a', '#ffd23f', '#ffffff'], 240);
+  for (let i = 0; i < 5; i++) spawnSmoke(g, t.u + rr(g.fx, -24, 24), t.v + rr(g.fx, -24, 24), rr(g.fx, 8, 30), rr(g.fx, 10, 16));
+  g.shake = Math.max(g.shake, 0.18);
+  sfx.explosion();
 }
 
 export function updateEnemies(g: Game, dt: number): void {
@@ -109,6 +135,7 @@ export function updateEnemies(g: Game, dt: number): void {
     const t = trees[i];
     if (t.u > h.u + R) break;
     if (t.state !== ALIVE || t.kind === 0) continue;
+    if (t.frozenT > 0 || t.stunT > 0) continue; // обездвижен миной
     const z = t.zone;
     const d = Math.hypot(t.u - h.u, t.v - h.v);
     if (t.wind > 0) {
@@ -199,7 +226,8 @@ export function updateEnemies(g: Game, dt: number): void {
       const du = h.u - s.u;
       const dv = h.v - s.v;
       const d = Math.hypot(du, dv) || 1;
-      const sp = active && !h.dead ? CFG.enemies.spawner.speed[s.zone] : 0;
+      const calm = s.stunT > 0 ? 0 : s.frozenT > 0 ? 0.3 : 1;
+      const sp = active && !h.dead ? CFG.enemies.spawner.speed[s.zone] * calm : 0;
       // отскок затухает, затем бег к герою
       s.vu *= Math.exp(-6 * dt);
       s.vv *= Math.exp(-6 * dt);
@@ -209,7 +237,7 @@ export function updateEnemies(g: Game, dt: number): void {
       constrain(g, s, SR);
       if (sp > 0) s.walk += dt * 14;
       s.face = du >= 0 ? 1 : -1;
-      if (d < SR + CFG.hero.radius + 3 && s.hitCd <= 0 && active) {
+      if (d < SR + CFG.hero.radius + 3 && s.hitCd <= 0 && active && s.stunT <= 0) {
         damageHero(g, CFG.enemies.spawner.dmg[s.zone], s.u, s.v, 'stump');
         s.hitCd = 0.9;
         s.vu = (-du / d) * 260;

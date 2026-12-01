@@ -7,7 +7,22 @@ class Sfx {
   private master: GainNode | null = null;
   private noise: AudioBuffer | null = null;
   private last: Record<string, number> = {};
+  private offline = false;
   muted = false;
+
+  /** Для теста: писать звук в OfflineAudioContext вместо колонок. */
+  attachOffline(ctx: OfflineAudioContext): void {
+    this.ctx = ctx as unknown as AudioContext;
+    this.offline = true;
+    this.last = {};
+    this.master = ctx.createGain();
+    this.master.gain.value = 0.55;
+    this.master.connect(ctx.destination);
+    const len = Math.floor(ctx.sampleRate * 0.6);
+    this.noise = ctx.createBuffer(1, len, ctx.sampleRate);
+    const d = this.noise.getChannelData(0);
+    for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+  }
 
   unlock(): void {
     if (this.ctx) {
@@ -41,7 +56,7 @@ class Sfx {
   }
 
   private gate(name: string, ms: number): boolean {
-    if (!this.ctx || this.muted || this.ctx.state !== 'running') return false;
+    if (!this.ctx || this.muted || (!this.offline && this.ctx.state !== 'running')) return false;
     const t = this.ctx.currentTime * 1000;
     if (t - (this.last[name] ?? -1e9) < ms) return false;
     this.last[name] = t;
@@ -84,11 +99,69 @@ class Sfx {
     s.stop(t + dur + 0.02);
   }
 
+  /** У каждого оружия свой звук. */
   shot(level: number): void {
     if (!this.gate('shot', 70)) return;
-    const base = [760, 640, 520, 420][level] ?? 600;
-    this.tone('square', base * 1.5, base * 0.5, 0.07, 0.035);
-    this.burst(0.045, 0.06 + level * 0.015, 'highpass', 1800, 1800);
+    switch (level) {
+      case 0:
+        // Пистолет: сухой хлопок
+        this.burst(0.05, 0.13, 'bandpass', 2600, 1100);
+        this.tone('square', 880, 240, 0.06, 0.035);
+        break;
+      case 1:
+        // Спарка: двойное «тра-та»
+        for (const d of [0, 0.05]) {
+          this.burst(0.035, 0.1, 'highpass', 2400, 2400, d);
+          this.tone('square', 1350, 520, 0.04, 0.03, d);
+        }
+        break;
+      case 2:
+        // Бластер: лазерное «пью» с падающим тоном
+        this.tone('sawtooth', 1900, 170, 0.17, 0.05);
+        this.tone('sine', 2600, 320, 0.13, 0.05, 0.004);
+        this.burst(0.025, 0.035, 'highpass', 5000, 5000);
+        break;
+      default:
+        // Миниган: рокочущая очередь
+        for (const d of [0, 0.05, 0.1]) {
+          this.burst(0.045, 0.13, 'lowpass', 1900, 500, d);
+          this.tone('square', 150, 70, 0.05, 0.05, d);
+        }
+    }
+  }
+
+  /** Пуск ракеты енота: свист со взлётом. */
+  rocket(): void {
+    if (!this.gate('rocket', 90)) return;
+    this.burst(0.32, 0.09, 'bandpass', 500, 2600);
+    this.tone('triangle', 220, 520, 0.18, 0.03);
+  }
+
+  /** Ледяная мина — звон, шоковая — треск разряда. */
+  zap(frost: boolean): void {
+    if (!this.gate('zap', 80)) return;
+    if (frost) {
+      [1568, 2093, 2637].forEach((f, i) => this.tone('sine', f, f * 1.02, 0.25, 0.04, i * 0.03));
+      this.burst(0.25, 0.04, 'highpass', 6000, 6000);
+    } else {
+      this.tone('sawtooth', 900, 120, 0.22, 0.06);
+      this.burst(0.2, 0.1, 'bandpass', 3000, 800);
+    }
+  }
+
+  /** Рык босса. */
+  roar(): void {
+    if (!this.gate('roar', 600)) return;
+    this.tone('sawtooth', 110, 55, 0.9, 0.12);
+    this.tone('square', 82, 41, 0.9, 0.06, 0.05);
+    this.burst(0.8, 0.14, 'lowpass', 600, 150);
+  }
+
+  /** Бум-гриб раздувается: шипение. */
+  fuse(): void {
+    if (!this.gate('fuse', 120)) return;
+    this.burst(0.5, 0.05, 'highpass', 2500, 5000);
+    this.tone('sine', 300, 900, 0.5, 0.025);
   }
 
   pickup(): void {

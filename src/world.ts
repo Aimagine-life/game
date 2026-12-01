@@ -1,7 +1,7 @@
 import { CFG } from './config';
 import { mulberry32, pickWeighted, ri, rr, type Rng } from './rng';
 import type { LevelDef } from './levels';
-import { ALIVE, K_NORMAL, K_SHOOTER, K_SLAMMER, K_SPAWNER, SPECIES, zoneOf, type Tree } from './entities/trees';
+import { ALIVE, K_BOOMER, K_NORMAL, K_SHOOTER, K_SLAMMER, K_SPAWNER, SPECIES, zoneOf, type Tree } from './entities/trees';
 
 export interface Tuft {
   u: number;
@@ -82,6 +82,9 @@ function makeTree(r: Rng, level: LevelDef, u: number, v: number, deco: boolean):
     burnDps: 0,
     burnTick: 0,
     withered: false,
+    fuse: 0,
+    frozenT: 0,
+    stunT: 0,
   };
 }
 
@@ -97,6 +100,7 @@ function blocked(level: LevelDef, u: number, v: number): boolean {
   for (const [cu, cv] of level.caches) {
     if (Math.hypot(u - cu, v - cv) < CFG.trees.cacheClearing) return true;
   }
+  if (level.boss && Math.hypot(u - level.boss.u, v) < level.boss.arena) return true;
   return false;
 }
 
@@ -166,9 +170,19 @@ export function generateWorld(seed: number, level: LevelDef): Generated {
     const en = level.zones[t.zone].enemies;
     if (!en || t.u < level.trees.enemyFrom) continue;
     const x = r();
-    const kind = x < en.shooter ? K_SHOOTER : x < en.shooter + en.slammer ? K_SLAMMER : x < en.shooter + en.slammer + en.spawner ? K_SPAWNER : K_NORMAL;
+    const c1 = en.shooter;
+    const c2 = c1 + en.slammer;
+    const c3 = c2 + en.spawner;
+    const c4 = c3 + (en.boomer ?? 0);
+    const kind = x < c1 ? K_SHOOTER : x < c2 ? K_SLAMMER : x < c3 ? K_SPAWNER : x < c4 ? K_BOOMER : K_NORMAL;
     if (kind === K_NORMAL) continue;
     t.kind = kind;
+    t.variant = level.biome.index; // набор спрайтов врага по биому
+    if (kind === K_BOOMER) {
+      // бум-гриб не крепче обычного: его выгодно подстрелить издалека
+      t.reward = Math.round(t.reward * 1.5);
+      continue;
+    }
     t.hp = t.maxHp = Math.round(t.maxHp * E.hpK);
     t.reward = Math.round(t.reward * E.rewardK);
     t.atkT = rr(r, 0.4, 2);
@@ -180,7 +194,7 @@ export function generateWorld(seed: number, level: LevelDef): Generated {
     for (let u = u0; u < u1; u += 40) {
       for (let v = -hw + 10; v < hw - 4; v += 42) {
         const t = makeTree(r, level, u + rr(r, -10, 10), v + rr(r, -12, 12), true);
-        t.species = r() < 0.5 ? 1 : 3;
+        t.species = r() < 0.5 ? level.biome.decoSpecies[0] : level.biome.decoSpecies[1];
         t.variant = Math.floor(r() * SPECIES[t.species].variants.length);
         deco.push(t);
       }

@@ -5,6 +5,7 @@ import { pickTarget, pushOutOfTrees, type Tree } from './trees';
 import { fireRocket } from './projectiles';
 import { constrain } from './hero';
 import { spawnSmoke } from './effects';
+import { sfx } from '../audio';
 
 export interface Ally {
   u: number;
@@ -75,6 +76,7 @@ export function updateAllies(g: Game, dt: number): void {
     a.cd = Math.max(0, a.cd - dt);
     if (active && a.target && a.cd <= 0) {
       fireRocket(g, a.u, a.v, a.target, a.level);
+      sfx.rocket();
       a.cd = A.cooldown;
       a.recoil = 1;
       a.flashT = 0.06;

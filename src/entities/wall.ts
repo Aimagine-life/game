@@ -34,6 +34,9 @@ export function updateWall(g: Game, dt: number): void {
     w.active = true;
   }
   w.u += wallSpeed(g) * dt;
+  // на уровне с боссом стена останавливается у края поляны
+  const B = g.level.boss;
+  if (B) w.u = Math.min(w.u, B.u - B.arena - 170);
 
   // Поглощает деревья, пни, купюры и тайники позади фронта.
   const trees = g.trees;

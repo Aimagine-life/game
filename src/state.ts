@@ -16,18 +16,38 @@ import { updateEnemies, type Cone, type Slam, type Stump } from './entities/enem
 import { createWall, updateWall, type Wall } from './entities/wall';
 import { createCaches, updateCaches, type Cache } from './entities/caches';
 import { emptyPerks, type Choice, type Perks } from './entities/perks';
+import { createBoss, updateBoss, type Boss } from './entities/boss';
+import { updateMines, type Mine, type MineKind } from './entities/mines';
+import { addXp, loadSave, metaBonus, starsFor, winCoins, loseCoins, writeSave, type LevelResult, type MetaBonus, type Save } from './meta';
 
-export type Phase = 'intro' | 'play' | 'cards' | 'won' | 'lost';
+export type Phase = 'menu' | 'intro' | 'play' | 'cards' | 'won' | 'lost';
 
 const TIPS: Record<string, string> = {
   shooter: 'Рыжая ель целится в тебя — уйди с красной метки!',
   slammer: 'Фиолетовый дуб бьёт корнями — отойди от него!',
+  boomer: 'Взрывается и валит соседей! Держись подальше',
+  boss: 'Не стой у Дуба: красные метки — его удары!',
   wall: 'Сзади ползёт Поросль. Не стой на месте!',
   cache: 'Тайник! Прорубись к нему за бонусом',
 };
 
 export interface Game {
   level: LevelDef;
+  /** игра запущена с картой мира (прототип) */
+  hasMenu: boolean;
+  /** сохранение: монеты, звёзды, мастерская */
+  save: Save;
+  /** бонусы мастерской в этом забеге */
+  bonus: MetaBonus;
+  /** итог уровня (звёзды, монеты) для карточки победы/поражения */
+  result: LevelResult | null;
+  /** уже выданные утешительные монеты (чтобы не задвоить при «Ещё шансе») */
+  coinsGiven: number;
+  /** уже выданный опыт и новые уровни бобра за этот забег */
+  xpGiven: number;
+  levelUps: number[];
+  /** открытая панель на карте */
+  panel: 'shop' | null;
   seed: number;
   /** ГПСЧ геймплея (урон, криты) */
   rng: Rng;
@@ -51,6 +71,10 @@ export interface Game {
   chest: Chest;
   // --- угрозы и карточки (прототип) ---
   stumps: Stump[];
+  mines: Mine[];
+  mineCd: Record<MineKind, number>;
+  /** босс мира (на уровне с боссом) */
+  boss: Boss | null;
   cones: Cone[];
   slams: Slam[];
   wall: Wall;
@@ -85,12 +109,20 @@ export interface Game {
   stats: { trees: number; purchases: string[]; time: number; dmgTaken: number; dmgBy: Record<string, number> };
 }
 
-export function createGame(seed: number, W: number, H: number, level: LevelDef): Game {
-  const gen = generateWorld(seed, level);
+export function createGame(seed: number, W: number, H: number, level: LevelDef, opts: { menu?: boolean; phase?: Phase } = {}): Game {
+  const gen = generateWorld(seed + (level.seedOffset ?? 0), level);
   const cam = new Camera();
   cam.setViewport(W, H);
   const g: Game = {
     level,
+    hasMenu: !!opts.menu,
+    save: loadSave(),
+    bonus: { hp: 0, dmg: 1, rate: 1, speed: 1, cash: 0 },
+    result: null,
+    coinsGiven: 0,
+    xpGiven: 0,
+    levelUps: [],
+    panel: null,
     seed,
     rng: mulberry32(seed ^ 0x9e3779b9),
     fx: mulberry32(seed ^ 0x51ed270b),
@@ -111,6 +143,9 @@ export function createGame(seed: number, W: number, H: number, level: LevelDef):
     stations: createStations(level),
     chest: createChest(level),
     stumps: [],
+    mines: [],
+    mineCd: { mineBlast: 0.5, mineFrost: 0.5, mineShock: 0.5, mineVoid: 0.5 },
+    boss: null,
     cones: [],
     slams: [],
     wall: { u: 0, active: false, t: 0 },
@@ -130,7 +165,7 @@ export function createGame(seed: number, W: number, H: number, level: LevelDef):
     earned: 0,
     time: 0,
     playTime: 0,
-    phase: 'intro',
+    phase: opts.phase ?? 'intro',
     introT: 0,
     movedOnce: false,
     winT: 0,
@@ -141,6 +176,14 @@ export function createGame(seed: number, W: number, H: number, level: LevelDef):
     stats: { trees: 0, purchases: [], time: 0, dmgTaken: 0, dmgBy: {} },
   };
   g.wall = createWall(g);
+  g.boss = createBoss(g);
+  // бонусы мастерской — только в уровнях с угрозой (не в рекламном демо)
+  if (level.heroHp !== null) {
+    g.bonus = metaBonus(g.save);
+    g.hero.maxHp += g.bonus.hp;
+    g.hero.hp = g.hero.maxHp;
+    g.money = g.moneyShown = g.bonus.cash;
+  }
   const f = followTarget(g);
   cam.u = f.u;
   cam.v = f.v;
@@ -196,6 +239,12 @@ function updateCamera(g: Game, dt: number): void {
 /** Один шаг логики. */
 export function update(g: Game, dt: number): void {
   g.time += dt;
+  if (g.phase === 'menu') {
+    // фон меню: камера медленно плывёт вдоль тропы
+    g.cam.u = g.level.start.u + 200 + ((g.time * 22) % (g.level.length - 600));
+    g.cam.v = 0;
+    return;
+  }
   if (g.phase === 'intro') {
     g.introT += dt;
     if (g.introT >= CFG.intro.duration) {
@@ -220,7 +269,9 @@ export function update(g: Game, dt: number): void {
   if (!g.chest.opened) g.playTime += dt;
   updateHero(g, dt);
   updateAllies(g, dt);
+  updateMines(g, dt);
   updateEnemies(g, dt);
+  updateBoss(g, dt);
   updateProjectiles(g, dt);
   updateTrees(g, dt);
   updateBills(g, dt);
@@ -243,6 +294,38 @@ export function update(g: Game, dt: number): void {
   updateCamera(g, dt);
 }
 
+/** Итог уровня: звёзды и монеты в сохранение. */
+export function finishLevel(g: Game, win: boolean): void {
+  if (g.level.heroHp === null) return;
+  const s = g.save;
+  const id = g.level.id;
+  if (win) {
+    const h = g.hero;
+    const opened = g.caches.filter((c) => c.opened).length;
+    const stars = starsFor(g.level, h.hp / h.maxHp, g.revived, opened);
+    const first = !(s.stars[id] > 0);
+    const coins = Math.max(0, winCoins(g.level, stars, first) - g.coinsGiven);
+    const best = stars > (s.stars[id] ?? 0);
+    s.stars[id] = Math.max(s.stars[id] ?? 0, stars);
+    s.coins += coins;
+    // опыт: срубленные деревья + бонус за звёзды
+    const xp = Math.max(0, g.stats.trees + 25 * stars - g.xpGiven);
+    g.levelUps.push(...addXp(s, xp));
+    g.xpGiven += xp;
+    g.result = { win: true, stars, coins: coins + g.coinsGiven, best, xp: g.xpGiven, levelUps: g.levelUps.slice() };
+  } else {
+    const prog = (g.hero.u - g.level.start.u) / (g.chest.u - g.level.start.u);
+    const coins = Math.max(0, loseCoins(g.level, prog) - g.coinsGiven);
+    g.coinsGiven += coins;
+    s.coins += coins;
+    const xp = Math.max(0, g.stats.trees - g.xpGiven);
+    g.levelUps.push(...addXp(s, xp));
+    g.xpGiven += xp;
+    g.result = { win: false, stars: 0, coins: g.coinsGiven, best: false, xp: g.xpGiven, levelUps: g.levelUps.slice() };
+  }
+  writeSave(s);
+}
+
 function updateTips(g: Game, dt: number): void {
   if (g.tip) {
     g.tip.t += dt;
@@ -253,7 +336,7 @@ function updateTips(g: Game, dt: number): void {
     g.tipsShown[key] = true;
     g.tip = { text: TIPS[key], t: 0 };
     // первая встреча с атакой: на секунду замедляем время, чтобы успеть прочитать и увидеть метку
-    if (key === 'shooter' || key === 'slammer') g.slowT = 1.3;
+    if (key === 'shooter' || key === 'slammer' || key === 'boomer') g.slowT = 1.3;
   }
   g.tipQueue.length = 0;
 }
@@ -333,7 +416,8 @@ export function hintTarget(g: Game): HintTarget | null {
     }
   }
   const c = g.chest;
-  const chestOk = g.money >= c.price - c.paid;
+  const bossAlive = !!g.boss && g.boss.state === ALIVE;
+  const chestOk = !bossAlive && !g.level.boss && g.money >= c.price - c.paid;
   const nearChest = Math.hypot(c.u - h.u, c.v - h.v) < 450;
   if (chestOk && (!best || nearChest)) return { u: c.u, v: c.v, chest: true };
   if (best || !g.needHint) return best;

@@ -131,6 +131,22 @@ export const CFG = {
 
   intro: { duration: 3.4 },
 
+  /** мины (перки): перезарядка по видам, взвод, таймер, радиусы */
+  mines: {
+    cd: { mineBlast: 4, mineFrost: 5.5, mineShock: 5.5, mineVoid: 9 },
+    arm: 0.4,
+    fuse: 3.5,
+    trigger: 48,
+    radius: { mineBlast: 85, mineFrost: 100, mineShock: 100, mineVoid: 65 },
+    blastK: 3,
+    frostDur: 3.5,
+    shockDur: 3,
+    voidBoss: 0.03,
+  },
+
+  /** босс мира 1 (Гнилой Дуб) */
+  boss: { cd: 2.3, cdEnraged: 1.6, ringR: 175, ringDmg: 22, coneDmg: 14, spikeDmg: 18 },
+
   // --- Прототип с угрозой ---
   enemies: {
     /** атакующие деревья крепче и богаче обычных */
@@ -142,6 +158,8 @@ export const CFG = {
     slammer: { trigger: 118, cd: 2.6, windup: 1.0, radius: 92, dmg: [18, 24, 30] },
     /** дупло: выпускает пни-бегуны */
     spawner: { range: 300, cd: 3.8, maxAlive: 2, hpK: 0.35, rewardK: 0.3, speed: [90, 98, 106], dmg: [6, 9, 12] },
+    /** бум-гриб: запал, радиус взрыва, урон деревьям (× макс. HP зоны) и бобру */
+    boomer: { fuse: 0.8, radius: 85, dmgK: 1.2, heroDmg: [10, 14, 18] },
     stumpRadius: 13,
     /** пень ближе этого — стреляем сначала по нему */
     stumpPriority: 230,
