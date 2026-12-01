@@ -267,20 +267,25 @@ function drawLobShadows(ctx: Ctx, g: Game, dpr: number): void {
 // ---------- 4. Бензопила: кольцо зубьев вокруг бобра ----------
 function drawSawRing(ctx: Ctx, g: Game, dpr: number): void {
   const h = g.hero;
-  if (h.weapon !== 'saw' || !h.target || h.dead) return;
+  if (h.weapon !== 'saw' || h.dead || g.phase === 'menu' || g.phase === 'intro') return;
+  // круг виден всегда, пока пила в лапах: он показывает, насколько близко надо подойти.
+  // Пилит (яркие зубья, опилки, размытие) — только когда в круге есть дерево; без цели крутится вхолостую.
+  const active = !!h.target;
   const def = WEAPONS.saw;
   const t = h.level;
   const R = def.radius ?? def.range;
   world(ctx, g.cam.S, dpr);
   ctx.translate(h.u, h.v);
-  // размытие движения: светлая полоса под зубьями
-  ctx.globalAlpha = 0.22;
-  ctx.fillStyle = '#ffffff';
-  ctx.beginPath();
-  ctx.arc(0, 0, R * 1.08, 0, TAU);
-  ctx.arc(0, 0, R * 0.8, 0, TAU, true);
-  ctx.fill();
-  ctx.globalAlpha = 1;
+  if (active) {
+    // размытие движения: светлая полоса под зубьями
+    ctx.globalAlpha = 0.22;
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.arc(0, 0, R * 1.08, 0, TAU);
+    ctx.arc(0, 0, R * 0.8, 0, TAU, true);
+    ctx.fill();
+    ctx.globalAlpha = 1;
+  }
   // цепь: тёмная шина и бегущие звенья
   ctx.beginPath();
   ctx.arc(0, 0, R * 0.9, 0, TAU);
@@ -296,7 +301,7 @@ function drawSawRing(ctx: Ctx, g: Game, dpr: number): void {
   ctx.lineDashOffset = 0;
   // зубья: крупные, скошены по ходу вращения
   const n = 12 + t * 2;
-  const rot = h.spin * 1.7;
+  const rot = h.spin * 1.7 + (active ? 0 : g.time * 0.5);
   ctx.beginPath();
   for (let i = 0; i < n; i++) {
     const a = rot + (i / n) * TAU;
@@ -305,11 +310,12 @@ function drawSawRing(ctx: Ctx, g: Game, dpr: number): void {
     ctx.lineTo(Math.cos(a + 0.12) * R * 0.88, Math.sin(a + 0.12) * R * 0.88);
     ctx.closePath();
   }
-  ctx.fillStyle = def.colors[t];
+  ctx.fillStyle = active ? def.colors[t] : '#b4bac4';
   ctx.fill();
   ctx.lineWidth = 1.6;
   ctx.strokeStyle = OUT;
   ctx.stroke();
+  if (!active) return;
   // опилки летят по касательной с кончиков зубьев
   ctx.beginPath();
   for (let i = 0; i < n; i += 2) {
