@@ -16,6 +16,12 @@ window.__protoRun = function ({ profile, frames, hold = 0 }) {
   const PRIORITY = ['weapon', 'hide', 'regen', 'mineFrost', 'rapid', 'ally', 'mineBlast', 'heavy', 'bark', 'mineShock', 'mineVoid', 'sap', 'ricochet', 'eye', 'burn', 'paws', 'greed'];
   for (let f = 0; f < frames; f++) {
     if (g.phase === 'won' || g.phase === 'lost') return { done: true };
+    if (g.phase === 'info') {
+      // окно-подсказка: «прочитать» и нажать «Понятно» (игра на паузе)
+      if (g.info.t < Math.max(0.35, hold)) { G.step(1); continue; }
+      G.closeInfo();
+      continue;
+    }
     if (g.phase === 'cards') {
       // для скриншота: дать окну выбора постоять
       if (g.choice.t < hold) return { done: false };
@@ -92,6 +98,20 @@ window.__protoRun = function ({ profile, frames, hold = 0 }) {
           if (!found && wallGap > 120) { mu = 0; mv = 0; }
         }
       }
+    }
+    // мины: беспечный жмёт кнопку как только готова, остальные — когда рядом враги или кучка деревьев
+    for (const k of ['mineBlast', 'mineFrost', 'mineShock', 'mineVoid']) {
+      if (!(g.perks[k] > 0) || g.mineCharge[k] < 1) continue;
+      let use = profile === 'careless';
+      if (!use) {
+        const R = G.CFG.mines.radius[k] * G.CFG.mines.triggerK;
+        let score = 0;
+        for (const t of g.trees) if (t.state === 0 && Math.abs(t.u - h.u) < R + 10 && gd(t.u - h.u, t.v - h.v) < R) score += t.kind === 0 ? 1 : 2.5;
+        for (const s of g.stumps) if (s.state === 0 && gd(s.u - h.u, s.v - h.v) < R) score += 2;
+        if (BS && BS.state === 0 && BS.active && gd(BS.u - h.u, BS.v - h.v) < R + 60) score += 5;
+        use = score >= 3;
+      }
+      if (use && G.mine(k)) break;
     }
     if (mu || mv) G.setMoveWorld(mu, mv); else G.setMove(0, 0);
     G.step(1);

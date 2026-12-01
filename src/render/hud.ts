@@ -8,9 +8,11 @@ import { LEVEL_DMG, LEVEL_HP, UPGRADES, unlocked, upgCost, xpNeed, type UpgId } 
 import type { Input } from '../input';
 import { sfx } from '../audio';
 import { fmt, easeOutBack } from '../util';
-import { coin, text } from './util';
+import { button, coin, plate, text } from './util';
 import { drawBill, type SpriteBank } from './sprites';
 import { drawChest } from './characters';
+import { drawInfoCard, drawMineButtons } from './info';
+import type { MineKind } from '../entities/mines';
 
 export interface Rect {
   x: number;
@@ -33,20 +35,18 @@ export interface UiRects {
   shopBtn: Rect | null;
   shopRows: { r: Rect; id: UpgId }[];
   shopClose: Rect | null;
+  /** «Понятно» в окне-подсказке */
+  info: Rect | null;
+  /** кнопки мин */
+  mines: { r: Rect; kind: MineKind }[];
 }
 
 export function hit(r: Rect | null, x: number, y: number): boolean {
   return !!r && x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h;
 }
 
-function plate(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number, fill: string): void {
-  ctx.beginPath();
-  ctx.roundRect(x, y, w, h, r);
-  ctx.fillStyle = fill;
-  ctx.fill();
-}
 
-export function drawHud(ctx: CanvasRenderingContext2D, g: Game, input: Input, ui: UiRects, _bank: SpriteBank, dpr: number): void {
+export function drawHud(ctx: CanvasRenderingContext2D, g: Game, input: Input, ui: UiRects, bank: SpriteBank, dpr: number): void {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   const W = g.cam.W;
   const H = g.cam.H;
@@ -308,14 +308,21 @@ export function drawHud(ctx: CanvasRenderingContext2D, g: Game, input: Input, ui
     }
   }
 
+  // кнопки мин (правый нижний угол)
+  drawMineButtons(ctx, g, ui.mines, W, H, dpr);
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
   ui.replay = null;
   ui.revive = null;
   ui.cards = [];
   ui.next = null;
   ui.map = null;
+  ui.info = null;
   if (g.phase === 'won') drawWinCard(ctx, g, ui, dpr, W, H);
   if (g.phase === 'lost') drawLoseCard(ctx, g, ui, W, H);
   if (g.phase === 'cards') drawChoice(ctx, g, ui, W, H, dpr);
+  if (g.phase === 'info') ui.info = drawInfoCard(ctx, g, bank, W, H, dpr);
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 }
 
 function vignette(ctx: CanvasRenderingContext2D, W: number, H: number, color: string): void {
@@ -330,25 +337,6 @@ function vignette(ctx: CanvasRenderingContext2D, W: number, H: number, color: st
 function fmtTime(sec: number): string {
   const s = Math.round(sec);
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
-}
-
-function button(ctx: CanvasRenderingContext2D, cx: number, cy: number, w: number, h: number, label: string, fill: string, shade: string, pulse: number, size = 22): void {
-  ctx.save();
-  ctx.translate(cx, cy);
-  ctx.scale(pulse, pulse);
-  ctx.beginPath();
-  ctx.roundRect(-w / 2, -h / 2 + 4, w, h, 16);
-  ctx.fillStyle = shade;
-  ctx.fill();
-  ctx.beginPath();
-  ctx.roundRect(-w / 2, -h / 2, w, h, 16);
-  ctx.fillStyle = fill;
-  ctx.fill();
-  ctx.lineWidth = 3.5;
-  ctx.strokeStyle = COLORS.outline;
-  ctx.stroke();
-  text(ctx, label, 0, 1, size, '#ffffff', { lw: 5 });
-  ctx.restore();
 }
 
 function ribbon(ctx: CanvasRenderingContext2D, cw: number, ch: number, label: string, color: string): void {
@@ -398,25 +386,44 @@ function coinsLine(ctx: CanvasRenderingContext2D, n: number, y: number, xp = 0):
   text(ctx, label, -w / 2 + 28, y + 1, 17, '#b07a10', { align: 'left', stroke: null });
 }
 
-/** Плашка «Уровень бобра N!» */
+/**
+ * Строка «Новый уровень бобра» — информация, не кнопка: плоская светлая полоса без обводки и тени,
+ * слева значок уровня, тёмный текст.
+ */
+const LEVELUP_H = 50;
 function levelUpBanner(ctx: CanvasRenderingContext2D, g: Game, y: number, cw: number): void {
   const ups = g.result?.levelUps ?? [];
   if (!ups.length) return;
   const lv = ups[ups.length - 1];
-  const pulse = 1 + Math.sin(g.time * 6) * 0.03;
+  const x0 = -cw / 2 + 22;
+  const w = cw - 44;
+  plate(ctx, x0, y - LEVELUP_H / 2, w, LEVELUP_H, 14, '#f6e3b4');
+  // значок уровня с лучиками
+  const bx = x0 + 30;
   ctx.save();
-  ctx.translate(0, y);
-  ctx.scale(pulse, pulse);
+  ctx.translate(bx, y);
+  ctx.rotate(g.time * 0.6);
+  ctx.fillStyle = 'rgba(255,200,60,0.55)';
+  for (let i = 0; i < 8; i++) {
+    ctx.rotate(Math.PI / 4);
+    ctx.beginPath();
+    ctx.moveTo(-4, -16);
+    ctx.lineTo(0, -25);
+    ctx.lineTo(4, -16);
+    ctx.fill();
+  }
+  ctx.restore();
   ctx.beginPath();
-  ctx.roundRect(-cw / 2 + 24, -22, cw - 48, 44, 14);
-  ctx.fillStyle = '#ffd23f';
+  ctx.arc(bx, y, 17, 0, Math.PI * 2);
+  ctx.fillStyle = '#a8693a';
   ctx.fill();
   ctx.lineWidth = 3;
-  ctx.strokeStyle = COLORS.outline;
+  ctx.strokeStyle = '#f4c430';
   ctx.stroke();
-  text(ctx, `Уровень бобра ${lv}!`, 0, -6, 18, COLORS.outline, { stroke: null });
-  text(ctx, `+${LEVEL_HP * ups.length} здоровья, +${Math.round(LEVEL_DMG * 100 * ups.length)}% урона`, 0, 12, 13, '#6b4a2b', { stroke: null, weight: 700 });
-  ctx.restore();
+  text(ctx, String(lv), bx, y + 1, 17, '#ffffff', { lw: 4 });
+  const tx = bx + 28;
+  text(ctx, `Бобёр достиг ${lv} уровня`, tx, y - 9, 16, '#6b4a2b', { align: 'left', stroke: null });
+  text(ctx, `+${LEVEL_HP * ups.length} здоровья · +${Math.round(LEVEL_DMG * 100 * ups.length)}% урона`, tx, y + 11, 13, '#8a6a3b', { align: 'left', stroke: null, weight: 700 });
 }
 
 /** Значок уровня бобра с полоской опыта (карта мира). */
@@ -462,7 +469,15 @@ function drawWinCard(ctx: CanvasRenderingContext2D, g: Game, ui: UiRects, dpr: n
         ['Время', fmtTime(g.stats.time), false],
       ];
   const cw = Math.min(330, W - 36);
-  const ch = game ? 430 + (g.result?.levelUps.length ? 54 : 0) : 300;
+  const ups = game && res ? res.levelUps.length : 0;
+  // по порядку сверху вниз: лента, сундук, звёзды, строки, монеты, уровень бобра, кнопки
+  const BTN = 52;
+  const topRows = 166 + (game ? 44 : 0);
+  const afterRows = topRows + rows.length * 32 + 8;
+  const coinsY = afterRows + 4;
+  const lvlY = coinsY + 22 + LEVELUP_H / 2 + 6;
+  const btnTop = game ? (ups ? lvlY + LEVELUP_H / 2 + 18 : coinsY + 30) : 0;
+  const ch = game ? btnTop + BTN + 12 + (BTN - 4) + 22 : 300;
   const s = easeOutBack(k);
   const cx = W / 2;
   const cy = H / 2;
@@ -502,14 +517,14 @@ function drawWinCard(ctx: CanvasRenderingContext2D, g: Game, ui: UiRects, dpr: n
     y += 44;
   }
   statRows(ctx, rows, cw, y);
-  y += rows.length * 32 + 8;
+  const top = -ch / 2;
   if (game && res) {
-    coinsLine(ctx, res.coins, y, res.xp);
-    levelUpBanner(ctx, g, y + 46, cw);
+    coinsLine(ctx, res.coins, top + coinsY, res.xp);
+    if (ups) levelUpBanner(ctx, g, top + lvlY, cw);
   }
   const bw = cw - 60;
-  const bh = 52;
-  let by = ch / 2 - bh - 22 - (game ? 62 : 0);
+  const bh = BTN;
+  let by = game ? top + btnTop : ch / 2 - bh - 22;
   if (game) {
     const next = g.level.next ? LEVELS[g.level.next] : null;
     button(ctx, 0, by + bh / 2, bw, bh, next ? 'Дальше →' : 'Ещё раз', '#58c25a', '#2f7a32', 1 + Math.sin(t * 5) * 0.03);
@@ -547,7 +562,7 @@ function drawLoseCard(ctx: CanvasRenderingContext2D, g: Game, ui: UiRects, W: nu
   const canRevive = !g.revived;
   const coins = g.result?.coins ?? 0;
   const ups = g.result?.levelUps.length ?? 0;
-  const ch = (canRevive ? 330 : 270) + (coins > 0 ? 34 : 0) + (g.hasMenu ? 56 : 0) + (ups ? 54 : 0);
+  const ch = (canRevive ? 330 : 270) + (coins > 0 ? 34 : 0) + (g.hasMenu ? 56 : 0) + (ups ? LEVELUP_H + 14 : 0);
   const s = easeOutBack(k);
   const cx = W / 2;
   const cy = H / 2;
@@ -579,8 +594,8 @@ function drawLoseCard(ctx: CanvasRenderingContext2D, g: Game, ui: UiRects, W: nu
     y += 34;
   }
   if (ups) {
-    levelUpBanner(ctx, g, y + 20, cw);
-    y += 54;
+    levelUpBanner(ctx, g, y + LEVELUP_H / 2, cw);
+    y += LEVELUP_H + 14;
   }
   const bw = cw - 60;
   const bh = 52;
@@ -599,15 +614,141 @@ function drawLoseCard(ctx: CanvasRenderingContext2D, g: Game, ui: UiRects, W: nu
   ctx.restore();
 }
 
-/** Карта мира: путь из пяти уровней (последний — босс), звёзды, замки, мастерская, тизер планеты 2. */
+/** Шапка и подвал карты закреплены, путь между ними прокручивается. */
+const MAP_HEAD = 150;
+const MAP_FOOT = 116;
+const MAP_STEP = 124;
+
+/** Раскладка пути мира в «координатах карты»: уровень 1 внизу, последний и тизер планеты наверху. */
+export function mapLayout(W: number, H: number): { viewTop: number; viewH: number; contentH: number; nodes: { id: string; x: number; my: number }[] } {
+  const viewTop = MAP_HEAD;
+  const viewH = Math.max(120, H - MAP_HEAD - MAP_FOOT);
+  const n = WORLD1.length;
+  const topPad = 185; // место под тизер следующей планеты
+  const contentH = topPad + (n - 1) * MAP_STEP + 110;
+  const off = Math.min(92, W * 0.23);
+  const nodes = WORLD1.map((id, i) => {
+    const boss = !!LEVELS[id].boss;
+    return { id, x: boss ? W / 2 : W / 2 + (i % 2 === 0 ? -off : off), my: topPad + (n - 1 - i) * MAP_STEP };
+  });
+  return { viewTop, viewH, contentH, nodes };
+}
+
+/** Прокрутка к узлу текущего уровня (по центру видимой области). */
+export function mapScrollTo(g: Game, W: number, H: number, id: string): void {
+  const L = mapLayout(W, H);
+  const node = L.nodes.find((p) => p.id === id);
+  if (node) g.mapScroll = node.my - L.viewH / 2;
+}
+
+/** Карта мира: крупные точки уровней на прокручиваемом пути, звёзды, замки, мастерская. */
 function drawMap(ctx: CanvasRenderingContext2D, g: Game, ui: UiRects, W: number, H: number): void {
   const t = g.time;
   const sv = g.save;
+  const L = mapLayout(W, H);
+  const current = WORLD1.find((id) => unlocked(sv, WORLD1, id) && !(sv.stars[id] > 0)) ?? WORLD1[WORLD1.length - 1];
+  if (g.mapScroll < -1e5) mapScrollTo(g, W, H, current);
+  const maxScroll = Math.max(0, L.contentH - L.viewH);
+  if (g.mapScroll < 0 || g.mapScroll > maxScroll) {
+    g.mapScroll = Math.max(0, Math.min(maxScroll, g.mapScroll));
+    g.mapVel = 0;
+  }
+  const Y = (my: number): number => L.viewTop + my - g.mapScroll;
+
   ctx.fillStyle = 'rgba(14,22,12,0.58)';
   ctx.fillRect(0, 0, W, H);
+
+  // --- прокручиваемая часть ---
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(0, L.viewTop, W, L.viewH);
+  ctx.clip();
+  // тропинка
+  ctx.save();
+  ctx.setLineDash([10, 10]);
+  ctx.lineWidth = 6;
+  ctx.lineCap = 'round';
+  ctx.strokeStyle = 'rgba(255,246,224,0.7)';
+  ctx.beginPath();
+  L.nodes.forEach((p, i) => {
+    if (i === 0) ctx.moveTo(p.x, Y(p.my));
+    else {
+      const q = L.nodes[i - 1];
+      ctx.quadraticCurveTo(q.x, (Y(q.my) + Y(p.my)) / 2, p.x, Y(p.my));
+    }
+  });
+  ctx.stroke();
+  ctx.restore();
+  // тизер следующей планеты — над последним уровнем
+  {
+    const y = Y(46);
+    if (y > L.viewTop - 60 && y < L.viewTop + L.viewH + 60) {
+      const bw = Math.min(300, W - 40);
+      plate(ctx, W / 2 - bw / 2, y - 34, bw, 68, 20, 'rgba(60,40,90,0.9)');
+      text(ctx, 'Планета 2 · Грибная луна', W / 2, y - 9, 18, '#e9ddff', { lw: 4 });
+      text(ctx, 'скоро', W / 2, y + 15, 14, '#b9a6e6', { stroke: null, weight: 800 });
+    }
+  }
+  // узлы
+  L.nodes.forEach((p) => {
+    const y = Y(p.my);
+    if (y < L.viewTop - 90 || y > L.viewTop + L.viewH + 90) return;
+    const lv = LEVELS[p.id];
+    const boss = !!lv.boss;
+    const open = unlocked(sv, WORLD1, p.id);
+    const stars = sv.stars[p.id] ?? 0;
+    const isCur = p.id === current;
+    const R = (boss ? 40 : 31) * (isCur ? 1 + Math.sin(t * 5) * 0.05 : 1);
+    ctx.beginPath();
+    ctx.arc(p.x, y + 5, R, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(0,0,0,0.3)';
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(p.x, y, R, 0, Math.PI * 2);
+    ctx.fillStyle = !open ? '#7a7466' : stars > 0 ? '#58ad5a' : boss ? '#9a4ad0' : '#f0a03a';
+    ctx.fill();
+    ctx.lineWidth = isCur ? 5 : 4;
+    ctx.strokeStyle = isCur ? '#ffe14a' : COLORS.outline;
+    ctx.stroke();
+    if (!open) {
+      ctx.fillStyle = '#e6dfcf';
+      ctx.beginPath();
+      ctx.roundRect(p.x - 10, y - 4, 20, 15, 3);
+      ctx.fill();
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = '#e6dfcf';
+      ctx.beginPath();
+      ctx.arc(p.x, y - 5, 7, Math.PI, 0);
+      ctx.stroke();
+    } else {
+      text(ctx, boss ? '★' : String(lv.number), p.x, y + 2, boss ? 30 : 26, '#ffffff', { lw: 5 });
+    }
+    for (let i = 0; i < 3; i++) starShape(ctx, p.x + (i - 1) * 20, y + R + 14, 8, i < stars, 2);
+    const right = p.x < W / 2;
+    const lx = boss ? p.x : right ? p.x + R + 14 : p.x - R - 14;
+    const ly = boss ? y - R - 18 : y - 2;
+    const label = boss ? `${lv.number}. ${lv.name} · босс` : `${lv.number}. ${lv.name}`;
+    text(ctx, label, lx, ly, 17, open ? '#ffffff' : '#c9c2b0', { align: boss ? 'center' : right ? 'left' : 'right', lw: 4 });
+    if (open && g.panel === null && y > L.viewTop && y < L.viewTop + L.viewH) {
+      ui.levels.push({ r: { x: p.x - R - 10, y: y - R - 10, w: R * 2 + 20, h: R * 2 + 34 }, id: p.id });
+    }
+  });
+  ctx.restore();
+
+  // полоска прокрутки
+  if (maxScroll > 0) {
+    const trackH = L.viewH - 24;
+    const thumb = Math.max(36, (trackH * L.viewH) / L.contentH);
+    const ty = L.viewTop + 12 + ((trackH - thumb) * g.mapScroll) / maxScroll;
+    ctx.beginPath();
+    ctx.roundRect(W - 9, ty, 5, thumb, 2.5);
+    ctx.fillStyle = 'rgba(255,246,224,0.55)';
+    ctx.fill();
+  }
+
+  // --- закреплённая шапка ---
+  plate(ctx, 0, 0, W, MAP_HEAD - 6, 0, 'rgba(14,22,12,0.55)');
   levelBadge(ctx, g, 68, 12);
-  text(ctx, 'Мир 1 · Верда', W / 2, 92, Math.min(30, W / 12), '#ffffff', { lw: 6 });
-  // монеты — постоянная валюта
   {
     const val = fmt(sv.coins);
     ctx.font = `900 24px ${FONT}`;
@@ -618,85 +759,13 @@ function drawMap(ctx: CanvasRenderingContext2D, g: Game, ui: UiRects, W: number,
     coin(ctx, x + 22, 34, 15);
     text(ctx, val, x + 44 + tw / 2, 35, 24, '#ffe14a', { lw: 5 });
   }
-  // узлы уровней змейкой снизу вверх: ряды по 3
-  const top = 196;
-  const bottom = H - 178;
-  const rows = Math.ceil(WORLD1.length / 3);
-  const colX = [W * 0.2, W * 0.5, W * 0.8];
-  const pts = WORLD1.map((id, i) => {
-    const row = Math.floor(i / 3);
-    const col = row % 2 === 0 ? i % 3 : 2 - (i % 3);
-    return { id, x: colX[col], y: bottom - ((bottom - top) * row) / Math.max(1, rows - 1) };
-  });
-  // тропинка
-  ctx.save();
-  ctx.setLineDash([9, 9]);
-  ctx.lineWidth = 5;
-  ctx.lineCap = 'round';
-  ctx.strokeStyle = 'rgba(255,246,224,0.65)';
-  ctx.beginPath();
-  pts.forEach((p, i) => {
-    if (i === 0) ctx.moveTo(p.x, p.y);
-    else {
-      const q = pts[i - 1];
-      if (q.y === p.y) ctx.lineTo(p.x, p.y);
-      else {
-        const side = q.x > W / 2 ? 1 : -1;
-        ctx.bezierCurveTo(q.x + side * 50, q.y, p.x + side * 50, p.y, p.x, p.y);
-      }
-    }
-  });
-  ctx.stroke();
-  ctx.restore();
-  // какой уровень играть следующим
-  const current = WORLD1.find((id) => unlocked(sv, WORLD1, id) && !(sv.stars[id] > 0)) ?? null;
-  pts.forEach((p) => {
-    const lv = LEVELS[p.id];
-    const boss = !!lv.boss;
-    const open = unlocked(sv, WORLD1, p.id);
-    const stars = sv.stars[p.id] ?? 0;
-    const isCur = p.id === current;
-    const R = (boss ? 31 : 25) * (isCur ? 1 + Math.sin(t * 5) * 0.06 : 1);
-    ctx.beginPath();
-    ctx.arc(p.x, p.y + 4, R, 0, Math.PI * 2);
-    ctx.fillStyle = 'rgba(0,0,0,0.3)';
-    ctx.fill();
-    ctx.beginPath();
-    ctx.arc(p.x, p.y, R, 0, Math.PI * 2);
-    ctx.fillStyle = !open ? '#7a7466' : stars > 0 ? '#58ad5a' : boss ? '#9a4ad0' : '#f0a03a';
-    ctx.fill();
-    ctx.lineWidth = isCur ? 4.5 : 3.5;
-    ctx.strokeStyle = isCur ? '#ffe14a' : COLORS.outline;
-    ctx.stroke();
-    if (!open) {
-      ctx.fillStyle = '#e6dfcf';
-      ctx.beginPath();
-      ctx.roundRect(p.x - 8, p.y - 3, 16, 12, 3);
-      ctx.fill();
-      ctx.lineWidth = 2.6;
-      ctx.strokeStyle = '#e6dfcf';
-      ctx.beginPath();
-      ctx.arc(p.x, p.y - 4, 5.5, Math.PI, 0);
-      ctx.stroke();
-    } else if (boss) {
-      text(ctx, '★', p.x, p.y + 2, 28, '#ffffff', { lw: 5 });
-    } else {
-      text(ctx, String(lv.number), p.x, p.y + 1, 20, '#ffffff', { lw: 5 });
-    }
-    for (let i = 0; i < 3; i++) starShape(ctx, p.x + (i - 1) * 16, p.y + R + 10, 6.5, i < stars, 1.8);
-    text(ctx, boss ? `Босс: ${lv.name}` : lv.name, p.x, p.y + R + 27, 12, open ? '#ffffff' : '#c9c2b0', { lw: 3.5, weight: 800 });
-    if (open && g.panel === null) ui.levels.push({ r: { x: p.x - R - 10, y: p.y - R - 10, w: R * 2 + 20, h: R * 2 + 38 }, id: p.id });
-  });
-  // тизер следующей планеты
-  {
-    const y = 128;
-    const label = 'Планета 2 · Грибная луна — скоро';
-    ctx.font = `800 14px ${FONT}`;
-    const w = ctx.measureText(label).width + 30;
-    plate(ctx, W / 2 - w / 2, y - 14, w, 28, 14, 'rgba(60,40,90,0.85)');
-    text(ctx, label, W / 2, y + 1, 14, '#d9c8ff', { stroke: null, weight: 800 });
-  }
-  // мастерская
+  text(ctx, 'Мир 1 · Верда', W / 2, 92, Math.min(30, W / 12), '#ffffff', { lw: 6 });
+  const doneN = WORLD1.filter((id) => (sv.stars[id] ?? 0) > 0).length;
+  const starsN = WORLD1.reduce((a, id) => a + (sv.stars[id] ?? 0), 0);
+  text(ctx, `Пройдено ${doneN} из ${WORLD1.length} · ★ ${starsN} из ${WORLD1.length * 3}`, W / 2, 124, 14, '#e6dfcf', { lw: 3.5, weight: 800 });
+
+  // --- закреплённый подвал: мастерская ---
+  plate(ctx, 0, H - MAP_FOOT + 6, W, MAP_FOOT, 0, 'rgba(14,22,12,0.55)');
   {
     const bw = Math.min(300, W - 48);
     const bh = 56;

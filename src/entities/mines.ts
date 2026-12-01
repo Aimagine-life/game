@@ -1,5 +1,6 @@
-// Мины: бобёр оставляет их сам, раз в несколько секунд (перки-карточки).
-// Мина взводится, срабатывает от дерева/пня рядом или по таймеру и задевает всё вокруг.
+// Мины (перки-карточки): каждая взятая мина получает кнопку. Круг на кнопке заполняется,
+// готовые мины копятся; тап — бобёр ставит мину под собой. Мина взводится и срабатывает,
+// когда рядом цель (дерево, пень, босс), или сама по таймеру.
 import { CFG } from '../config';
 import type { Game } from '../state';
 import { sfx } from '../audio';
@@ -79,21 +80,41 @@ function detonate(g: Game, m: Mine): void {
   }
 }
 
+/** Сколько мин этого вида можно накопить. */
+export function mineCap(n: number): number {
+  return Math.min(CFG.mines.stackMax, 1 + n);
+}
+
+/** Время накопления одной мины с учётом повторных карточек. */
+export function mineChargeTime(g: Game, k: MineKind): number {
+  return CFG.mines.cd[k] / (1 + 0.35 * Math.max(0, g.perks[k] - 1));
+}
+
+/** Поставить мину под бобром (по кнопке). Без вида — первая готовая. */
+export function dropMine(g: Game, kind?: MineKind): boolean {
+  const h = g.hero;
+  if (g.phase !== 'play' || h.dead || g.chest.opened) return false;
+  const k = kind ?? MINE_KINDS.find((x) => g.perks[x] > 0 && g.mineCharge[x] >= 1);
+  if (!k || g.perks[k] <= 0 || g.mineCharge[k] < 1) return false;
+  g.mineCharge[k] -= 1;
+  g.mines.push({ u: h.u, v: h.v + 2, kind: k, t: 0 });
+  spawnRing(g, h.u, h.v, 8, 46, 0.3, MINE_COLORS[k], 4);
+  sfx.thud();
+  return true;
+}
+
 export function updateMines(g: Game, dt: number): void {
   const M = CFG.mines;
   const h = g.hero;
   const active = g.phase === 'play' && !h.dead && !g.chest.opened;
-  // бобёр оставляет мины
+  // круги на кнопках заполняются
   if (active) {
     for (const k of MINE_KINDS) {
       const n = g.perks[k];
       if (n <= 0) continue;
-      g.mineCd[k] -= dt;
-      if (g.mineCd[k] <= 0) {
-        g.mineCd[k] = M.cd[k] / (1 + 0.35 * (n - 1));
-        g.mines.push({ u: h.u - 6, v: h.v + 4, kind: k, t: 0 });
-        sfx.thud();
-      }
+      const before = g.mineCharge[k];
+      g.mineCharge[k] = Math.min(mineCap(n), before + dt / mineChargeTime(g, k));
+      if (before < 1 && g.mineCharge[k] >= 1) sfx.pickup();
     }
   }
   // срабатывание
@@ -101,7 +122,7 @@ export function updateMines(g: Game, dt: number): void {
   for (let i = 0; i < g.mines.length; i++) {
     const m = g.mines[i];
     m.t += dt;
-    if (m.t > M.arm && (m.t > M.fuse || targetsIn(g, m.u, m.v, M.trigger).length > 0)) {
+    if (m.t > M.arm && (m.t > M.fuse || targetsIn(g, m.u, m.v, M.radius[m.kind] * M.triggerK).length > 0)) {
       detonate(g, m);
       continue;
     }

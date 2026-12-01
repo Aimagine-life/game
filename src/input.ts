@@ -12,6 +12,9 @@ export class Input {
   /** Переопределение из dev-хука (бот). */
   forced: { x: number; y: number } | null = null;
   touchUsed = false;
+  /** перемещение и отпускание любого указателя (прокрутка карты) */
+  onMove: ((x: number, y: number) => void) | null = null;
+  onUp: ((x: number, y: number) => void) | null = null;
 
   constructor(
     el: HTMLElement,
@@ -35,11 +38,13 @@ export class Input {
       }
     });
     el.addEventListener('pointermove', (e) => {
+      this.onMove?.(e.clientX, e.clientY);
       if (!this.active || e.pointerId !== this.id) return;
       this.x = e.clientX;
       this.y = e.clientY;
     });
     const up = (e: PointerEvent): void => {
+      if (e.type === 'pointerup') this.onUp?.(e.clientX, e.clientY);
       if (e.pointerId !== this.id) return;
       this.active = false;
       this.id = -1;

@@ -71,3 +71,31 @@ export function coin(ctx: CanvasRenderingContext2D, x: number, y: number, r: num
   ctx.ellipse(x - r * 0.4, y - r * 0.42, r * 0.2, r * 0.12, -0.7, 0, Math.PI * 2);
   ctx.fill();
 }
+
+/** Плашка (скруглённый прямоугольник без обводки). */
+export function plate(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number, fill: string): void {
+  ctx.beginPath();
+  ctx.roundRect(x, y, w, h, r);
+  ctx.fillStyle = fill;
+  ctx.fill();
+}
+
+/** Кнопка: объёмная (тень снизу), с обводкой и белой надписью. */
+export function button(ctx: CanvasRenderingContext2D, cx: number, cy: number, w: number, h: number, label: string, fill: string, shade: string, pulse: number, size = 22): void {
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.scale(pulse, pulse);
+  ctx.beginPath();
+  ctx.roundRect(-w / 2, -h / 2 + 4, w, h, 16);
+  ctx.fillStyle = shade;
+  ctx.fill();
+  ctx.beginPath();
+  ctx.roundRect(-w / 2, -h / 2, w, h, 16);
+  ctx.fillStyle = fill;
+  ctx.fill();
+  ctx.lineWidth = 3.5;
+  ctx.strokeStyle = COLORS.outline;
+  ctx.stroke();
+  text(ctx, label, 0, 1, size, '#ffffff', { lw: 5 });
+  ctx.restore();
+}

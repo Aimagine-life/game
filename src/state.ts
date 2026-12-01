@@ -18,18 +18,12 @@ import { createCaches, updateCaches, type Cache } from './entities/caches';
 import { emptyPerks, type Choice, type Perks } from './entities/perks';
 import { createBoss, updateBoss, type Boss } from './entities/boss';
 import { updateMines, type Mine, type MineKind } from './entities/mines';
+import { infoView, seenKey, type InfoKey } from './onboard';
+import { sfx } from './audio';
 import { addXp, loadSave, metaBonus, starsFor, winCoins, loseCoins, writeSave, type LevelResult, type MetaBonus, type Save } from './meta';
 
-export type Phase = 'menu' | 'intro' | 'play' | 'cards' | 'won' | 'lost';
+export type Phase = 'menu' | 'intro' | 'play' | 'cards' | 'info' | 'won' | 'lost';
 
-const TIPS: Record<string, string> = {
-  shooter: 'Рыжая ель целится в тебя — уйди с красной метки!',
-  slammer: 'Фиолетовый дуб бьёт корнями — отойди от него!',
-  boomer: 'Взрывается и валит соседей! Держись подальше',
-  boss: 'Не стой у Дуба: красные метки — его удары!',
-  wall: 'Сзади ползёт Поросль. Не стой на месте!',
-  cache: 'Тайник! Прорубись к нему за бонусом',
-};
 
 export interface Game {
   level: LevelDef;
@@ -48,6 +42,9 @@ export interface Game {
   levelUps: number[];
   /** открытая панель на карте */
   panel: 'shop' | null;
+  /** прокрутка карты мира (px); < -1e5 — встать на текущий уровень */
+  mapScroll: number;
+  mapVel: number;
   seed: number;
   /** ГПСЧ геймплея (урон, криты) */
   rng: Rng;
@@ -72,7 +69,8 @@ export interface Game {
   // --- угрозы и карточки (прототип) ---
   stumps: Stump[];
   mines: Mine[];
-  mineCd: Record<MineKind, number>;
+  /** накопленные мины: целая часть — готовые, дробная — заполнение круга на кнопке */
+  mineCharge: Record<MineKind, number>;
   /** босс мира (на уровне с боссом) */
   boss: Boss | null;
   cones: Cone[];
@@ -85,11 +83,12 @@ export interface Game {
   /** «Ещё шанс» уже использован */
   revived: boolean;
   shake: number;
+  /** короткое напоминание над игрой (после окна-подсказки) */
   tip: { text: string; t: number } | null;
-  /** замедление времени (реальные секунды) — при первой встрече с атакой */
-  slowT: number;
-  tipsShown: Record<string, boolean>;
-  tipQueue: string[];
+  /** открытое окно-подсказка (игра на паузе) */
+  info: { key: InfoKey; t: number } | null;
+  /** новые вещи, встреченные за шаг: показ окна при первой встрече */
+  tipQueue: InfoKey[];
   money: number;
   moneyShown: number;
   moneyPop: number;
@@ -123,6 +122,8 @@ export function createGame(seed: number, W: number, H: number, level: LevelDef, 
     xpGiven: 0,
     levelUps: [],
     panel: null,
+    mapScroll: -1e9,
+    mapVel: 0,
     seed,
     rng: mulberry32(seed ^ 0x9e3779b9),
     fx: mulberry32(seed ^ 0x51ed270b),
@@ -144,7 +145,7 @@ export function createGame(seed: number, W: number, H: number, level: LevelDef, 
     chest: createChest(level),
     stumps: [],
     mines: [],
-    mineCd: { mineBlast: 0.5, mineFrost: 0.5, mineShock: 0.5, mineVoid: 0.5 },
+    mineCharge: { mineBlast: 0, mineFrost: 0, mineShock: 0, mineVoid: 0 },
     boss: null,
     cones: [],
     slams: [],
@@ -156,8 +157,7 @@ export function createGame(seed: number, W: number, H: number, level: LevelDef, 
     revived: false,
     shake: 0,
     tip: null,
-    slowT: 0,
-    tipsShown: {},
+    info: null,
     tipQueue: [],
     money: 0,
     moneyShown: 0,
@@ -240,6 +240,11 @@ function updateCamera(g: Game, dt: number): void {
 export function update(g: Game, dt: number): void {
   g.time += dt;
   if (g.phase === 'menu') {
+    // инерция прокрутки карты
+    if (Math.abs(g.mapVel) > 1) {
+      g.mapScroll += g.mapVel * dt;
+      g.mapVel *= Math.exp(-4 * dt);
+    } else g.mapVel = 0;
     // фон меню: камера медленно плывёт вдоль тропы
     g.cam.u = g.level.start.u + 200 + ((g.time * 22) % (g.level.length - 600));
     g.cam.v = 0;
@@ -256,6 +261,11 @@ export function update(g: Game, dt: number): void {
   if (g.phase === 'cards') {
     // Выбор карточки: мир на паузе.
     if (g.choice) g.choice.t += dt;
+    return;
+  }
+  if (g.phase === 'info') {
+    // Окно-подсказка: мир на паузе.
+    if (g.info) g.info.t += dt;
     return;
   }
   if (g.phase === 'lost') {
@@ -331,14 +341,28 @@ function updateTips(g: Game, dt: number): void {
     g.tip.t += dt;
     if (g.tip.t > 3.4) g.tip = null;
   }
-  for (const key of g.tipQueue) {
-    if (g.tip || g.tipsShown[key]) continue;
-    g.tipsShown[key] = true;
-    g.tip = { text: TIPS[key], t: 0 };
-    // первая встреча с атакой: на секунду замедляем время, чтобы успеть прочитать и увидеть метку
-    if (key === 'shooter' || key === 'slammer' || key === 'boomer') g.slowT = 1.3;
-  }
+  if (!g.tipQueue.length) return;
+  const seen = g.save.seen;
+  const fresh = g.tipQueue.filter((k, i, a) => a.indexOf(k) === i && !seen.includes(seenKey(g.level, k)));
   g.tipQueue.length = 0;
+  // в рекламном демо окон нет; одно окно за раз, остальное покажется при следующей встрече
+  if (!fresh.length || g.phase !== 'play' || g.hero.dead || g.level.heroHp === null) return;
+  const key = fresh[0];
+  seen.push(seenKey(g.level, key));
+  writeSave(g.save);
+  g.info = { key, t: 0 };
+  g.phase = 'info';
+  g.tip = null;
+  sfx.card();
+}
+
+/** Закрыть окно-подсказку: игра продолжается, над ней короткое напоминание. */
+export function closeInfo(g: Game): void {
+  if (g.phase !== 'info' || !g.info) return;
+  g.tip = { text: infoView(g.level, g.info.key).short, t: 0 };
+  g.info = null;
+  g.phase = 'play';
+  g.hero.inv = Math.max(g.hero.inv, 0.4);
 }
 
 /** «Ещё шанс» после поражения (в полной игре — за просмотр рекламы). */

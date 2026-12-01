@@ -49,6 +49,8 @@ export class Renderer {
     shopBtn: null,
     shopRows: [],
     shopClose: null,
+    info: null,
+    mines: [],
   };
   private items: Item[] = [];
   private pool: Item[] = [];

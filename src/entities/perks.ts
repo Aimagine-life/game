@@ -49,10 +49,10 @@ export const CARDS: Record<CardId, CardDef> = {
   bark: { title: 'Щит из коры', desc: 'Блокирует один удар раз в 6 с', power: false, color: '#c89a5a' },
   heavy: { title: 'Тяжёлые пули', desc: '+35% урона пуль', power: false, color: '#ff5a8a' },
   sap: { title: 'Сок жизни', desc: 'Каждое срубленное дерево лечит 3', power: false, color: '#9be07a' },
-  mineBlast: { title: 'Мины', desc: 'Бобёр оставляет мины: взрыв по площади', power: false, color: '#ff7a3d' },
-  mineFrost: { title: 'Ледяные мины', desc: 'Замораживают: деревья не атакуют, пни ползут', power: false, color: '#7ad8ff' },
-  mineShock: { title: 'Шоковые мины', desc: 'Парализуют врагов на 3 с', power: false, color: '#ffe14a' },
-  mineVoid: { title: 'Испаритель', desc: 'Редкая мина: стирает обычные деревья рядом', power: false, color: '#c77dff' },
+  mineBlast: { title: 'Мины', desc: 'Кнопка мины: взрыв по площади', power: false, color: '#ff7a3d' },
+  mineFrost: { title: 'Ледяные мины', desc: 'Замораживают: деревья не атакуют, пни стоят', power: false, color: '#7ad8ff' },
+  mineShock: { title: 'Шоковые мины', desc: 'Парализуют врагов вокруг на 3 с', power: false, color: '#ffe14a' },
+  mineVoid: { title: 'Испаритель', desc: 'Редкая мина: стирает деревья вокруг', power: false, color: '#c77dff' },
 };
 
 export const PERK_IDS: PerkId[] = [
@@ -150,6 +150,11 @@ export function applyCard(g: Game, id: CardId, station: number): void {
     addAlly(g, station >= 0 ? stationCap(g, station) : 1, h.u - 30, h.v);
   } else {
     g.perks[id]++;
+    if (id === 'mineBlast' || id === 'mineFrost' || id === 'mineShock' || id === 'mineVoid') {
+      // первая мина готова сразу, чтобы попробовать кнопку
+      g.mineCharge[id] = Math.max(g.mineCharge[id], 1);
+      g.tipQueue.push('mines');
+    }
     if (id === 'hide') {
       h.maxHp += CFG.perks.hide;
       h.hp = h.maxHp;

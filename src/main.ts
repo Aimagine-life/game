@@ -1,7 +1,8 @@
 import { CFG } from './config';
-import { createGame, revive, skipIntro, update, type Game } from './state';
+import { closeInfo, createGame, revive, skipIntro, update, type Game } from './state';
 import { LEVELS, DEMO, WORLD1, type LevelDef } from './levels';
 import { choose } from './entities/perks';
+import { dropMine, MINE_KINDS } from './entities/mines';
 import { buyUpgrade, loadSave, unlocked } from './meta';
 import { Input } from './input';
 import { Renderer } from './render/renderer';
@@ -67,27 +68,9 @@ const input = new Input(
       return true;
     }
     if (g.phase === 'menu') {
-      if (g.panel === 'shop') {
-        for (const row of ui.shopRows) {
-          if (hit(row.r, x, y)) {
-            if (buyUpgrade(g.save, row.id)) sfx.purchase();
-            return true;
-          }
-        }
-        if (hit(ui.shopClose, x, y)) g.panel = null;
-        return true;
-      }
-      if (hit(ui.shopBtn, x, y)) {
-        g.panel = 'shop';
-        sfx.card();
-        return true;
-      }
-      for (const lv of ui.levels) {
-        if (hit(lv.r, x, y)) {
-          restart(g.seed, LEVELS[lv.id]);
-          return true;
-        }
-      }
+      // на карте тап срабатывает при отпускании, а ведение пальцем прокручивает путь
+      drag = { x0: x, y0: y, y, t: performance.now(), moved: false };
+      g.mapVel = 0;
       return true;
     }
     if (g.phase === 'intro') {
@@ -112,10 +95,100 @@ const input = new Input(
       });
       return true;
     }
+    if (g.phase === 'info') {
+      if (hit(ui.info, x, y)) closeInfo(g);
+      return true;
+    }
+    if (g.phase === 'play') {
+      // кнопки мин: тап ставит мину, джойстик при этом не начинается
+      for (const b of ui.mines) {
+        if (hit(b.r, x, y)) {
+          dropMine(g, b.kind);
+          return true;
+        }
+      }
+    }
     return false;
   },
   () => sfx.unlock(),
 );
+
+/** Тап по карте мира или мастерской. */
+function menuTap(x: number, y: number): void {
+  const ui = renderer.ui;
+  if (g.panel === 'shop') {
+    for (const row of ui.shopRows) {
+      if (hit(row.r, x, y)) {
+        if (buyUpgrade(g.save, row.id)) sfx.purchase();
+        return;
+      }
+    }
+    if (hit(ui.shopClose, x, y)) g.panel = null;
+    return;
+  }
+  if (hit(ui.shopBtn, x, y)) {
+    g.panel = 'shop';
+    sfx.card();
+    return;
+  }
+  for (const lv of ui.levels) {
+    if (hit(lv.r, x, y)) {
+      restart(g.seed, LEVELS[lv.id]);
+      return;
+    }
+  }
+}
+
+let drag: { x0: number; y0: number; y: number; t: number; moved: boolean } | null = null;
+input.onMove = (_x, y) => {
+  if (!drag || g.phase !== 'menu' || g.panel) return;
+  const dy = y - drag.y;
+  const now = performance.now();
+  if (!drag.moved && Math.abs(y - drag.y0) > 10) drag.moved = true;
+  if (drag.moved) {
+    g.mapScroll -= dy;
+    const dt = Math.max(1, now - drag.t) / 1000;
+    g.mapVel = g.mapVel * 0.6 + (-dy / dt) * 0.4;
+  }
+  drag.y = y;
+  drag.t = now;
+};
+input.onUp = (x, y) => {
+  if (!drag) return;
+  const d = drag;
+  drag = null;
+  if (g.phase !== 'menu') return;
+  if (!d.moved) menuTap(x, y);
+  else if (performance.now() - d.t > 120) g.mapVel = 0; // палец остановился — без инерции
+};
+canvas.addEventListener(
+  'wheel',
+  (e) => {
+    if (g.phase !== 'menu' || g.panel) return;
+    e.preventDefault();
+    g.mapScroll += e.deltaY;
+    g.mapVel = 0;
+  },
+  { passive: false },
+);
+
+// клавиатура: пробел/E — первая готовая мина, 1–4 — мина своего вида, Enter — закрыть окно-подсказку
+window.addEventListener('keydown', (e) => {
+  if (g.phase === 'info' && (e.code === 'Enter' || e.code === 'Space') && g.info && g.info.t > 0.3) {
+    closeInfo(g);
+    e.preventDefault();
+    return;
+  }
+  if (g.phase !== 'play') return;
+  if (e.code === 'Space' || e.code === 'KeyE') {
+    dropMine(g);
+    e.preventDefault();
+  } else if (/^Digit[1-4]$/.test(e.code)) {
+    const owned = MINE_KINDS.filter((k) => g.perks[k] > 0);
+    const k = owned[Number(e.code.slice(5)) - 1];
+    if (k) dropMine(g, k);
+  }
+});
 
 window.addEventListener('resize', resize);
 window.addEventListener('orientationchange', resize);
@@ -130,14 +203,13 @@ function frame(now: number): void {
   if (!paused) {
     if (dt > CFG.maxFrameDt) dt = CFG.maxFrameDt;
     if (dt < 0) dt = 0;
-    // замедление при первой встрече с атакой (идёт в реальном времени)
-    const scale = g.slowT > 0 && g.phase === 'play' ? 0.3 : 1;
-    if (g.slowT > 0) g.slowT = Math.max(0, g.slowT - dt);
-    acc += dt * scale;
+    acc += dt;
     const v = input.vector();
     g.move.x = v.x;
     g.move.y = v.y;
     if (g.phase === 'intro' && input.anyKey()) skipIntro(g);
+    // стрелки/WASD листают карту мира
+    if (g.phase === 'menu' && !g.panel && v.y) g.mapScroll += v.y * 700 * dt;
     while (acc >= CFG.step) {
       update(g, CFG.step);
       acc -= CFG.step;

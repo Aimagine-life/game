@@ -52,6 +52,9 @@ const metaFor = (n) => ({
   upg: { hp: Math.floor((n - 1) / 2), dmg: Math.floor((n - 1) / 2), rate: Math.floor((n - 1) / 3), speed: 0, cash: Math.floor((n - 1) / 4) },
 });
 
+/** Все окна-подсказки уже показаны (для тестов, где пауза помешала бы). */
+const ALL_SEEN = ['shooter', 'slammer', 'spawner', 'boomer', 'wall', 'cache', 'mines', 'boss:Корневой Страж', 'boss:Гнилой Дуб'];
+
 const browser = await chromium.launch();
 
 // ---------- 1. Ввод на уровне: карточки и «Ещё шанс» ----------
@@ -60,8 +63,50 @@ console.log('Ввод на уровне');
   const { page, errors } = await open(browser, '?level=w1-6');
   await page.waitForTimeout(300);
   await page.mouse.click(195, 500); // пропустить интро
+  // онбординг: новый враг — пауза и окно с картинкой
   await page.evaluate(() => {
     const G = window.__game;
+    if (G.g.phase === 'info') G.closeInfo();
+    G.g.save.seen = [];
+    G.g.tipQueue.push('shooter');
+  });
+  await page.waitForFunction(() => window.__game.ui().info !== null, null, { timeout: 5000 });
+  const p0 = await page.evaluate(() => ({ phase: window.__game.g.phase, t: window.__game.g.playTime }));
+  await page.waitForTimeout(300);
+  const p1 = await page.evaluate(() => window.__game.g.playTime);
+  check('новый враг: игра на паузе, окно-подсказка', p0.phase === 'info' && p1 === p0.t);
+  await tap(page, () => window.__game.ui().info);
+  const p2 = await page.evaluate(() => ({ phase: window.__game.g.phase, seen: window.__game.g.save.seen, tip: !!window.__game.g.tip }));
+  await page.evaluate(() => window.__game.g.tipQueue.push('shooter'));
+  await page.waitForTimeout(150);
+  const p3 = await page.evaluate(() => window.__game.g.phase);
+  check('«Понятно» закрывает окно, второй раз не показывается', p2.phase === 'play' && p2.seen.includes('shooter') && p2.tip && p3 === 'play');
+  await page.evaluate((all) => {
+    window.__game.g.save.seen = all.slice();
+  }, ALL_SEEN);
+  // кнопка мины: не готова — ничего; готова — мина под бобром
+  await page.evaluate(() => {
+    const g = window.__game.g;
+    g.perks.mineBlast = 1;
+    g.mineCharge.mineBlast = 0.2;
+  });
+  await page.waitForFunction(() => window.__game.ui().mines.length === 1, null, { timeout: 3000 });
+  await tap(page, () => window.__game.ui().mines[0].r);
+  const m0 = await page.evaluate(() => window.__game.g.mines.length);
+  await page.evaluate(() => {
+    window.__game.g.mineCharge.mineBlast = 1.5;
+  });
+  await tap(page, () => window.__game.ui().mines[0].r);
+  const m1 = await page.evaluate(() => {
+    const g = window.__game.g;
+    const m = g.mines[0];
+    return { n: g.mines.length, ch: g.mineCharge.mineBlast, d: m ? Math.hypot(m.u - g.hero.u, m.v - g.hero.v) : -1, joy: window.__game.input.active };
+  });
+  check('кнопка мины: пока круг не полон — нет, полон — мина под бобром', m0 === 0 && m1.n === 1 && m1.ch < 1 && m1.d < 12 && !m1.joy, JSON.stringify(m1));
+  await page.evaluate(() => {
+    const G = window.__game;
+    G.g.perks.mineBlast = 0;
+    G.g.mines.length = 0;
     G.give(600);
     const p = G.g.stations[0].pads[0];
     G.teleport(p.u, p.v);
@@ -93,11 +138,12 @@ console.log('Карта мира и мастерская');
   await page.waitForTimeout(200);
   const nodes = await page.evaluate(() => window.__game.ui().levels.map((l) => l.id));
   check('на карте открыт только первый уровень', nodes.length === 1 && nodes[0] === 'w1-1', nodes.join(','));
-  // монеты для мастерской
-  await page.evaluate(() => {
+  // монеты для мастерской; окна-подсказки уже видены, чтобы быстрая победа не вставала на паузу
+  await page.evaluate((all) => {
     const g = window.__game.g;
     g.save.coins = 200;
-  });
+    g.save.seen = all.slice();
+  }, ALL_SEEN);
   await tap(page, () => window.__game.ui().shopBtn);
   const before = await page.evaluate(() => ({ c: window.__game.g.save.coins, hp: window.__game.g.save.upg.hp }));
   await tap(page, () => window.__game.ui().shopRows.find((r) => r.id === 'hp').r);
@@ -187,6 +233,7 @@ const runBot = async (page, level, profile, seed, meta, shots = null) => {
           cards: g.phase === 'cards' && g.choice && g.choice.t > 0.6,
           boss: !!g.boss && g.boss.active && g.slams.some((x) => x.tree === g.boss && x.t > 0.5),
           mine: g.mines.length > 0 && g.trees.some((t) => t.frozenT > 1 || t.stunT > 1),
+          info: g.phase === 'info' && g.info.t > 0.5,
           won: g.phase === 'won' && g.winT > 1.6,
         };
       });
@@ -202,6 +249,10 @@ const runBot = async (page, level, profile, seed, meta, shots = null) => {
     await page.evaluate(
       ({ profile, frames, wait }) => {
         const g = window.__game.g;
+        if (wait && g.phase === 'info' && g.info.t < 0.7) {
+          window.__game.step(12);
+          return;
+        }
         if (wait && g.phase === 'cards' && g.choice.t < 0.7) {
           window.__game.step(12);
           return;
@@ -275,12 +326,13 @@ console.log('Скриншоты');
   });
   await page.screenshot({ path: path.join(outDir, 'm2-shop.png') });
   console.log('    скриншот: tests/out/m1-map.png, m2-shop.png');
-  await runBot(page, 'w1-6', 'skilled', 20261201, metaFor(6), { tele: 'p2-telegraph', cards: 'p3-cards' });
+  await runBot(page, 'w1-6', 'skilled', 20261201, metaFor(6), { info: 'p9-info', tele: 'p2-telegraph', cards: 'p3-cards' });
   // мины: выдаём ледяную мину, чтобы показать заморозку
   await page.evaluate(() => {
     const G = window.__game;
     G.restart(7, 'w1-9');
     G.skipIntro();
+    G.g.save.seen = ['shooter', 'slammer', 'spawner', 'boomer', 'wall', 'cache', 'mines'];
     G.g.perks.mineFrost = 2;
     G.g.perks.mineBlast = 1;
     window.__pb = undefined;
@@ -295,7 +347,17 @@ console.log('Скриншоты');
   }
   await page.evaluate(() => window.__game.render());
   await page.screenshot({ path: path.join(outDir, 'p7-mines.png') });
-  console.log('    скриншот: tests/out/p7-mines.png');
+  // окно о минах (новое умение)
+  await page.evaluate(() => {
+    const G = window.__game;
+    G.g.save.seen = G.g.save.seen.filter((k) => k !== 'mines');
+    G.g.tipQueue.push('mines');
+    G.step(70);
+    G.render();
+  });
+  await page.screenshot({ path: path.join(outDir, 'p10-mines-info.png') });
+  await page.evaluate(() => window.__game.closeInfo());
+  console.log('    скриншот: tests/out/p7-mines.png, p10-mines-info.png');
   await runBot(page, 'w1-15', 'skilled', 20261201, metaFor(15), { boss: 'p8-boss', won: 'p5-win' });
   check('нет ошибок в консоли', errors.length === 0, errors.join(' | '));
   await page.close();

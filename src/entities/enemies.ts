@@ -173,7 +173,10 @@ export function updateEnemies(g: Game, dt: number): void {
     } else if (t.kind === K_SPAWNER && d < E.spawner.range) {
       let alive = 0;
       for (const s of g.stumps) if (s.spawner === t && s.state === ALIVE) alive++;
-      if (alive < E.spawner.maxAlive) spawnStump(g, t);
+      if (alive < E.spawner.maxAlive) {
+        spawnStump(g, t);
+        g.tipQueue.push('spawner');
+      }
       t.atkT = E.spawner.cd;
     }
   }

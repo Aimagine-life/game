@@ -2,7 +2,8 @@
 // вызов стоит за `if (__DEV_HOOK__)`, который в проде заменяется на false.
 import { CFG } from './config';
 import { scrX, scrY } from './proj';
-import { skipIntro, hintTarget, revive, type Game } from './state';
+import { skipIntro, hintTarget, revive, closeInfo, type Game } from './state';
+import { dropMine, type MineKind } from './entities/mines';
 import { choose } from './entities/perks';
 import type { Input } from './input';
 import type { UiRects } from './render/hud';
@@ -25,6 +26,8 @@ export function installDevHook(api: DevApi): void {
     get g(): Game {
       return api.game();
     },
+    /** Ввод (джойстик): active — палец ведёт бобра. */
+    input: api.input,
     /** Перезапуск: сид и уровень ('demo' | 'proto'), по умолчанию текущие. */
     restart: (seed?: number, level?: string) => api.restart(seed, level),
     /** Выбрать карточку i в окне выбора. */
@@ -32,6 +35,10 @@ export function installDevHook(api: DevApi): void {
     /** Открыть карту мира. */
     map: () => api.goMap(),
     revive: () => revive(api.game()),
+    /** Закрыть окно-подсказку («Понятно»). */
+    closeInfo: () => closeInfo(api.game()),
+    /** Поставить мину (как кнопка); без вида — первая готовая. */
+    mine: (kind?: MineKind) => dropMine(api.game(), kind),
     pause: (p = true) => api.setPaused(p),
     /** n шагов логики по CFG.step. */
     step: (n = 1) => api.step(n),

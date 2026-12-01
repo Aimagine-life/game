@@ -34,12 +34,14 @@ export interface Save {
   /** лучшие звёзды по уровням (0 — не пройден) */
   stars: Record<string, number>;
   upg: Record<UpgId, number>;
+  /** уже показанные окна-подсказки (враги, механики) */
+  seen: string[];
 }
 
 const KEY = 'lesoproryv.save.v1';
 
 function empty(): Save {
-  return { coins: 0, level: 1, xp: 0, stars: {}, upg: { hp: 0, dmg: 0, rate: 0, speed: 0, cash: 0 } };
+  return { coins: 0, level: 1, xp: 0, stars: {}, upg: { hp: 0, dmg: 0, rate: 0, speed: 0, cash: 0 }, seen: [] };
 }
 
 export function loadSave(): Save {
@@ -60,6 +62,7 @@ export function loadSave(): Save {
         if (typeof v === 'number') s.upg[u.id] = Math.max(0, Math.min(u.max, Math.floor(v)));
       }
     }
+    if (Array.isArray(d.seen)) s.seen = d.seen.filter((x): x is string => typeof x === 'string').slice(0, 64);
   } catch {
     /* хранилище недоступно */
   }
