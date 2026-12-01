@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Лесопрорыв</string>
+    <string name="title_activity_main">Лесопрорыв</string>
+    <string name="package_name">life.aimagine.lesoproryv</string>
+    <string name="custom_url_scheme">life.aimagine.lesoproryv</string>
+</resources>

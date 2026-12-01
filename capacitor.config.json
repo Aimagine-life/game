@@ -1,0 +1,8 @@
+{
+  "appId": "life.aimagine.lesoproryv",
+  "appName": "Лесопрорыв",
+  "webDir": "dist-proto",
+  "android": {
+    "backgroundColor": "#2e5a2b"
+  }
+}
