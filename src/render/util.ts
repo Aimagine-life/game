@@ -301,7 +301,7 @@ export function fitTextSize(ctx: CanvasRenderingContext2D, s: string, x: number,
 }
 
 /** Текст с толстой тёмной обводкой (мультяшный стиль). Подчиняется правилу fitTextSize. */
-export function text(ctx: CanvasRenderingContext2D, s: string, x: number, y: number, size0: number, fill: string, o: TextOpts = {}): number {
+export function text(ctx: CanvasRenderingContext2D, s: string, x: number, y: number, size0: number, fill: string | CanvasGradient, o: TextOpts = {}): number {
   const size = fitTextSize(ctx, s, x, size0, o);
   ctx.font = `${o.weight ?? 900} ${size}px ${FONT}`;
   ctx.textAlign = o.align ?? 'center';

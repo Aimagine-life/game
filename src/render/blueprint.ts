@@ -6,6 +6,14 @@ import { drawSilhouette } from './solid';
 
 /** Чертёж оружия id с центром (x, y); size — высота листа. После вызова transform холста — обычный (dpr). */
 export function blueprintIcon(ctx: CanvasRenderingContext2D, id: WeaponId, x: number, y: number, size: number, dpr: number): void {
+  blueprintSheet(ctx, x, y, size);
+  // оружие — белым силуэтом, как на настоящем чертеже
+  const w = size * 1.3;
+  drawSilhouette(ctx, dpr, `bp:${id}`, x, y + size * 0.03, w * 0.84, size * 0.78, (c, ww, hh) => drawWeaponIcon(c, id, LOOK_NEW, ww / 2, hh / 2, ww * 1.2, dpr, 0, 0), '#eef7ff');
+}
+
+/** Пустой лист чертежа (когда неизвестно, чьи чертежи: в превью наград). size — высота листа. */
+export function blueprintSheet(ctx: CanvasRenderingContext2D, x: number, y: number, size: number): void {
   const w = size * 1.3;
   const h = size;
   const fold = size * 0.24;
@@ -59,6 +67,4 @@ export function blueprintIcon(ctx: CanvasRenderingContext2D, id: WeaponId, x: nu
   ctx.fill();
   ctx.stroke();
   ctx.restore();
-  // оружие — белым силуэтом, как на настоящем чертеже
-  drawSilhouette(ctx, dpr, `bp:${id}`, x, y + size * 0.03, w * 0.84, h * 0.78, (c, ww, hh) => drawWeaponIcon(c, id, LOOK_NEW, ww / 2, hh / 2, ww * 1.2, dpr, 0, 0), '#eef7ff');
 }

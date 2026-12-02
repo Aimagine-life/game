@@ -1,6 +1,7 @@
 // Набор для панелей интерфейса: зоны нажатия и общие детали (окно, кнопки, значки валют, строка награды).
 // Правило (docs/architecture.md): панель рисует себя и тут же регистрирует свои зоны через zone().
 // Обработчик нажатия лежит рядом с рисунком — отдельного списка прямоугольников и разбора тапов панель не заводит.
+import { blueprintSheet } from '../render/blueprint';
 import { COLORS, FONT } from '../config';
 import { WEAPONS } from '../arsenal';
 import { GADGET_BY_ID } from '../content/gadgets';
@@ -296,12 +297,15 @@ export function progressBar(ctx: CanvasRenderingContext2D, x: number, y: number,
  * Возвращает высоту строки.
  */
 export function rewardRow(ctx: CanvasRenderingContext2D, r: Reward, cx: number, y: number, size: number, maxW: number, ink: string = COLORS.outline): number {
-  const parts: { icon: 'coin' | 'amber' | null; s: string }[] = [];
+  const parts: { icon: 'coin' | 'amber' | 'bp' | null; s: string }[] = [];
   if (r.coins) parts.push({ icon: 'coin', s: fmt(r.coins) });
   if (r.amber) parts.push({ icon: 'amber', s: fmt(r.amber) });
   if (r.weapon) parts.push({ icon: null, s: WEAPONS[r.weapon].short });
   for (const id of r.gadgets ?? []) parts.push({ icon: null, s: GADGET_BY_ID[id]?.name ?? id });
   if (r.premium) parts.push({ icon: null, s: 'Премиум' });
+  // чертежи: в превью неизвестно, чьи выпадут, поэтому только число
+  const bp = (r.bpAny ?? 0) + Object.values(r.bp ?? {}).reduce((a, n) => a + (n ?? 0), 0);
+  if (bp > 0) parts.push({ icon: 'bp', s: fmt(bp) });
   if (!parts.length) return 0;
   let fs = size;
   const measure = (): number => {
@@ -317,6 +321,7 @@ export function rewardRow(ctx: CanvasRenderingContext2D, r: Reward, cx: number, 
   for (const p of parts) {
     if (p.icon === 'coin') coin(ctx, x + fs * 0.5, y, fs * 0.5);
     else if (p.icon === 'amber') amberIcon(ctx, x + fs * 0.5, y, fs * 0.55);
+    else if (p.icon === 'bp') blueprintSheet(ctx, x + fs * 0.5, y, fs * 0.8);
     if (p.icon) x += fs * 1.3;
     ctx.font = `900 ${fs}px ${FONT}`;
     const w = ctx.measureText(p.s).width;

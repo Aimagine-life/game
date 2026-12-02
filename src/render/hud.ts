@@ -584,6 +584,7 @@ function drawWinCard(ctx: CanvasRenderingContext2D, g: Game, ui: UiRects, dpr: n
           ['Пройдено', `${fmt(runMeters(g))} м`, false],
           ['Рекорд', `${fmt(g.save.stat.zenBest ?? 0)} м`, false],
           ['Срублено деревьев', fmt(g.stats.trees), false],
+          ...bpRow(g),
         ]
       : [
         ['Время', fmtTime(g.stats.time), false],
@@ -719,7 +720,8 @@ function drawLoseCard(ctx: CanvasRenderingContext2D, g: Game, ui: UiRects, W: nu
   const ups = g.result?.levelUps.length ?? 0;
   // в игре «Ещё шанс» — кнопка за ролик: главная, выше остальных
   const adRevive = canRevive && isGame(g);
-  const lootRows = isGame(g) ? lootRow(g) : [];
+  // клады и чертежи за забег: чертежи за поражение уже в мастерской, их видно здесь
+  const lootRows = isGame(g) ? [...lootRow(g), ...bpRow(g)] : [];
   const ch = (canRevive ? 330 : 270) + lootRows.length * 32 + (adRevive ? AD_H - 52 : 0) + (buyout ? BUYOUT_H + 10 : 0) + (coins > 0 ? 34 : 0) + (ups ? LEVELUP_H + 14 : 0);
   const s = easeOutBack(k);
   const cx = W / 2;
@@ -960,13 +962,7 @@ function drawMap(ctx: CanvasRenderingContext2D, g: Game, ui: UiRects, W: number,
       ctx.stroke();
       // в той стороне есть мир с готовым сундуком звёзд — значок на стрелке
       if (WORLDS.some((w, j) => (j - wi) * dir > 0 && worldUnlocked(sv, w) && chestReady(sv, w))) {
-        ctx.beginPath();
-        ctx.arc(ax + 13, 79, 6.5, 0, Math.PI * 2);
-        ctx.fillStyle = '#ff5a4a';
-        ctx.fill();
-        ctx.lineWidth = UI_LINE;
-        ctx.strokeStyle = COLORS.outline;
-        ctx.stroke();
+        redBadge(ctx, ax + 13, 79, t, 7);
       }
       zone(dir < 0 ? 'map.world.prev' : 'map.world.next', r, () => mapActions.showWorld(wi + dir));
     }

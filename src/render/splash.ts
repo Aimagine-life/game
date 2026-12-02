@@ -2,14 +2,14 @@
 // деревья, купюры и монеты; сверху логотип, снизу полоска загрузки и смешная строка состояния.
 // Показывается при запуске игры (не в рекламном демо), пока прогреваются спрайты; тап после первой секунды
 // пропускает. Состояние — в splash; отрисовка — drawSplash() поверх всего кадра.
-import { COLORS, FONT } from '../config';
+import { COLORS } from '../config';
 import { trimRank, weaponLook } from '../arsenal';
 import { createHero } from '../entities/hero';
 import type { Game } from '../state';
 import { zone } from '../ui/kit';
 import { drawHero } from './characters';
 import { drawBill, type SpriteBank } from './sprites';
-import { coin, text } from './util';
+import { coin, drawFlat, text } from './util';
 
 /** Сколько длится загрузка, с: столько хватает на прогрев спрайтов и чтобы игрок рассмотрел арт. */
 const LOAD_SEC = 2.6;
@@ -84,9 +84,19 @@ export function drawSplash(ctx: CanvasRenderingContext2D, g: Game, bank: SpriteB
     splash.active = false;
     return;
   }
+  // уход — одним слоем (правило 4): иначе бобёр и деревья просвечивают сами сквозь себя
+  if (outK > 0) drawFlat(ctx, dpr, { x: 0, y: 0, w: W, h: H }, 1 - outK, (c) => paint(c, g, bank, W, H, dpr, t));
+  else paint(ctx, g, bank, W, H, dpr, t);
+  // весь экран — одна зона: после первой секунды тап начинает игру, до неё просто поглощается
+  zone('splash', { x: 0, y: 0, w: W, h: H }, () => {
+    if (splash.t0 && clock() - splash.t0 > SKIP_AFTER) finish();
+  });
+}
+
+/** Сам кадр экрана загрузки, непрозрачно; t — секунды с начала. */
+function paint(ctx: CanvasRenderingContext2D, g: Game, bank: SpriteBank, W: number, H: number, dpr: number, t: number): void {
   ctx.save();
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  ctx.globalAlpha = 1 - outK;
 
   // --- небо на закате ---
   const sky = ctx.createLinearGradient(0, 0, 0, H);
@@ -182,7 +192,6 @@ export function drawSplash(ctx: CanvasRenderingContext2D, g: Game, bank: SpriteB
     const bob = Math.sin(t * 3) * 4 * S;
     drawHero(ctx, h, cx - 14 * S, H * 0.7 + bob, 2.9 * S, dpr, t);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.globalAlpha = 1 - outK;
   }
 
   // --- лес на переднем плане: тёмные силуэты по нижнему краю ---
@@ -216,19 +225,11 @@ export function drawSplash(ctx: CanvasRenderingContext2D, g: Game, bank: SpriteB
     ctx.scale(k, k);
     ctx.rotate(-0.04);
     const size = Math.min(58, W / 6.6);
-    ctx.font = `900 ${size}px ${FONT}`;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.lineJoin = 'round';
-    ctx.lineWidth = size * 0.26;
-    ctx.strokeStyle = COLORS.outline;
-    ctx.strokeText('ЛЕСОПРОРЫВ', 0, 0);
     const lg = ctx.createLinearGradient(0, -size / 2, 0, size / 2);
     lg.addColorStop(0, '#fff3a0');
     lg.addColorStop(0.55, '#ffc93a');
     lg.addColorStop(1, '#ff8a1e');
-    ctx.fillStyle = lg;
-    ctx.fillText('ЛЕСОПРОРЫВ', 0, 0);
+    text(ctx, 'ЛЕСОПРОРЫВ', 0, 0, size, lg, { lw: size * 0.26, maxW: W - 32 });
     ctx.restore();
     // лента под логотипом
     const rw = Math.min(260, W - 80);
@@ -270,9 +271,4 @@ export function drawSplash(ctx: CanvasRenderingContext2D, g: Game, bank: SpriteB
     if (t > SKIP_AFTER) text(ctx, 'коснись, чтобы начать', cx, by + 26, 11.5, 'rgba(255,255,255,0.75)', { stroke: null, weight: 700, maxW: W - 40 });
   }
   ctx.restore();
-
-  // весь экран — одна зона: после первой секунды тап начинает игру, до неё просто поглощается
-  zone('splash', { x: 0, y: 0, w: W, h: H }, () => {
-    if (splash.t0 && clock() - splash.t0 > SKIP_AFTER) finish();
-  });
 }
