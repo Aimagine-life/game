@@ -211,37 +211,47 @@ function drawArsenal(ctx: CanvasRenderingContext2D, g: Game, ui: UiRects, x0: nu
   groundEllipse(ctx, bx, by, 44);
   ctx.fillStyle = '#b6d896';
   ctx.fill();
-  const tier = Math.floor(t / 1.5) % TIERS;
-  const h = createHero(g.level, st.sel, owned ? trimRank(lvl) : 0);
-  h.level = tier;
-  h.aimX = 1;
-  h.aimY = -0.1;
-  h.spin = t * 6;
-  const ph = t % 1.1;
-  if (ph < 0.1) {
-    h.recoil = 1 - ph / 0.1;
-    h.flashT = 0.05 * (1 - ph / 0.1);
-  }
   // самое длинное оружие на старшей ступени дотягивается до TEXT_X — название начинается правее
   const TEXT_X = 196;
-  ctx.save();
-  ctx.beginPath();
-  ctx.rect(px, top, TEXT_X - 6, bandH + 6);
-  ctx.clip();
-  drawHero(ctx, h, bx - 8, by, 1.5, dpr, t);
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  ctx.restore();
-  // ступени, которые оружие проходит на уровне
-  for (let i = 0; i < TIERS; i++) {
-    ctx.beginPath();
-    ctx.arc(bx - 18 + i * 12, top + bandH + 1, i === tier ? 4 : 2.6, 0, Math.PI * 2);
-    ctx.fillStyle = i === tier ? def.colors[i] : '#a9c48c';
-    ctx.fill();
-    if (i === tier) {
-      ctx.lineWidth = 1.6;
-      ctx.strokeStyle = COLORS.outline;
-      ctx.stroke();
+  const tier = Math.floor(t / 1.5) % TIERS;
+  if (owned) {
+    const h = createHero(g.level, st.sel, trimRank(lvl));
+    h.level = tier;
+    h.aimX = 1;
+    h.aimY = -0.1;
+    h.spin = t * 6;
+    const ph = t % 1.1;
+    if (ph < 0.1) {
+      h.recoil = 1 - ph / 0.1;
+      h.flashT = 0.05 * (1 - ph / 0.1);
     }
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(px, top, TEXT_X - 6, bandH + 6);
+    ctx.clip();
+    drawHero(ctx, h, bx - 8, by, 1.5, dpr, t);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.restore();
+    // ступени, которые оружие проходит на уровне
+    for (let i = 0; i < TIERS; i++) {
+      ctx.beginPath();
+      ctx.arc(bx - 18 + i * 12, top + bandH + 1, i === tier ? 4 : 2.6, 0, Math.PI * 2);
+      ctx.fillStyle = i === tier ? def.colors[i] : '#a9c48c';
+      ctx.fill();
+      if (i === tier) {
+        ctx.lineWidth = 1.6;
+        ctx.strokeStyle = COLORS.outline;
+        ctx.stroke();
+      }
+    }
+  } else {
+    // закрытое оружие — интрига: только силуэт и знак вопроса, вид и ступени откроются после покупки
+    const sw = TEXT_X - 30;
+    const cy = top + bandH / 2 + 4;
+    drawFlat(ctx, dpr, { x: px + 8, y: top + 6, w: sw + 8, h: bandH - 4 }, 1, (c, ox, oy) => drawWeaponIcon(c, st.sel, 0, px + 12 + sw / 2 - ox, cy - oy, sw, dpr, 0, 0), '#9fb48a');
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const bob = Math.sin(t * 2.4) * 2;
+    text(ctx, '?', px + 12 + sw / 2, cy + bob, 44, '#ffffff', { lw: 7, maxW: 60 });
   }
 
   const tx = px + TEXT_X;
@@ -255,8 +265,10 @@ function drawArsenal(ctx: CanvasRenderingContext2D, g: Game, ui: UiRects, x0: nu
   // название — до двух строк
   const nameLines = wrap(ctx, def.name, tw, 15.5, 900).slice(0, 2);
   nameLines.forEach((ln, i) => text(ctx, ln, tx, top + 46 + i * 18, 15.5, COLORS.outline, { align: 'left', stroke: null, maxW: tw }));
-  text(ctx, tierName(def, tier), tx, top + 46 + nameLines.length * 18, 11.5, '#8a6a3b', { align: 'left', stroke: null, weight: 800, maxW: tw });
-  text(ctx, 'так растёт на уровне', tx, top + 60 + nameLines.length * 18, 10, '#9aa888', { align: 'left', stroke: null, weight: 700, maxW: tw });
+  if (owned) {
+    text(ctx, tierName(def, tier), tx, top + 46 + nameLines.length * 18, 11.5, '#8a6a3b', { align: 'left', stroke: null, weight: 800, maxW: tw });
+    text(ctx, 'так растёт на уровне', tx, top + 60 + nameLines.length * 18, 10, '#9aa888', { align: 'left', stroke: null, weight: 700, maxW: tw });
+  } else text(ctx, 'вид откроется после покупки', tx, top + 46 + nameLines.length * 18, 10.5, '#9aa888', { align: 'left', stroke: null, weight: 700, maxW: tw });
 
   // шутка и «что делает» делят низ сцены: описание действия всегда помещается целиком
   const fx = px + 12;

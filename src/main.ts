@@ -22,6 +22,12 @@ let dpr = 1;
 let W = window.innerWidth;
 let H = window.innerHeight;
 const params = new URLSearchParams(location.search);
+/** Сид из адреса (?seed=) — для тестов и отладки; null — не задан. */
+const URL_SEED = ((): number | null => {
+  const n = parseInt(params.get('seed') ?? '', 10);
+  return Number.isFinite(n) ? n : null;
+})();
+
 // Карта мира: в сборке прототипа (или с ?menu=1), если уровень не задан явно в адресе.
 const MENU = __GAME__ && (params.get('menu') === '1' || (__DEFAULT_LEVEL__ !== 'demo' && !params.get('level')));
 let level: LevelDef = LEVELS[params.get('level') ?? __DEFAULT_LEVEL__] ?? DEMO;
@@ -32,12 +38,6 @@ if (MENU) {
 }
 let g: Game = createGame(seedFromUrl(), W, H, level, { menu: MENU, phase: MENU ? 'menu' : 'intro' });
 let paused = false;
-
-/** Сид из адреса (?seed=) — для тестов и отладки; null — не задан. */
-const URL_SEED = ((): number | null => {
-  const n = parseInt(params.get('seed') ?? '', 10);
-  return Number.isFinite(n) ? n : null;
-})();
 
 function seedFromUrl(): number {
   return URL_SEED ?? CFG.seed;

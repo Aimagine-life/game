@@ -14,6 +14,7 @@
     "test:bot": "vite build --mode test && node tests/bot.mjs",
     "test:proto": "vite build --mode test && node tests/proto.mjs",
     "test:music": "node tests/music.mjs",
+    "test:smoke": "npm run build && npm run build:proto && node tests/smoke.mjs",
     "test:weapons": "vite build --mode test && node tests/weapons.mjs",
     "test": "vite build --mode test && node tests/bot.mjs && node tests/proto.mjs && node tests/weapons.mjs",
     "check:dist": "node tests/check-dist.mjs"
