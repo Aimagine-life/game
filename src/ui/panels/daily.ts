@@ -4,7 +4,7 @@ import { COLORS } from '../../config';
 import { CALENDAR, CHEST_AMBER, claimDaily, dailyState } from '../../economy/daily';
 import { adOffer, requestAd } from '../../economy/ads';
 import { grant } from '../../economy/wallet';
-import { text } from '../../render/util';
+import { text, UI_LINE } from '../../render/util';
 import type { Game } from '../../state';
 import { fmtLeft, msToDayAfter } from '../../time';
 import { amberIcon, paragraph, rewardRow, sheet, uiBtn, type Frame, type Rect } from '../kit';
@@ -83,7 +83,7 @@ function drawChest(ctx: CanvasRenderingContext2D, x: number, y: number, w: numbe
   ctx.roundRect(x, by, w, bh, 6);
   ctx.fillStyle = '#9a5f2e';
   ctx.fill();
-  ctx.lineWidth = 3;
+  ctx.lineWidth = UI_LINE;
   ctx.strokeStyle = COLORS.outline;
   ctx.stroke();
   // шов между досками
@@ -112,7 +112,7 @@ function drawChest(ctx: CanvasRenderingContext2D, x: number, y: number, w: numbe
   ctx.lineTo(x, ly + h * 0.38);
   ctx.closePath();
   ctx.fillStyle = '#b06d34';
-  ctx.lineWidth = 3;
+  ctx.lineWidth = UI_LINE;
   ctx.strokeStyle = COLORS.outline;
   ctx.fill();
   ctx.stroke();
@@ -165,7 +165,7 @@ function drawChestBlock(f: Frame, g: Game, x: number, y: number, w: number, h: n
   ctx.roundRect(x, y, w, h, 16);
   ctx.fillStyle = '#f1e3c0';
   ctx.fill();
-  ctx.lineWidth = 2.5;
+  ctx.lineWidth = UI_LINE;
   ctx.strokeStyle = '#c9b58a';
   ctx.stroke();
   const offer = adOffer(g.save, 'chest');

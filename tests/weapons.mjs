@@ -115,11 +115,12 @@ check(
     .map(([id]) => id)
     .join(', '),
 );
+// позднее оружие сильнее раннего (класс оружия), поэтому и проходит быстрее: нижняя граница мягче
 check(
-  'ни одно оружие не проходит уровни втрое быстрее или вдвое медленнее Шишкострела',
-  Object.values(table).every((r) => !r.wins || (r.time > base.time * 0.35 && r.time < base.time * 2)),
+  'ни одно оружие не проходит уровни вчетверо быстрее или вдвое медленнее Шишкострела',
+  Object.values(table).every((r) => !r.wins || (r.time > base.time * 0.25 && r.time < base.time * 2)),
   Object.entries(table)
-    .filter(([, r]) => r.wins && !(r.time > base.time * 0.35 && r.time < base.time * 2))
+    .filter(([, r]) => r.wins && !(r.time > base.time * 0.25 && r.time < base.time * 2))
     .map(([id, r]) => `${id} ×${(r.time / base.time).toFixed(2)}`)
     .join(', '),
 );

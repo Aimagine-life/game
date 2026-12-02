@@ -19,7 +19,7 @@ import type { VolumeKind } from '../settings';
 import type { Input } from '../input';
 import { sfx } from '../audio';
 import { fmt, easeOutBack } from '../util';
-import { PRESS_SINK, button, coin, ctaPulse, isPressed, plate, pressTint, solidOrb, text } from './util';
+import { PRESS_SINK, button, coin, ctaPulse, isPressed, plate, pressTint, solidOrb, text, UI_LINE } from './util';
 import { drawBill, type SpriteBank } from './sprites';
 import { drawChest } from './characters';
 import { drawInfoCard, drawWaveButtons } from './info';
@@ -382,7 +382,7 @@ function ribbon(ctx: CanvasRenderingContext2D, cw: number, ch: number, label: st
   ctx.roundRect(-cw / 2 + 14, -ch / 2 + 14, cw - 28, 52, 16);
   ctx.fillStyle = color;
   ctx.fill();
-  ctx.lineWidth = 3;
+  ctx.lineWidth = UI_LINE + 0.5;
   ctx.strokeStyle = COLORS.outline;
   ctx.stroke();
   text(ctx, label, 0, -ch / 2 + 41, 28, '#ffffff', { lw: 6, maxW: cw - 52 });
@@ -527,7 +527,7 @@ function levelUpBanner(ctx: CanvasRenderingContext2D, g: Game, y: number, cw: nu
   ctx.arc(bx, y, 17, 0, Math.PI * 2);
   ctx.fillStyle = '#a8693a';
   ctx.fill();
-  ctx.lineWidth = 3;
+  ctx.lineWidth = UI_LINE + 0.5;
   ctx.strokeStyle = '#f4c430';
   ctx.stroke();
   text(ctx, String(lv), bx, y + 1, 17, '#ffffff', { lw: 4, maxW: 28 });
@@ -544,7 +544,7 @@ function levelBadge(ctx: CanvasRenderingContext2D, g: Game, x: number, y: number
   ctx.arc(x + 22, y + 22, 17, 0, Math.PI * 2);
   ctx.fillStyle = '#a8693a';
   ctx.fill();
-  ctx.lineWidth = 3;
+  ctx.lineWidth = UI_LINE + 0.5;
   ctx.strokeStyle = '#f4c430';
   ctx.stroke();
   text(ctx, String(sv.level), x + 22, y + 23, 17, '#ffffff', { lw: 4, maxW: 28 });
@@ -621,7 +621,7 @@ function drawWinCard(ctx: CanvasRenderingContext2D, g: Game, ui: UiRects, dpr: n
   ctx.restore();
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   card();
-  ctx.lineWidth = 4;
+  ctx.lineWidth = UI_LINE + 0.5;
   ctx.strokeStyle = COLORS.outline;
   ctx.stroke();
 
@@ -721,7 +721,7 @@ function drawLoseCard(ctx: CanvasRenderingContext2D, g: Game, ui: UiRects, W: nu
   ctx.roundRect(-cw / 2, -ch / 2, cw, ch, 24);
   ctx.fillStyle = '#fff6e0';
   ctx.fill();
-  ctx.lineWidth = 4;
+  ctx.lineWidth = UI_LINE + 0.5;
   ctx.strokeStyle = COLORS.outline;
   ctx.stroke();
   ribbon(ctx, cw, ch, 'Поражение', '#d9534a');
@@ -880,7 +880,7 @@ function drawMap(ctx: CanvasRenderingContext2D, g: Game, ui: UiRects, W: number,
     const stars = sv.stars[p.id] ?? 0;
     const isCur = p.id === current;
     const R = (boss ? 40 : 31) * (isCur ? 1 + Math.sin(t * 5) * 0.05 : 1);
-    solidOrb(ctx, p.x, y, R, !open ? '#7a7466' : stars > 0 ? '#58ad5a' : boss ? '#9a4ad0' : '#f0a03a', false, isCur ? 5 : 4, isCur ? '#ffe14a' : COLORS.outline);
+    solidOrb(ctx, p.x, y, R, !open ? '#7a7466' : stars > 0 ? '#58ad5a' : boss ? '#9a4ad0' : '#f0a03a', false, isCur ? 3.5 : UI_LINE, isCur ? '#ffe14a' : COLORS.outline);
     if (!open) {
       ctx.fillStyle = '#e6dfcf';
       ctx.beginPath();
@@ -973,7 +973,7 @@ function drawMap(ctx: CanvasRenderingContext2D, g: Game, ui: UiRects, W: number,
       ctx.arc(W / 2 + bw / 2 - 8, by + 4, 13 * k, 0, Math.PI * 2);
       ctx.fillStyle = '#ff5a4a';
       ctx.fill();
-      ctx.lineWidth = 3;
+      ctx.lineWidth = UI_LINE + 0.5;
       ctx.strokeStyle = COLORS.outline;
       ctx.stroke();
       text(ctx, '!', W / 2 + bw / 2 - 8, by + 5, 18, '#ffffff', { stroke: null, maxW: 16 });
@@ -1110,7 +1110,7 @@ function drawChoice(ctx: CanvasRenderingContext2D, g: Game, ui: UiRects, W: numb
     ctx.roundRect(-cw / 2, -cardH / 2, cw, cardH, 18);
     ctx.fillStyle = '#fff6e0';
     ctx.fill();
-    ctx.lineWidth = 4;
+    ctx.lineWidth = UI_LINE + 0.5;
     ctx.strokeStyle = def.power ? '#e0a020' : COLORS.outline;
     ctx.stroke();
     // окно с картинкой
@@ -1118,7 +1118,7 @@ function drawChoice(ctx: CanvasRenderingContext2D, g: Game, ui: UiRects, W: numb
     ctx.roundRect(tileX, -tile / 2, tile, tile, 14);
     ctx.fillStyle = tint(def.color, view.art.kind === 'perk' ? 0.62 : 0.78);
     ctx.fill();
-    ctx.lineWidth = 3;
+    ctx.lineWidth = UI_LINE + 0.5;
     ctx.strokeStyle = COLORS.outline;
     ctx.stroke();
     ctx.restore();

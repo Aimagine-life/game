@@ -56,7 +56,6 @@ export type ReachKind = 'bounce' | 'area' | 'count' | 'wide' | 'pecks';
 
 export const RARITY_NAMES = ['Обычное', 'Редкое', 'Эпическое', 'Легендарное'] as const;
 export const RARITY_COLORS = ['#8a9a6a', '#4aa3e0', '#b06be0', '#f0a020'] as const;
-const RARITY_K = [1, 1.1, 1.22, 1.38] as const;
 /** со ступенью оружие стреляет чаще */
 const TIER_CD = [1, 0.94, 0.88, 0.82] as const;
 
@@ -534,8 +533,32 @@ export function weaponCd(def: WeaponDef, tier: number): number {
 }
 
 /** Бюджет урона одного выстрела на ступени (до перков, прокачки и критов). */
+/**
+ * Класс оружия — его место в арсенале. Арсенал упорядочен по тому, когда оружие открывается: чем позже, тем
+ * выше класс. Класс задаёт силу (урон за выстрел относительно бюджета ступени) и силу особого эффекта
+ * (радиус, поджог, заморозка). Так позднее оружие всегда сильнее раннего, а не просто выглядит иначе.
+ */
+export function weaponRank(def: WeaponDef): number {
+  return WEAPON_IDS.indexOf(def.id);
+}
+
+/** Шаг силы за ступень класса: последнее оружие арсенала бьёт в 1 + 19 × шаг раз сильнее первого. */
+const CLASS_STEP = 0.075;
+/** Шаг особого эффекта (радиус, поджог, заморозка) за ступень класса. */
+const EFFECT_STEP = 0.025;
+
+/** Во сколько раз оружие этого класса сильнее Шишкострела (без прокачки). */
+export function classK(def: WeaponDef): number {
+  return 1 + CLASS_STEP * weaponRank(def);
+}
+
+/** Во сколько раз сильнее особый эффект оружия этого класса. */
+export function effectK(def: WeaponDef): number {
+  return 1 + EFFECT_STEP * weaponRank(def);
+}
+
 export function shotBudget(def: WeaponDef, tier: number): number {
-  return BASE_DPS[tier] * weaponCd(def, tier) * def.power * RARITY_K[def.rarity];
+  return BASE_DPS[tier] * weaponCd(def, tier) * def.power * classK(def);
 }
 
 const TIER_SUFFIX = ['', ' Плюс', ' Про', ' Ультра Макс'] as const;
@@ -601,11 +624,27 @@ export function powerName(tier: number): string {
 }
 
 /**
- * Сила оружия в процентах от обычного первого уровня: редкость и прокачка в одном числе.
- * Обычное — 100%, редкое — 110%, эпическое — 122%, легендарное — 138%; каждый уровень прокачки — ещё +8% урона.
+ * Сила оружия в процентах от Шишкострела первого уровня: класс и прокачка в одном числе.
+ * Каждое следующее оружие арсенала на 7.5% сильнее; каждый уровень прокачки — ещё +8% урона.
  */
 export function weaponPower(def: WeaponDef, lvl: number): number {
-  return Math.round(100 * RARITY_K[def.rarity] * (1 + WLV_DMG * (Math.max(1, lvl) - 1)));
+  return Math.round(100 * classK(def) * (1 + WLV_DMG * (Math.max(1, lvl) - 1)));
+}
+
+/** Характеристики оружия для мастерской: сила (%), выстрелов в секунду, дальность (юниты). */
+export interface WeaponStats {
+  power: number;
+  rate: number;
+  range: number;
+}
+
+export function weaponStats(def: WeaponDef, lvl: number): WeaponStats {
+  const l = Math.max(1, lvl);
+  return {
+    power: weaponPower(def, l),
+    rate: (1 / weaponCd(def, 0)) * (1 + WLV_RATE * (l - 1)),
+    range: def.kind === 'aura' ? (def.radius ?? def.range) * effectK(def) : def.range,
+  };
 }
 
 /** Отделка оружия появляется вместе с новым обликом: 0 — нет, 1 — бронзовый брелок (с 3-го), 2 — золотой брелок и бант (с 6-го), 3 — ещё и сияние (10-й). */

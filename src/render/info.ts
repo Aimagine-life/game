@@ -11,7 +11,7 @@ import type { Hero } from '../entities/hero';
 import { drawCache, drawHero, drawStump } from './characters';
 import { drawPerkIcon } from './icons';
 import type { Sprite, SpriteBank } from './sprites';
-import { button, ctaPulse, drawFlat, groundEllipse, plate, pressTint, starPath, text } from './util';
+import { button, ctaPulse, drawFlat, groundEllipse, plate, pressTint, starPath, text, UI_LINE } from './util';
 import type { Rect } from './hud';
 
 // ---------- кнопки волн ----------
@@ -137,7 +137,7 @@ export function drawInfoCard(ctx: CanvasRenderingContext2D, g: Game, bank: Sprit
   ctx.roundRect(x0, y0, cw, ch, 24);
   ctx.fillStyle = '#fff6e0';
   ctx.fill();
-  ctx.lineWidth = 4;
+  ctx.lineWidth = UI_LINE + 0.5;
   ctx.strokeStyle = COLORS.outline;
   ctx.stroke();
 

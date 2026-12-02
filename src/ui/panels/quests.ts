@@ -3,7 +3,7 @@
 import { COLORS } from '../../config';
 import { ACHIEVEMENTS, achievementState, achievementText, achievementsBadge, claimAchievement, type AchievementDef } from '../../economy/achievements';
 import { QUEST_BY_ID, QUEST_CHEST, claimQuest, claimQuestChest, questChestReady, questReady, questText, questsBadge } from '../../economy/quests';
-import { PRESS_SINK, isPressed, pressTint, text } from '../../render/util';
+import { PRESS_SINK, isPressed, pressTint, text, UI_LINE } from '../../render/util';
 import type { Game } from '../../state';
 import { fmtLeft, msToDayAfter } from '../../time';
 import { fmt } from '../../util';
@@ -72,7 +72,7 @@ export function drawQuests(f: Frame, g: Game): void {
     ctx.fillStyle = on ? '#f0a03a' : '#ecdcb8';
     ctx.fill();
     if (on) {
-      ctx.lineWidth = 3;
+      ctx.lineWidth = UI_LINE;
       ctx.strokeStyle = COLORS.outline;
       ctx.stroke();
     }
@@ -196,7 +196,7 @@ function drawAch(f: Frame, g: Game, x: number, y0: number, w: number, bottom: nu
     ctx.moveTo(mx - dir * 5, my - 8);
     ctx.lineTo(mx + dir * 5, my);
     ctx.lineTo(mx - dir * 5, my + 8);
-    ctx.lineWidth = 4;
+    ctx.lineWidth = UI_LINE;
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
     ctx.strokeStyle = can ? '#ffffff' : '#aaa290';

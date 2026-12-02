@@ -5,7 +5,7 @@ import type { Ally } from '../entities/allies';
 import type { PerkId } from '../entities/perks';
 import { allyBody } from './characters';
 import type { WeaponId } from '../arsenal';
-import { WEAPON_ART, drawTrim, drawTrimBack, weaponOutline } from './weapons';
+import { WEAPON_ART, drawTrim, drawTrimBack, iconOutline } from './weapons';
 
 const OUT = COLORS.outline;
 
@@ -19,7 +19,7 @@ export function weaponLocal(ctx: CanvasRenderingContext2D, id: WeaponId, tier: n
   const art = WEAPON_ART[id];
   const len = art.len[tier];
   const pen = (): void => {
-    ctx.lineWidth = weaponOutline(pxPerUnit);
+    ctx.lineWidth = iconOutline(pxPerUnit);
     ctx.strokeStyle = OUT;
     ctx.lineJoin = 'round';
     ctx.lineCap = 'round';

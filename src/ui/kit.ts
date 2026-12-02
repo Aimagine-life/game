@@ -5,7 +5,7 @@ import { COLORS, FONT } from '../config';
 import { WEAPONS } from '../arsenal';
 import { GADGET_BY_ID } from '../content/gadgets';
 import type { Reward } from '../economy/wallet';
-import { PRESS_SINK, amberIcon, coin, isPressed, panelBody, plate, solidBody, text } from '../render/util';
+import { PRESS_SINK, amberIcon, coin, isPressed, panelBody, plate, solidBody, text, UI_LINE, UI_TEXT_LW } from '../render/util';
 import { drawSolid } from '../render/solid';
 import { bump, shown, walletTarget } from './fx';
 
@@ -173,7 +173,7 @@ export function actBtn(ctx: CanvasRenderingContext2D, r: Rect, label: string, su
   if (down) ctx.translate(0, PRESS_SINK);
   else ctx.scale(pulse, pulse);
   solidBody(ctx, r.w, r.h, 14, c.fill, c.shade, down, c.stroke);
-  const o = c.stroke ? { lw: 4, maxW: r.w - 16 } : { stroke: null, maxW: r.w - 16 };
+  const o = c.stroke ? { lw: UI_TEXT_LW, maxW: r.w - 16 } : { stroke: null, maxW: r.w - 16 };
   // подпись; у кнопки «за ролик» слева от неё значок ролика
   const label1 = (y: number, size: number): void => {
     if (style !== 'ad') {
@@ -243,7 +243,7 @@ export function sheet(f: Frame, title: string, h: number, onClose: (() => void) 
     ctx.arc(r.x + 20, r.y + 20, 16, 0, Math.PI * 2);
     ctx.fillStyle = isPressed(ctx, r.x, r.y, r.w, r.h) ? '#c9b98f' : '#ecdcb8';
     ctx.fill();
-    ctx.lineWidth = 3.2;
+    ctx.lineWidth = UI_LINE;
     ctx.lineCap = 'round';
     ctx.strokeStyle = '#8a6a3b';
     ctx.beginPath();
@@ -269,7 +269,7 @@ export function currencyPlate(ctx: CanvasRenderingContext2D, kind: 'coins' | 'am
   if (amber) {
     ctx.beginPath();
     ctx.roundRect(r.x + 1, r.y + 1, r.w - 2, r.h - 2, 14);
-    ctx.lineWidth = 2;
+    ctx.lineWidth = 1.5;
     ctx.strokeStyle = '#ffb84a';
     ctx.stroke();
   }

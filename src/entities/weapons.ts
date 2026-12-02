@@ -5,7 +5,7 @@ import type { Game } from '../state';
 import { rr } from '../rng';
 import { segCircle } from '../util';
 import { sfx } from '../audio';
-import { WEAPONS, countOf, shotBudget, weaponCd, type WeaponDef, type WeaponId } from '../arsenal';
+import { WEAPONS, countOf, shotBudget, weaponCd, type WeaponDef, type WeaponId, effectK } from '../arsenal';
 import { ALIVE, K_BOSS, K_STUMP, damageTree, hitRadius, lowerBound, targetsInRadius, type Tree } from './trees';
 import { applyBurnPerk, fireBullets, firstTreeOnSegment, ricochet, rollHeroDamage } from './projectiles';
 import { spawnRing, spawnSmoke, spawnSparks, spawnText, P_LEAF, P_STAR } from './effects';
@@ -96,7 +96,7 @@ function reachOf(g: Game, def: WeaponDef, kind: WeaponDef['reach']['kind']): num
 
 /** Радиус действия оружия (взрыв, аура, сингулярность, ширина волны) с учётом бонуса. */
 export function weaponRadius(g: Game, def: WeaponDef): number {
-  return (def.radius ?? def.range) * (1 + AREA_STEP * reachOf(g, def, 'area'));
+  return (def.radius ?? def.range) * effectK(def) * (1 + AREA_STEP * reachOf(g, def, 'area'));
 }
 
 /** Бонус «дальность»: на столько за каждую взятую карточку. */
@@ -210,7 +210,7 @@ function perSecond(def: WeaponDef, tier: number, dmg: number): number {
 function strike(g: Game, s: Shot, t: Tree): void {
   const def = WEAPONS[s.wid];
   damageTree(g, t, s.dmg, s.crit);
-  if (def.freeze) hold(t, def.freeze, 0);
+  if (def.freeze) hold(t, def.freeze * effectK(def), 0);
   applyBurnPerk(g, t);
   if (s.bounces > 0) {
     ricochet(g, t, s.dmg, s.tier, s.bounces);
@@ -219,7 +219,7 @@ function strike(g: Game, s: Shot, t: Tree): void {
   if (def.id === 'blaster' && def.radius) {
     // брызги плазмы по соседям
     const splash = Math.max(1, Math.round(s.dmg * 0.35));
-    for (const o of targetsInRadius(g, t.u, t.v, def.radius)) if (o !== t) damageTree(g, o, splash, false, def.colors[s.tier]);
+    for (const o of targetsInRadius(g, t.u, t.v, def.radius * effectK(def))) if (o !== t) damageTree(g, o, splash, false, def.colors[s.tier]);
   }
   spawnSparks(g, t.u, t.v, 24, 3, [def.colors[s.tier], def.core], 120);
 }
@@ -233,7 +233,7 @@ function burst(g: Game, s: Shot): void {
   let k = 1;
   let frozen = 0;
   let stun = 0;
-  let burn = def.burn ?? 0;
+  let burn = (def.burn ?? 0) * effectK(def);
   if (s.wid === 'catbag') {
     k = [1.6, 0.8, 0.7, 0.8][s.variant];
     frozen = s.variant === 1 ? 2.2 : 0;
@@ -379,7 +379,7 @@ export function fireWeapon(g: Game, target: Tree): void {
         if (Math.abs(da) > half && Math.hypot(t.u - h.u, t.v - h.v) > 40) continue;
         const r = roll(budget);
         damageTree(g, t, r.dmg, r.crit);
-        if (def.burn) setBurn(t, perSecond(def, tier, r.dmg) * def.burn * (1 + 0.4 * g.perks.burn));
+        if (def.burn) setBurn(t, perSecond(def, tier, r.dmg) * def.burn * effectK(def) * (1 + 0.4 * g.perks.burn));
       }
       g.fields.push({ wid: def.id, tier, kind: 'heat', u: mu, v: mv, r: range, t: 0, dur: 0.3, tick: 0, dmg: 0, crit: false, hits: [], a: a0, variant: 0 });
       break;

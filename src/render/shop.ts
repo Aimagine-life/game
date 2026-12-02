@@ -4,7 +4,7 @@
 // Вкладка «Примочки» ставит зоны нажатия через zone()/uiBtn() (src/ui/kit.ts); старые вкладки — через UiRects.
 import { COLORS, FONT } from '../config';
 import type { Game } from '../state';
-import { RARITY_COLORS, RARITY_NAMES, GRADE_FROM, GRADE_NAMES, LOOK_NEW, WEAPONS, WEAPON_IDS, WEAPON_MAX_LEVEL, WLV_RATE, tierName, toNextGrade, trimRank, weaponLook, weaponPower, weaponUpCost, type WeaponId } from '../arsenal';
+import { RARITY_COLORS, RARITY_NAMES, GRADE_FROM, GRADE_NAMES, LOOK_NEW, WEAPONS, WEAPON_IDS, WEAPON_MAX_LEVEL, tierName, toNextGrade, trimRank, weaponLook, weaponStats, weaponUpCost, type WeaponDef, type WeaponId } from '../arsenal';
 import { LEVEL_DMG, LEVEL_HP, UPGRADES, buyUpgrade, canUnlock, canUnlockEarly, canUpgradeWeapon, earlyPrice, equipWeapon, unlockEarly, unlockWeapon, upgCost, upgradeWeapon, xpNeed, type UpgId, shopOffers } from '../meta';
 import { createHero } from '../entities/hero';
 import { eventLeft, trialWeapon, weaponUsable } from '../economy/events';
@@ -19,7 +19,7 @@ import { fmt, plural } from '../util';
 import { drawHero } from './characters';
 import { drawGadgetIcon, gadgetIconSize } from './gadgets';
 import { drawPerkIcon, drawWeaponIcon } from './icons';
-import { coin, ctaPulse, mix, panelBody, plate, pressTint, solidTile, text } from './util';
+import { coin, ctaPulse, mix, panelBody, plate, pressTint, solidTile, text, UI_LINE, UI_TEXT_LW } from './util';
 import { drawSilhouette, drawSolid, pedestal } from './solid';
 import { rays, sparkle } from '../ui/fx';
 import type { Rect, UiRects } from './hud';
@@ -123,7 +123,7 @@ export function drawShop(ctx: CanvasRenderingContext2D, g: Game, ui: UiRects, W:
     const on = st.tab === id;
     if (on) {
       solidTile(ctx, r.x, r.y, r.w, r.h, 12, '#f0a03a');
-      ctx.lineWidth = 3;
+      ctx.lineWidth = UI_LINE;
       ctx.strokeStyle = COLORS.outline;
       ctx.stroke();
       ctx.beginPath();
@@ -139,7 +139,7 @@ export function drawShop(ctx: CanvasRenderingContext2D, g: Game, ui: UiRects, W:
       ctx.fillStyle = tg;
       ctx.fill();
     }
-    text(ctx, TAB_NAMES[id], r.x + r.w / 2, r.y + r.h / 2 + 1, 16, on ? '#ffffff' : '#8a6a3b', on ? { lw: 4, maxW: r.w - 16 } : { stroke: null, maxW: r.w - 16 });
+    text(ctx, TAB_NAMES[id], r.x + r.w / 2, r.y + r.h / 2 + 1, 16, on ? '#ffffff' : '#8a6a3b', on ? { lw: UI_TEXT_LW, maxW: r.w - 16 } : { stroke: null, maxW: r.w - 16 });
     // на вкладке, где есть что купить, — тот же красный значок, что на кнопке мастерской
     if (offers[id].length) badge(ctx, r.x + r.w - 7, r.y + 5, t);
     pressTint(ctx, r.x, r.y, r.w, r.h, 12);
@@ -185,7 +185,8 @@ function drawArsenal(ctx: CanvasRenderingContext2D, g: Game, ui: UiRects, x0: nu
   // на низких экранах сцена ниже, чтобы коллекция поместилась целиком
   const low = availH < 500;
   const bandH = low ? 90 : 118;
-  const stageH = bandH + (low ? 84 : 100);
+  // на низком экране шутка не помещается и выпадает (stageJoke), остаются название, грейд и «что делает»
+  const stageH = bandH + (low ? 64 : 100);
   ctx.beginPath();
   ctx.roundRect(px, top, inner, stageH, 16);
   const bg = ctx.createLinearGradient(0, top, 0, top + stageH);
@@ -247,8 +248,7 @@ function drawArsenal(ctx: CanvasRenderingContext2D, g: Game, ui: UiRects, x0: nu
   }
   // редкость — ярлык в углу сцены
   {
-    const bonus = weaponPower(def, 1) - 100;
-    const label = bonus > 0 ? `${RARITY_NAMES[def.rarity]} · урон +${bonus}%` : RARITY_NAMES[def.rarity];
+    const label = RARITY_NAMES[def.rarity];
     ctx.font = `800 11px ${FONT}`;
     const rw = ctx.measureText(label).width + 16;
     plate(ctx, px + inner - rw - 8, top + 8, rw, 18, 9, rarity);
@@ -257,23 +257,22 @@ function drawArsenal(ctx: CanvasRenderingContext2D, g: Game, ui: UiRects, x0: nu
   // название, под ним — ступень и отделка
   const ny = top + bandH + 15;
   text(ctx, def.name, px + 12, ny, 16.5, COLORS.outline, { align: 'left', stroke: null, maxW: inner - 24 });
-  const note = !shown ? `вид откроется после покупки · сила ${weaponPower(def, 1)}%` : trial ? `${tierName(def, look)} · оружие недели, на пробу` : `Грейд ${GRADE_NAMES[look]} · ${tierName(def, look)}`;
+  const left = toNextGrade(lvl);
+  const note = !shown ? 'вид откроется после покупки' : trial ? `${tierName(def, look)} · оружие недели, на пробу` : `Грейд ${GRADE_NAMES[look]} · ${tierName(def, look)} · ${left ? `новый облик через ${left} ${plural(left, 'улучшение', 'улучшения', 'улучшений')}` : 'грейд высший'}`;
   text(ctx, note, px + 12, ny + 17, 10.5, '#8a9a78', { align: 'left', stroke: null, weight: 800, maxW: inner - 24 });
   stageJoke(ctx, def.joke, def.how, px, inner, ny + 20, top + stageH);
 
   // --- прокачка и кнопки ---
   let yb = top + stageH + 8;
-  if (owned) {
-    gradeBar(ctx, px, yb, inner, lvl, t);
-    const left = toNextGrade(lvl);
-    text(ctx, `Ур. ${lvl} · сила ${weaponPower(def, lvl)}% · темп +${Math.round(WLV_RATE * 100 * (lvl - 1))}%`, px, yb + 34, 11.5, '#6b4a2b', { align: 'left', stroke: null, weight: 800, maxW: inner * 0.56 });
-    text(ctx, left ? `новый облик через ${left} ${plural(left, 'улучшение', 'улучшения', 'улучшений')}` : 'грейд высший', px + inner, yb + 34, 11.5, left ? '#c9811c' : '#3f7a32', { align: 'right', stroke: null, weight: 800, maxW: inner * 0.44 - 6 });
-  } else {
+  if (owned) gradeBar(ctx, px, yb, inner, lvl, t);
+  else {
     const need = sv.level < def.needLevel;
     const note = trial ? `Оружие недели: дают подержать ещё ${fmtLeft(eventLeft(sv))}` : need ? `С ${def.needLevel} уровня бобра (сейчас ${sv.level}) или досрочно за янтарь` : 'Можно открыть — и сразу в бой';
     text(ctx, note, px, yb + 6, 11.5, trial ? '#7a3fb0' : need ? '#a05a3a' : '#2f6a32', { align: 'left', stroke: null, weight: 800, maxW: inner });
   }
-  yb += owned ? 44 : 18;
+  // характеристики: у закрытого — какими будут сразу после покупки (это и зовёт его открыть)
+  statRow(ctx, px, yb + (owned ? 26 : 20), inner, def, Math.max(1, lvl), RARITY_COLORS[def.rarity]);
+  yb += owned ? 56 : 50;
   const bh = 50;
   const pulse = ctaPulse(t);
   if (owned) {
@@ -325,8 +324,9 @@ function drawArsenal(ctx: CanvasRenderingContext2D, g: Game, ui: UiRects, x0: nu
   plate(ctx, barX, yg + 1, barW, 10, 5, '#dccba6');
   plate(ctx, barX, yg + 1, Math.max(8, (barW * have) / WEAPON_IDS.length), 10, 5, '#58ad5a');
   yg += 20;
-  // сетка сама выбирает число колонок: берём то, при котором плитки крупнее всего и все ряды помещаются
-  // над кнопкой «Готово» (на низком экране колонок больше, рядов меньше)
+  // сетка сама выбирает число колонок: берём то, при котором плитки крупнее всего по площади и все ряды
+  // помещаются над кнопкой «Готово» (на низком экране колонок больше, рядов меньше). Плитка может быть
+  // ниже своей ширины — оружие вытянутое и в низкой плитке помещается.
   let cols = COLS;
   let tileW = 0;
   let tileH = 0;
@@ -334,7 +334,9 @@ function drawArsenal(ctx: CanvasRenderingContext2D, g: Game, ui: UiRects, x0: nu
     const rows = Math.ceil(WEAPON_IDS.length / c);
     const w = (inner - GAP * (c - 1)) / c;
     const h = Math.min(w, (top + availH - yg - GAP * (rows - 1)) / rows);
-    if (Math.min(w, h) > Math.min(tileW, tileH)) {
+    // плитка ниже 34 px уже не читается; если на экране не помещается и такая — берём самую высокую из возможных
+    const better = tileH < 34 ? h > tileH : h >= 34 && w * h > tileW * tileH;
+    if (better) {
       cols = c;
       tileW = w;
       tileH = h;
@@ -347,8 +349,8 @@ function drawArsenal(ctx: CanvasRenderingContext2D, g: Game, ui: UiRects, x0: nu
     const sel = id === st.sel;
     const rc = RARITY_COLORS[w.rarity];
     solidTile(ctx, r.x, r.y, r.w, r.h, 11, mix(wl > 0 ? '#f3e2ba' : '#e0d1ae', rc, wl > 0 ? 0.36 : 0.2));
-    ctx.lineWidth = sel ? 4 : 2.5;
-    ctx.strokeStyle = sel ? '#f0a020' : mix(rc, '#3b2a1a', 0.25);
+    ctx.lineWidth = sel ? UI_LINE + 1 : 1;
+    ctx.strokeStyle = sel ? '#f0a020' : mix(rc, '#3b2a1a', 0.1);
     ctx.stroke();
     ctx.save();
     ctx.beginPath();
@@ -372,6 +374,36 @@ function drawArsenal(ctx: CanvasRenderingContext2D, g: Game, ui: UiRects, x0: nu
     if (wl === 0 && canUnlock(sv, id)) badge(ctx, r.x + r.w - 9, r.y + 9, t);
     pressTint(ctx, r.x, r.y, r.w, r.h, 11);
     ui.shopWeapons.push({ r, id });
+  });
+}
+
+/** Наибольшие значения характеристик в арсенале (на 10-м уровне): шкалы считаются от них. */
+const STAT_MAX = (() => {
+  const all = WEAPON_IDS.map((id) => weaponStats(WEAPONS[id], WEAPON_MAX_LEVEL));
+  return { power: Math.max(...all.map((x) => x.power)), rate: Math.max(...all.map((x) => x.rate)), range: Math.max(...all.map((x) => x.range)) };
+})();
+
+/** Характеристики оружия тремя шкалами: сила, темп, дальность. Особый эффект описан строкой «что делает». */
+function statRow(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, def: WeaponDef, lvl: number, color: string): void {
+  const st = weaponStats(def, lvl);
+  const cols: [string, string, number][] = [
+    ['Сила', `${st.power}%`, st.power / STAT_MAX.power],
+    ['Темп', `${st.rate.toFixed(1)}/с`, st.rate / STAT_MAX.rate],
+    ['Дальность', String(Math.round(st.range)), st.range / STAT_MAX.range],
+  ];
+  const cw = (w - 2 * 10) / 3;
+  cols.forEach(([label, val, k], i) => {
+    const cx = x + i * (cw + 10);
+    text(ctx, label, cx, y + 5, 10.5, '#8a7a62', { align: 'left', stroke: null, weight: 800, maxW: cw * 0.6 });
+    text(ctx, val, cx + cw, y + 5, 12, COLORS.outline, { align: 'right', stroke: null, maxW: cw * 0.45 });
+    ctx.beginPath();
+    ctx.roundRect(cx, y + 13, cw, 7, 3.5);
+    ctx.fillStyle = '#dccba6';
+    ctx.fill();
+    ctx.beginPath();
+    ctx.roundRect(cx, y + 13, Math.max(7, cw * Math.min(1, k)), 7, 3.5);
+    ctx.fillStyle = color;
+    ctx.fill();
   });
 }
 
@@ -507,7 +539,7 @@ function drawBeaver(ctx: CanvasRenderingContext2D, g: Game, ui: UiRects, x0: num
   ctx.arc(px + 44, top + 44, 30, 0, Math.PI * 2);
   ctx.fillStyle = '#a8693a';
   ctx.fill();
-  ctx.lineWidth = 4;
+  ctx.lineWidth = UI_LINE;
   ctx.strokeStyle = '#f4c430';
   ctx.stroke();
   text(ctx, String(sv.level), px + 44, top + 45, 30, '#ffffff', { lw: 5, maxW: 48 });
@@ -667,7 +699,7 @@ function gadgetTile(f: Frame, g: Game, d: GadgetDef, r: Rect, sel: boolean): voi
   const sv = g.save;
   const owned = ownsGadget(sv, d.id);
   solidTile(ctx, r.x, r.y, r.w, r.h, 11, owned ? '#f3e2ba' : '#e0d1ae');
-  ctx.lineWidth = sel ? 4 : 2.5;
+  ctx.lineWidth = sel ? UI_LINE + 1 : 1;
   ctx.strokeStyle = sel ? '#f0a020' : RARITY_COLORS[d.rarity];
   ctx.stroke();
   // у некупленной внизу ценник: иконка чуть выше

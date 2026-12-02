@@ -6,7 +6,7 @@ import { COLORS, OUTLINE_PX } from '../config';
 import { GADGET_BY_ID, type GadgetSlot } from '../content/gadgets';
 import { ell, fs, rrect } from './draw';
 import { starPath } from './util';
-import { weaponOutline } from './weapons';
+import { weaponOutline, iconOutline } from './weapons';
 import { poly } from './weapons/kit';
 
 const OUT = COLORS.outline;
@@ -37,11 +37,11 @@ interface GadgetArt {
 
 // ---------- контур и помощники ----------
 /** Шляпа — крупная, контур как у самого бобра. */
-const bold = (p: GearPose): number => OUTLINE_PX / p.S;
+const bold = (p: GearPose): number => (p.icon ? iconOutline(p.S) * 1.25 : OUTLINE_PX / p.S);
 /** Рюкзак, термос, сейф: тоньше бобра, но толще мелочи. */
-const mid = (p: GearPose): number => Math.max(1.3, Math.min(OUTLINE_PX, 0.85 * p.S)) / p.S;
+const mid = (p: GearPose): number => (p.icon ? iconOutline(p.S) * 1.1 : Math.max(1.3, Math.min(OUTLINE_PX, 0.85 * p.S)) / p.S);
 /** Мелкие детали и талисманы — как у оружия. */
-const thin = (p: GearPose): number => weaponOutline(p.S);
+const thin = (p: GearPose): number => (p.icon ? iconOutline(p.S) : weaponOutline(p.S));
 
 function pen(ctx: CanvasRenderingContext2D, w: number): void {
   ctx.lineWidth = w;

@@ -3,7 +3,7 @@ import { COLORS } from '../../config';
 import { LOOK_NEW, WEAPONS } from '../../arsenal';
 import { claimEvent, eventLeft, eventOf, eventReady, trialWeapon } from '../../economy/events';
 import { drawWeaponIcon } from '../../render/icons';
-import { plate, text } from '../../render/util';
+import { plate, text, UI_LINE } from '../../render/util';
 import type { Game } from '../../state';
 import { fmtLeft } from '../../time';
 import { fmt } from '../../util';
@@ -27,7 +27,7 @@ function drawTrial(f: Frame, id: NonNullable<ReturnType<typeof trialWeapon>>, x:
   ctx.roundRect(x, y, w, h, 14);
   ctx.fillStyle = '#ffe9b0';
   ctx.fill();
-  ctx.lineWidth = 3;
+  ctx.lineWidth = UI_LINE;
   ctx.strokeStyle = '#c9811c';
   ctx.stroke();
   drawWeaponIcon(ctx, id, LOOK_NEW, x + 40, y + h / 2, 48, f.dpr, f.t);
@@ -67,7 +67,7 @@ function drawMilestone(f: Frame, g: Game, i: number, r: Rect): void {
     ctx.arc(cx, cy, 13, 0, Math.PI * 2);
     ctx.fillStyle = '#58ad5a';
     ctx.fill();
-    ctx.lineWidth = 3.5;
+    ctx.lineWidth = UI_LINE;
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
     ctx.strokeStyle = '#ffffff';

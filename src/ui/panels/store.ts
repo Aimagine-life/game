@@ -2,7 +2,7 @@
 // Покупка идёт через purchase(): тестовое окно рисует overlays.ts, выдачу делает экономика.
 import { COLORS, FONT } from '../../config';
 import { PRODUCT_BY_ID, canBuy, priceOf, purchase, starterLeft, type Product } from '../../economy/store';
-import { plate, text } from '../../render/util';
+import { plate, text, UI_LINE } from '../../render/util';
 import type { Game } from '../../state';
 import { fmtLeft } from '../../time';
 import { amberIcon, currencyPlate, paragraph, rewardRow, sheet, uiBtn, type Frame, type Rect } from '../kit';
@@ -29,7 +29,7 @@ function card(f: Frame, r: Rect, fill: string, stroke: string = COLORS.outline):
   ctx.roundRect(r.x, r.y, r.w, r.h, 16);
   ctx.fillStyle = fill;
   ctx.fill();
-  ctx.lineWidth = 3;
+  ctx.lineWidth = UI_LINE;
   ctx.strokeStyle = stroke;
   ctx.stroke();
 }
