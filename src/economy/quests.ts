@@ -3,7 +3,7 @@
 import { on, type GameEvent } from '../bus';
 import { writeSave, type Save } from '../meta';
 import { mulberry32 } from '../rng';
-import { clockOk, dayIndex } from '../time';
+import { dayIndex } from '../time';
 import { fmt, plural, byId } from '../util';
 import { grant, type Reward } from './wallet';
 
@@ -41,11 +41,13 @@ export function questText(q: QuestDef): string {
   return q.text(q.goal);
 }
 
-/** Выдать задания на сегодня, если сутки сменились. Набор зависит от номера суток — у всех один и тот же. */
+/**
+ * Выдать задания на сегодня, если наступили новые сутки. Набор зависит от номера суток — у всех один и тот же.
+ * Сутки идут только вперёд (как у награды дня): перевод часов назад или смена часового пояса ничего не сбрасывают.
+ */
 export function rollQuests(s: Save): void {
-  if (!clockOk(s)) return;
   const day = dayIndex();
-  if (s.quests.day === day && s.quests.list.length) return;
+  if (day <= s.quests.day && s.quests.list.length) return;
   const r = mulberry32((day * 2654435761) >>> 0);
   const pool = QUESTS.slice();
   const list: Save['quests']['list'] = [];

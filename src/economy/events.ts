@@ -4,7 +4,7 @@
 import { WEAPONS, WEAPON_IDS, type WeaponId } from '../arsenal';
 import { on, type GameEvent } from '../bus';
 import { writeSave, type Save } from '../meta';
-import { DAY, clockOk, now, weekIndex } from '../time';
+import { DAY, now, weekIndex } from '../time';
 import { grant, type Reward } from './wallet';
 
 export interface EventDef {
@@ -92,24 +92,41 @@ export function eventLeft(): number {
   return endDay * DAY + new Date(now()).getTimezoneOffset() * 60000 - now();
 }
 
-/** Привести сохранение к событию текущей недели: новая неделя — очки с нуля. */
+/** Номер недели, к которой привязано сохранение (нет записи — раньше любой недели). */
+function savedWeek(s: Save): number {
+  const w = Number(s.event.id.split('@')[1]);
+  return Number.isFinite(w) ? w : -Infinity;
+}
+
+/**
+ * Событие, к которому привязано сохранение. Очки, вехи и оружие недели считаются от него, а не от часов:
+ * иначе после смены недели можно забрать вехи нового события за очки старого.
+ */
+export function eventOf(s: Save): EventDef {
+  const id = s.event.id.split('@')[0];
+  return EVENTS.find((e) => e.id === id) ?? currentEvent();
+}
+
+/**
+ * Привести сохранение к событию текущей недели: новая неделя — очки с нуля, чужое оружие недели — на склад.
+ * Неделя идёт только вперёд: перевод часов назад или смена часового пояса событие не сбрасывают.
+ */
 export function syncEvent(s: Save): void {
+  if (weekIndex() > savedWeek(s)) {
+    s.event = { id: `${currentEvent().id}@${weekIndex()}`, pts: 0, claimed: 0 };
+    writeSave(s);
+  }
   heldWeapon(s);
-  if (!clockOk(s)) return;
-  const id = `${currentEvent().id}@${weekIndex()}`;
-  if (s.event.id === id) return;
-  s.event = { id, pts: 0, claimed: 0 };
-  writeSave(s);
 }
 
 /** Оружие недели можно брать в бой, даже если оно не открыто. */
-export function trialWeapon(): WeaponId | null {
-  return currentEvent().weapon ?? null;
+export function trialWeapon(s: Save): WeaponId | null {
+  return eventOf(s).weapon ?? null;
 }
 
 /** Можно ли взять оружие в бой: открыто или это оружие недели. */
 export function weaponUsable(s: Save, id: WeaponId): boolean {
-  return s.wlv[id] > 0 || trialWeapon() === id;
+  return s.wlv[id] > 0 || trialWeapon(s) === id;
 }
 
 /**
@@ -126,7 +143,7 @@ export function heldWeapon(s: Save): WeaponId {
 
 /** Веха, которую можно забрать прямо сейчас (индекс) или −1. */
 export function eventReady(s: Save): number {
-  const ms = currentEvent().milestones;
+  const ms = eventOf(s).milestones;
   return s.event.claimed < ms.length && s.event.pts >= ms[s.event.claimed].pts ? s.event.claimed : -1;
 }
 
@@ -134,19 +151,19 @@ export function claimEvent(s: Save): Reward | null {
   const i = eventReady(s);
   if (i < 0) return null;
   s.event.claimed = i + 1;
-  return grant(s, currentEvent().milestones[i].reward, `event:${s.event.id}:${i + 1}`);
+  return grant(s, eventOf(s).milestones[i].reward, `event:${s.event.id}:${i + 1}`);
 }
 
 /** Название оружия недели для подписи. */
-export function eventWeaponName(): string | null {
-  const w = trialWeapon();
+export function eventWeaponName(s: Save): string | null {
+  const w = trialWeapon(s);
   return w ? WEAPONS[w].name : null;
 }
 
 // в рекламном демо меты нет: без подписки модуль в его сборку не попадает
 if (__GAME__) on((s, e, n, tag) => {
-  const ev = currentEvent();
-  if (ev.event !== e || !s.event.id.startsWith(ev.id + '@')) return;
+  const ev = eventOf(s);
+  if (ev.event !== e) return;
   if (ev.weapon && tag !== ev.weapon) return;
   s.event.pts += n * ev.per;
 });

@@ -1,7 +1,7 @@
 // Панель «Событие недели»: правило, оружие недели, шкала очков и пять вех с наградами.
 import { COLORS } from '../../config';
 import { WEAPONS } from '../../arsenal';
-import { claimEvent, currentEvent, eventLeft, eventReady, trialWeapon } from '../../economy/events';
+import { claimEvent, eventLeft, eventOf, eventReady, trialWeapon } from '../../economy/events';
 import { drawWeaponIcon } from '../../render/icons';
 import { plate, text } from '../../render/util';
 import type { Game } from '../../state';
@@ -39,7 +39,7 @@ function drawTrial(f: Frame, id: NonNullable<ReturnType<typeof trialWeapon>>, x:
 /** Одна веха: порог, награда, состояние (взята / забрать / впереди). */
 function drawMilestone(f: Frame, g: Game, i: number, r: Rect): void {
   const { ctx } = f;
-  const ev = currentEvent();
+  const ev = eventOf(g.save);
   const m = ev.milestones[i];
   const claimed = g.save.event.claimed;
   const done = i < claimed;
@@ -85,8 +85,8 @@ function drawMilestone(f: Frame, g: Game, i: number, r: Rect): void {
 }
 
 export function drawEvent(f: Frame, g: Game): void {
-  const ev = currentEvent();
-  const trial = trialWeapon();
+  const ev = eventOf(g.save);
+  const trial = trialWeapon(g.save);
   const { ctx } = f;
   // высота окна по содержимому (ширина текста та же, что даст sheet)
   const tw = Math.min(384, f.W - 14) - 28 - 12;

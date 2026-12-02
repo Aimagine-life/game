@@ -394,7 +394,6 @@ export function update(g: Game, dt: number): void {
   updateCamera(g, dt);
 }
 
-/** Итог уровня: звёзды и монеты в сохранение. */
 /** Пройденные метры бесконечного забега. */
 export function runMeters(g: Game): number {
   const E = g.level.endless;
@@ -409,6 +408,7 @@ export function endRun(g: Game): void {
   g.winT = 0;
 }
 
+/** Итог уровня: звёзды и монеты в сохранение. */
 export function finishLevel(g: Game, win: boolean): void {
   if (!__GAME__ || g.level.heroHp === null) return;
   logEvent(win ? 'win' : 'lose', { id: g.level.id, t: Math.round(g.playTime), tier: g.hero.level, hp: Math.round(g.hero.hp), trees: g.stats.trees, earned: g.earned, by: g.stats.dmgBy });

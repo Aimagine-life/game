@@ -18,7 +18,7 @@
     "test:smoke": "npm run build && npm run build:proto && node tests/smoke.mjs",
     "test:weapons": "vite build --mode test && node tests/weapons.mjs",
     "test:content": "vite build --mode test && node tests/content.mjs",
-    "test": "vite build --mode test && node tests/content.mjs && node tests/bot.mjs && node tests/proto.mjs && node tests/weapons.mjs",
+    "test": "vite build --mode test && node tests/content.mjs && node tests/meta.mjs && node tests/bot.mjs && node tests/proto.mjs && node tests/weapons.mjs",
     "check:dist": "node tests/check-dist.mjs"
   },
   "devDependencies": {

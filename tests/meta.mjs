@@ -301,7 +301,7 @@ console.log('Задания, достижения, событие');
     const G = window.__game;
     const s = G.g.save;
     const E = G.eco.events;
-    const def = E.currentEvent();
+    const def = E.eventOf(s);
     s.event.pts = 0;
     s.event.claimed = 0;
     G.emit(def.event, 4000, def.weapon ?? '');
@@ -311,15 +311,43 @@ console.log('Задания, достижения, событие');
     return { id: def.id, pts, claimed: s.event.claimed, got: got.filter(Boolean).length, milestones: def.milestones.length };
   });
   check('событие недели: очки идут, вехи забираются по порядку и по одному разу', ev.pts > 0 && ev.got === ev.claimed && ev.claimed >= 1, JSON.stringify(ev));
-  const week = await page.evaluate((DAY) => {
+  // игра открыта на карте, часы ушли на неделю вперёд: задания и событие обновляются сами, без перезапуска
+  const id0 = await page.evaluate((DAY) => {
+    const id = window.__game.g.save.event.id;
+    window.__game.shiftClock(7 * DAY);
+    return id;
+  }, DAY);
+  await page.waitForTimeout(250);
+  const week = await page.evaluate(() => {
     const G = window.__game;
     const s = G.g.save;
-    const id0 = s.event.id;
-    G.shiftClock(7 * DAY);
-    G.newDay();
-    return { id0, id1: s.event.id, pts: s.event.pts, day: s.quests.day, fresh: s.quests.list.every((x) => x.n === 0 && !x.claimed) };
+    return { id1: s.event.id, pts: s.event.pts, claimed: s.event.claimed, today: s.quests.day === G.eco.time.dayIndex(), fresh: s.quests.list.every((x) => x.n === 0 && !x.claimed) && !s.quests.chest };
+  });
+  check('новая неделя наступила при открытой игре — событие с нуля и новые задания без перезапуска', id0 !== week.id1 && week.pts === 0 && week.claimed === 0 && week.today && week.fresh, `${id0} → ${week.id1}`);
+  // всё забрать, потом часы назад (или другой часовой пояс) и снова вперёд: второй раз ничего не выдаётся
+  const back = await page.evaluate((DAY) => {
+    const G = window.__game;
+    const s = G.g.save;
+    const { quests: Q, events: E } = G.eco;
+    for (const e of ['tree', 'win', 'bills', 'station', 'cache', 'stars', 'perfect', 'zen', 'weaponUp']) G.emit(e, 100000);
+    s.quests.list.forEach((_, i) => Q.claimQuest(s, i));
+    Q.claimQuestChest(s);
+    const def = E.eventOf(s);
+    G.emit(def.event, 100000, def.weapon ?? '');
+    while (E.claimEvent(s)) {}
+    const snap = () => ({ day: s.quests.day, event: s.event.id, claimed: s.event.claimed, coins: s.coins, amber: s.amber });
+    const a = snap();
+    const again = () => s.quests.list.map((_, i) => Q.claimQuest(s, i)).filter(Boolean).length + (Q.claimQuestChest(s) ? 1 : 0) + (E.claimEvent(s) ? 1 : 0);
+    let extra = 0;
+    for (const shift of [-4 * 60000, -DAY, -8 * DAY, 8 * DAY + 4 * 60000 + DAY]) {
+      // сдвиги по очереди: на 4 минуты через полночь не гарантируем, но назад на сутки и на неделю — точно другие сутки и неделя
+      G.shiftClock(shift);
+      G.newDay();
+      extra += again();
+    }
+    return { a, b: snap(), extra };
   }, DAY);
-  check('новая неделя — новое событие с нуля, новые задания дня', week.id0 !== week.id1 && week.pts === 0 && week.fresh, `${week.id0} → ${week.id1}`);
+  check('часы назад и обратно: задания, сундук и вехи события второй раз не выдаются', back.extra === 0 && back.a.day === back.b.day && back.a.event === back.b.event && back.a.coins === back.b.coins && back.a.amber === back.b.amber, JSON.stringify(back));
   await page.close();
 }
 
@@ -333,9 +361,11 @@ console.log('Примочки и оружие недели');
     const { events: E, meta: M, gear: Gr, wallet: W } = G.eco;
     // доматываем часы до недели, где дают подержать закрытое оружие
     let guard = 0;
-    while ((!E.trialWeapon() || s.wlv[E.trialWeapon()] > 0) && guard++ < 10) G.shiftClock(7 * DAY);
-    G.newDay();
-    const id = E.trialWeapon();
+    while ((!E.trialWeapon(s) || s.wlv[E.trialWeapon(s)] > 0) && guard++ < 10) {
+      G.shiftClock(7 * DAY);
+      G.newDay();
+    }
+    const id = E.trialWeapon(s);
     const lockedNo = M.equipWeapon(s, 'nuke');
     const took = M.equipWeapon(s, id, E.weaponUsable(s, id));
     const held = E.heldWeapon(s);
@@ -344,7 +374,7 @@ console.log('Примочки и оружие недели');
     const coins0 = s.coins;
     const bought = Gr.buyGadget(s, 'hat_pot');
     const again = Gr.buyGadget(s, 'hat_pot');
-    const noPrice = Gr.buyGadget(s, 'hat_gold');
+    const noAmber = Gr.buyGadget(s, 'hat_gold');
     // досрочно за янтарь: только то, до чего бобёр не дорос, и только если янтаря хватает
     const early = M.earlyPrice('nuke').amber;
     const earlyPoor = M.unlockEarly(s, 'nuke');
@@ -352,30 +382,33 @@ console.log('Примочки и оружие недели');
     const earlyOk = M.unlockEarly(s, 'nuke');
     const inPaws = s.weapon;
     M.equipWeapon(s, id, E.weaponUsable(s, id));
-    return { id, lockedNo, took, held, wlv: s.wlv[id], bought, again, noPrice, spent: coins0 - s.coins, head: s.gear.head, early, earlyPoor, earlyOk, amberLeft: s.amber, nuke: s.wlv.nuke, inPaws };
+    return { id, lockedNo, took, held, wlv: s.wlv[id], bought, again, noAmber, spent: coins0 - s.coins, head: s.gear.head, early, earlyPoor, earlyOk, amberLeft: s.amber, nuke: s.wlv.nuke, inPaws };
   }, DAY);
   check('оружие недели берётся в лапы закрытым, остальное закрытое — нет', tr.id && tr.wlv === 0 && tr.took && tr.held === tr.id && !tr.lockedNo, JSON.stringify(tr));
-  check('примочка покупается один раз и сразу надета; вещь из набора не продаётся', tr.bought && !tr.again && !tr.noPrice && tr.spent === 400 && tr.head === 'hat_pot', JSON.stringify(tr));
+  check('примочка покупается один раз и сразу надета; янтарная без янтаря не продаётся', tr.bought && !tr.again && !tr.noAmber && tr.spent === 400 && tr.head === 'hat_pot', JSON.stringify(tr));
   check('оружие досрочно за янтарь: без янтаря — нет, с янтарём — открыто и списано ровно по цене', !tr.earlyPoor && tr.earlyOk && tr.nuke === 1 && tr.inPaws === 'nuke' && tr.amberLeft === 7 && tr.early >= 20, `цена ${tr.early}, осталось ${tr.amberLeft}`);
   // в бою: надетое на бобре, эффект действует, оружие недели в лапах
   await page.goto(pathToFileURL(file).href + '?level=w1-2');
   await page.waitForFunction(() => !!window.__game);
-  const fight = await page.evaluate((args) => {
+  const fight = await page.evaluate(() => {
     const G = window.__game;
-    while (G.eco.events.trialWeapon() !== args.id) G.shiftClock(7 * args.DAY);
-    G.newDay();
+    // страница открыта заново, часы игры вернулись к настоящим: неделя в сохранении впереди, и она не откатывается
     G.restart();
     const h = G.g.hero;
     return { weapon: h.weapon, head: h.gear.head, maxHp: h.maxHp, base: G.g.level.heroHp };
-  }, { id: tr.id, DAY });
-  check('в бою: примочка на бобре и действует, оружие недели в лапах', fight.weapon === tr.id && fight.head === 'hat_pot' && fight.maxHp >= fight.base + 20, JSON.stringify(fight));
+  });
+  check('в бою: примочка на бобре и действует, оружие недели в лапах (и после возврата часов)', fight.weapon === tr.id && fight.head === 'hat_pot' && fight.maxHp >= fight.base + 20, JSON.stringify(fight));
   const gone = await page.evaluate((DAY) => {
     const G = window.__game;
     const E = G.eco.events;
-    const id = E.trialWeapon();
+    const s = G.g.save;
+    const id = E.trialWeapon(s);
+    // до недели из сохранения и дальше, пока оружие недели не сменится
     let guard = 0;
-    while (E.trialWeapon() === id && guard++ < 10) G.shiftClock(7 * DAY);
-    G.newDay();
+    while (E.trialWeapon(s) === id && guard++ < 30) {
+      G.shiftClock(7 * DAY);
+      G.newDay();
+    }
     return { weapon: G.g.save.weapon, own: G.g.save.wlv[G.g.save.weapon] };
   }, DAY);
   check('неделя кончилась — чужое оружие вернулось на склад, в лапах своё', gone.weapon !== tr.id && gone.own > 0, JSON.stringify(gone));

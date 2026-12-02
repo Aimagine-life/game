@@ -1,8 +1,7 @@
 // Ежедневное: календарь входа и сундук янтаря по таймеру. Всё по часам устройства, без сети.
 // Календарь не наказывает за пропуск: награды идут по кругу из семи, пропущенный день просто не выдаётся.
-import { logEvent } from '../log';
 import { writeSave, type Save } from '../meta';
-import { clockOk, dayIndex, now } from '../time';
+import { clockOk, dayIndex } from '../time';
 import { addRewards, grant, type Reward } from './wallet';
 
 /** Семь наград по кругу; седьмая — главная. */
@@ -44,11 +43,3 @@ export function claimDaily(s: Save, doubled: boolean): Reward | null {
   return got;
 }
 
-/** Начало сессии: запомнить первую сессию (от неё считается стартовый набор) и счётчик заходов. */
-export function startSession(s: Save): void {
-  clockOk(s);
-  if (!s.firstSeen) s.firstSeen = now();
-  s.sessions++;
-  logEvent('session', { n: s.sessions, coins: s.coins, amber: s.amber, premium: s.premium });
-  writeSave(s);
-}

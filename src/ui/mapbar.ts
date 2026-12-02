@@ -1,13 +1,14 @@
-// Ряд кнопок на карте мира: «Каждый день», «Задания», «Событие», «Лавка», «Дзен».
+// Ряд кнопок на карте мира: панели («Каждый день», «Задания», «Событие», «Лавка») и режимы из реестра MODES.
 // Кнопка — запись: значок, подпись, что открыть и когда показать красный значок.
 import { COLORS } from '../config';
+import { MODES } from '../content/modes';
 import { isPressed, text } from '../render/util';
 import type { Game } from '../state';
 import { redBadge, zone, type Frame } from './kit';
 import { PANELS, openPanel, type PanelId } from './panels';
 
 /** Действия карты, которые выполняет не интерфейс, а игра (их подставляет main.ts). */
-export const mapActions: { startZen: () => void; showWorld: (index: number) => void } = { startZen: () => {}, showWorld: () => {} };
+export const mapActions: { startMode: (id: string) => void; showWorld: (index: number) => void } = { startMode: () => {}, showWorld: () => {} };
 
 type Icon = (ctx: CanvasRenderingContext2D, x: number, y: number) => void;
 
@@ -93,12 +94,15 @@ const leaf: Icon = (ctx, x, y) => {
   stroke(ctx, 2);
 };
 
+const MODE_ICONS: Record<string, Icon> = { zen: leaf };
+
 const BUTTONS: MapButton[] = [
   { id: 'daily', label: 'Каждый день', color: '#4aa3e0', icon: calendar, panel: 'daily' },
   { id: 'quests', label: 'Задания', color: '#58ad5a', icon: checklist, panel: 'quests' },
   { id: 'event', label: 'Событие', color: '#b06be0', icon: flag, panel: 'event' },
   { id: 'store', label: 'Лавка', color: '#ff9a2e', icon: bag, panel: 'store' },
-  { id: 'zen', label: 'Дзен', color: '#3fa58c', icon: leaf, act: () => mapActions.startZen() },
+  // режимы: значок по id режима, у нового режима без своего значка — лист
+  ...MODES.map((m) => ({ id: m.id, label: m.name, color: m.color, icon: MODE_ICONS[m.id] ?? leaf, act: () => mapActions.startMode(m.id) })),
 ];
 
 /** Высота ряда кнопок с подписями. */

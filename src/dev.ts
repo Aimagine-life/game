@@ -18,8 +18,7 @@ import { closePanel, openPanel, type PanelId, PANELS } from './ui/panels';
 import { grant, type Reward } from './economy/wallet';
 import { adState } from './economy/ads';
 import { storeState } from './economy/store';
-import { rollQuests } from './economy/quests';
-import { syncEvent } from './economy/events';
+import * as session from './economy/session';
 import { shiftClock } from './time';
 import { emit, type GameEvent } from './bus';
 import * as daily from './economy/daily';
@@ -32,6 +31,7 @@ import * as wallet from './economy/wallet';
 import * as time from './time';
 import * as gear from './economy/gear';
 import { GADGETS } from './content/gadgets';
+import { MODES } from './content/modes';
 import { hasGadgetArt } from './render/gadgets';
 import * as meta from './meta';
 import { weaponRadius, weaponRange } from './entities/weapons';
@@ -108,16 +108,16 @@ export function installDevHook(api: DevApi): void {
     storeState,
     /** Задания дня и событие недели — пересчитать после сдвига часов. */
     newDay: () => {
-      rollQuests(api.game().save);
-      syncEvent(api.game().save);
+      session.syncMeta(api.game().save);
     },
     emit: (e: GameEvent, n = 1, tag = '') => emit(api.game().save, e, n, tag),
     /** Модули экономики целиком — для тестов меты. */
-    eco: { daily, quests, achievements, events, ads, store, wallet, time, gear, meta },
+    eco: { daily, quests, achievements, events, ads, store, wallet, time, gear, meta, session },
     /** Реестры меты (для test:content): примочки с рисунками и панели; остальные — в модулях eco. */
     GADGETS,
     hasGadgetArt,
     PANELS,
+    MODES,
     /** Арсенал: описания оружия (для тестов баланса). */
     WEAPONS,
     WEAPON_IDS,

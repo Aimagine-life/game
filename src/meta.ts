@@ -262,7 +262,6 @@ export function upgradeWeapon(s: Save, id: WeaponId): boolean {
   return true;
 }
 
-/** Взять открытое оружие в лапы; true — взято. */
 /** Взять оружие в лапы. usable — можно ли его держать (открыто или это оружие недели). */
 export function equipWeapon(s: Save, id: WeaponId, usable = s.wlv[id] > 0): boolean {
   if (!usable || s.weapon === id) return false;

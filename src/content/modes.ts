@@ -1,5 +1,6 @@
 // Режимы игры помимо кампании. Режим — это способ собрать уровень и правило, чем кончается забег.
 // Движок про режимы не знает: всё отличие лежит в полях уровня (LevelDef), которые он и так читает.
+// Новый режим — запись в MODES: кнопка на карте и запуск появятся сами.
 import type { LevelDef, ZoneDef } from '../levels';
 import type { WorldDef } from './worlds';
 
@@ -88,3 +89,28 @@ export function zenLevel(world: WorldDef): LevelDef {
     endless: { unitsPerMeter: ZEN.unitsPerMeter, coinsPerMeter: ZEN.coinsPerMeter },
   };
 }
+
+/** Режим игры: кнопка на карте, условие открытия и способ собрать уровень. */
+export interface ModeDef {
+  id: string;
+  name: string;
+  /** цвет кнопки на карте (значок — в src/ui/mapbar.ts под тем же id) */
+  color: string;
+  /** сколько уровней первого мира нужно пройти, чтобы режим открылся */
+  unlockAfter: number;
+  /** что сказать игроку, пока режим закрыт */
+  locked: { title: string; text: string };
+  /** собрать уровень режима в биоме выбранного мира */
+  build(world: WorldDef): LevelDef;
+}
+
+export const MODES: ModeDef[] = [
+  {
+    id: 'zen',
+    name: 'Дзен',
+    color: '#3fa58c',
+    unlockAfter: ZEN.unlockAfter,
+    locked: { title: 'Дзен пока закрыт', text: `Сначала пройди ${ZEN.unlockAfter} уровней первого мира. Просветление не терпит спешки.` },
+    build: zenLevel,
+  },
+];

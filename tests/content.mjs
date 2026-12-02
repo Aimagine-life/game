@@ -377,6 +377,15 @@ console.log('Реестры меты');
     for (const p of Object.values(E.ads.PLACEMENTS)) {
       if (!(p.perDay > 0) || p.cooldown < 0 || (p.amber !== undefined && !(p.amber > 0))) bad.ads.push(`${p.id}: лимит, пауза или цена янтарём`);
     }
+    // режим собирает уровень в биоме любого мира
+    bad.modes = [];
+    for (const m of G.MODES) {
+      if (!m.name || !m.color || !m.locked?.title || !m.locked?.text || !(m.unlockAfter >= 0)) bad.modes.push(`${m.id}: нет названия, цвета, текста закрытого режима или условия`);
+      for (const w of G.WORLDS) {
+        const L = m.build(w);
+        if (!L || L.biome !== w.biome || !L.zones.length || !(L.length > 0) || !(L.trees.countMin > 0)) bad.modes.push(`${m.id} в ${w.id}: уровень не собирается`);
+      }
+    }
     for (const [id, p] of Object.entries(G.PANELS)) {
       if (p.id !== id || typeof p.draw !== 'function' || typeof p.badge !== 'function') bad.panels.push(`${id}: нет отрисовки или значка`);
     }
@@ -395,6 +404,7 @@ console.log('Реестры меты');
   checkList(`достижения: ступени по возрастанию, счётчики считаются (${n.ach})`, bad.ach);
   checkList(`события недели: правило, оружие, вехи по возрастанию (${n.events})`, bad.events);
   checkList(`размещения рекламы (${n.ads}) и панели интерфейса (${n.panels})`, [...bad.ads, ...bad.panels]);
+  checkList('режимы: кнопка, условие открытия, уровень собирается в биоме каждого мира', bad.modes);
 }
 
 check('нет ошибок в консоли', errors.length === 0, errors.slice(0, 3).join(' | '));

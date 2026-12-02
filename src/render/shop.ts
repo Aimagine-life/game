@@ -166,7 +166,7 @@ function drawArsenal(ctx: CanvasRenderingContext2D, g: Game, ui: UiRects, x0: nu
   const lvl = sv.wlv[st.sel];
   const owned = lvl > 0;
   // оружие недели: не открыто, но его дают подержать — вид показываем, в бой пускаем
-  const trial = !owned && trialWeapon() === st.sel;
+  const trial = !owned && trialWeapon(sv) === st.sel;
   const inner = cw - 24;
   const px = x0 + 12;
 
@@ -336,7 +336,7 @@ function drawArsenal(ctx: CanvasRenderingContext2D, g: Game, ui: UiRects, x0: nu
     ctx.roundRect(r.x + 2, r.y + 2, r.w - 4, r.h - 4, 9);
     ctx.clip();
     const isz = Math.min(r.w, r.h * 1.25) - 8;
-    if (wl > 0 || trialWeapon() === id) drawWeaponIcon(ctx, id, TILE_TIER, r.x + r.w / 2, r.y + r.h / 2 + 1, isz, dpr, t, trimRank(wl));
+    if (wl > 0 || trialWeapon(sv) === id) drawWeaponIcon(ctx, id, TILE_TIER, r.x + r.w / 2, r.y + r.h / 2 + 1, isz, dpr, t, trimRank(wl));
     else {
       // закрытое оружие — ровный силуэт (рисунок сведён в один слой и залит цветом)
       drawFlat(ctx, dpr, { x: r.x + 2, y: r.y + 2, w: r.w - 4, h: r.h - 4 }, 1, (c, ox, oy) => drawWeaponIcon(c, id, TILE_TIER, r.x + r.w / 2 - ox, r.y + r.h / 2 + 1 - oy, isz, dpr, 0, 0), LOCKED_INK);
@@ -572,7 +572,7 @@ function drawGearTab(f: Frame, g: Game, x0: number, top: number, cw: number, ava
       sfx.purchase();
     };
     uiBtn(f, 'gear.buy', r, 'Купить', can ? (amber ? 'amber' : 'go') : 'poor', buy, sub, can ? pulse : 1);
-  } else uiBtn(f, 'gear.set', r, 'Только из набора', 'off', () => {}, { note: 'загляни в Лавку' });
+  } else uiBtn(f, 'gear.set', r, 'Не продаётся', 'off', () => {}, { note: 'выдают в наградах' });
 
   // --- плитки по слотам ---
   let y = yb + bh + 12;

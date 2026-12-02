@@ -1,6 +1,6 @@
 import { CFG } from './config';
 import { closeInfo, createGame, endRun, revive, skipIntro, update, type Game } from './state';
-import { ZEN, zenLevel } from './content/modes';
+import { MODES } from './content/modes';
 import { showNotice } from './ui/panels';
 import { LEVELS, DEMO, type LevelDef } from './levels';
 import { WORLDS, worldUnlocked, type WorldDef } from './content/worlds';
@@ -12,9 +12,7 @@ import { shopTap } from './render/shop';
 import { tapZones } from './ui/kit';
 import { requestAd } from './economy/ads';
 import { uiBusy } from './ui/panels';
-import { startSession } from './economy/daily';
-import { rollQuests } from './economy/quests';
-import { syncEvent } from './economy/events';
+import { startSession, syncMeta } from './economy/session';
 import { music, type MusicScene } from './music';
 import { ALIVE } from './entities/trees';
 import { Input } from './input';
@@ -292,15 +290,17 @@ window.addEventListener('keydown', (e) => {
 loadSettings();
 if (__GAME__) {
   // карта: показать другой мир (фоном — его уровень)
-  // дзен: бесконечная тропа в биоме самого дальнего открытого мира
-  mapActions.startZen = () => {
-    const done = WORLDS[0].levels.filter((id) => (g.save.stars[id] ?? 0) > 0).length;
-    if (done < ZEN.unlockAfter) {
-      showNotice('Дзен пока закрыт', `Сначала пройди ${ZEN.unlockAfter} уровней первого мира. Просветление не терпит спешки.`);
+  // режим из реестра: уровень собирается в биоме самого дальнего открытого мира
+  mapActions.startMode = (id) => {
+    const mode = MODES.find((m) => m.id === id);
+    if (!mode) return;
+    const done = WORLDS[0].levels.filter((lv) => (g.save.stars[lv] ?? 0) > 0).length;
+    if (done < mode.unlockAfter) {
+      showNotice(mode.locked.title, mode.locked.text);
       return;
     }
     const world = [...WORLDS].reverse().find((w) => worldUnlocked(g.save, w)) ?? WORLDS[0];
-    restart(null, zenLevel(world));
+    restart(null, mode.build(world));
   };
   mapActions.showWorld = (i) => {
     const world = WORLDS[i];
@@ -311,8 +311,7 @@ if (__GAME__) {
   };
   // начало сессии: счётчик заходов, задания дня, событие недели
   startSession(g.save);
-  rollQuests(g.save);
-  syncEvent(g.save);
+  syncMeta(g.save);
 }
 window.addEventListener('resize', resize);
 window.addEventListener('orientationchange', resize);
@@ -342,6 +341,8 @@ function frame(now: number): void {
     if (g.phase === 'intro' && input.anyKey()) skipIntro(g);
     // стрелки/WASD листают карту мира
     if (g.phase === 'menu' && !g.panel && v.y) g.mapScroll += v.y * 700 * dt;
+    // новые сутки или неделя могли наступить, пока игра открыта или лежала в фоне
+    if (__GAME__ && g.phase === 'menu') syncMeta(g.save);
     // при открытых настройках, панели или служебном окне игра стоит на паузе (карта при этом живёт)
     if (settings.open || (__GAME__ && uiBusy() && g.phase !== 'menu')) acc = 0;
     while (acc >= CFG.step) {

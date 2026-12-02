@@ -103,10 +103,6 @@ export function adOffer(s: Save, id: PlacementId): { ok: boolean; reason: 'limit
 }
 
 /**
- * Игрок нажал кнопку «за рекламу». onReward вызывается, только если награда положена:
- * реклама досмотрена или у игрока «Бобёр-премиум» (тогда без показа).
- */
-/**
  * Взять награду размещения без рекламы, за янтарь. Работает и без сети; в счёт показов не идёт.
  * true — оплачено и награда выдана.
  */
@@ -117,6 +113,10 @@ export function buyOut(s: Save, id: PlacementId, onReward: () => void): boolean 
   return true;
 }
 
+/**
+ * Игрок нажал кнопку «за рекламу». onReward вызывается, только если награда положена:
+ * реклама досмотрена или у игрока «Бобёр-премиум» (тогда без показа).
+ */
 export function requestAd(s: Save, id: PlacementId, onReward: () => void): void {
   if (!adOffer(s, id).ok || adState.phase === 'showing') return;
   const rewarded = (): void => {
