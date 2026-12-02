@@ -13,7 +13,7 @@ export default defineConfig(({ command, mode }) => ({
     {
       name: 'level-title',
       transformIndexHtml: (html: string) =>
-        mode === 'proto' ? html.replace('<title>Лесопрорыв</title>', '<title>Прототип Лесопрорыва</title>') : html,
+        mode === 'proto' ? html.replace('<title>Бережём природу</title>', '<title>Бережём природу — прототип</title>') : html,
     },
   ],
   define: {

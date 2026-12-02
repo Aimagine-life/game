@@ -3,7 +3,7 @@
   "private": true,
   "version": "1.0.0",
   "type": "module",
-  "description": "Лесопрорыв — казуальный idle-shooter: бобр идёт по лесной тропе, расстреливает деревья и копит на сундук.",
+  "description": "«Бережём природу» — казуальный idle-shooter: бобр идёт по лесной тропе, расстреливает деревья и копит на сундук.",
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build && node tests/check-dist.mjs",
