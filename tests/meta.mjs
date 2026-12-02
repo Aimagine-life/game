@@ -350,16 +350,48 @@ console.log('Задания, достижения, событие');
   const typo = await page.evaluate((DAY) => {
     const G = window.__game;
     const s = G.g.save;
-    // часы когда-то стояли на годы вперёд (опечатка в годе), потом их исправили
+    const D = G.eco.daily;
+    // часы когда-то стояли на годы вперёд (опечатка в годе): игрок успел забрать награду и посмотреть рекламу
     G.shiftClock(900 * DAY);
     G.newDay();
-    G.eco.daily.claimDaily(s, false);
+    D.claimDaily(s, false);
+    s.ads.last.chest = G.eco.time.now();
     const far = { day: s.quests.day, week: s.event.id };
+    const coins0 = s.coins;
+    const amber0 = s.amber;
+    // часы исправили
     G.shiftClock(-900 * DAY);
     G.newDay();
-    return { far, day: s.quests.day, today: G.eco.time.dayIndex(), week: s.event.id, daily: G.eco.daily.dailyState(s).ready, chestWait: G.eco.ads.adOffer(s, 'chest').wait };
+    const fixed = { day: s.quests.day, today: G.eco.time.dayIndex(), week: s.event.id, dailyNow: D.dailyState(s).ready, chestWait: G.eco.ads.adOffer(s, 'chest').wait, gift: s.coins - coins0 + (s.amber - amber0) };
+    G.shiftClock(DAY);
+    G.newDay();
+    const next = D.dailyState(s).ready;
+    G.shiftClock(-DAY);
+    return { far, fixed, next, fixes: s.clockFixes };
   }, DAY);
-  check('сохранение из далёкого будущего (опечатка в годе) не замораживает задания, событие и награду дня', typo.day === typo.today && typo.week !== typo.far.week && typo.daily && typo.chestWait <= 3 * 3600 * 1000, JSON.stringify(typo));
+  check('сохранение из далёкого будущего (опечатка в годе): ничего не выдано, но и не заморожено — завтра всё идёт как обычно', typo.fixes === 1 && typo.fixed.gift === 0 && !typo.fixed.dailyNow && typo.next && typo.fixed.day <= typo.fixed.today && typo.fixed.week !== typo.far.week && typo.fixed.chestWait <= 3 * 3600 * 1000, JSON.stringify(typo));
+  // перевод часов туда-сюда большими прыжками наград не крутит: починок часов всего две за жизнь сохранения
+  const spin = await page.evaluate((DAY) => {
+    const G = window.__game;
+    const s = G.g.save;
+    const { daily: D, quests: Q, events: E } = G.eco;
+    const grab = () => (D.claimDaily(s, true) ? 1 : 0) + s.quests.list.map((_, i) => Q.claimQuest(s, i)).filter(Boolean).length + (Q.claimQuestChest(s) ? 1 : 0) + (E.claimEvent(s) ? 1 : 0);
+    G.shiftClock(DAY);
+    G.newDay();
+    grab();
+    const coins0 = s.coins;
+    const amber0 = s.amber;
+    let got = 0;
+    for (let i = 0; i < 10; i++) {
+      for (const shift of [-30 * DAY, 30 * DAY]) {
+        G.shiftClock(shift);
+        G.newDay();
+        got += grab();
+      }
+    }
+    return { got, coins: s.coins - coins0, amber: s.amber - amber0, fixes: s.clockFixes };
+  }, DAY);
+  check('десять кругов «часы на месяц назад и обратно»: лишних наград не больше числа починок часов', spin.got <= 2 && spin.fixes <= 2, JSON.stringify(spin));
   check('часы назад и обратно: задания, сундук и вехи события второй раз не выдаются', back.extra === 0 && back.a.day === back.b.day && back.a.event === back.b.event && back.a.coins === back.b.coins && back.a.amber === back.b.amber, JSON.stringify(back));
   await page.close();
 }

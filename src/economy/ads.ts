@@ -96,8 +96,7 @@ export function adOffer(s: Save, id: PlacementId): { ok: boolean; reason: 'limit
   today(s);
   const p = PLACEMENTS[id];
   if ((s.ads.n[id] ?? 0) >= p.perDay) return { ok: false, reason: 'limit', wait: 0 };
-  // показ «из будущего» (часы тогда спешили) не держит паузу дольше её самой
-  const wait = Math.min(p.cooldown * SEC, (s.ads.last[id] ?? 0) + p.cooldown * SEC - now());
+  const wait = (s.ads.last[id] ?? 0) + p.cooldown * SEC - now();
   if (wait > 0) return { ok: false, reason: 'cooldown', wait };
   return { ok: true, reason: null, wait: 0 };
 }

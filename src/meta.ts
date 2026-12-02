@@ -54,6 +54,8 @@ export interface Save {
   /** первая сессия, мс, и число сессий — для стартового набора */
   firstSeen: number;
   sessions: number;
+  /** сколько раз сохранение перепривязывали к часам после записи «из будущего» (см. repairClock) */
+  clockFixes: number;
   /** календарь входа: сутки последней выдачи и сколько наград уже выдано */
   daily: { day: number; count: number };
   /** задания дня: сутки, на которые они выданы, прогресс по каждому, забран ли сундук за все три */
@@ -88,6 +90,7 @@ function empty(): Save {
     bought: {},
     firstSeen: 0,
     sessions: 0,
+    clockFixes: 0,
     daily: { day: -1, count: 0 },
     quests: { day: -1, list: [], chest: false },
     ach: {},
@@ -167,6 +170,7 @@ function loadMeta(s: Save, d: Partial<Save>): void {
   s.bought = numMap(d.bought);
   s.firstSeen = num(d.firstSeen) ?? 0;
   s.sessions = Math.floor(num(d.sessions) ?? 0);
+  s.clockFixes = Math.floor(num(d.clockFixes) ?? 0);
   if (d.daily && typeof d.daily === 'object') s.daily = { day: num(d.daily.day, -1) ?? -1, count: Math.floor(num(d.daily.count) ?? 0) };
   if (d.quests && typeof d.quests === 'object' && Array.isArray(d.quests.list)) {
     s.quests = {
