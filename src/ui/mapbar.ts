@@ -1,8 +1,7 @@
 // Ряд кнопок на карте мира: панели («Каждый день», «Задания», «Событие», «Лавка») и режимы из реестра MODES.
 // Кнопка — запись: значок, подпись, что открыть и когда показать красный значок.
-import { COLORS } from '../config';
 import { MODES } from '../content/modes';
-import { isPressed, text } from '../render/util';
+import { isPressed, solidOrb, text } from '../render/util';
 import type { Game } from '../state';
 import { redBadge, zone, type Frame } from './kit';
 import { PANELS, openPanel, type PanelId } from './panels';
@@ -120,18 +119,8 @@ export function drawMapBar(f: Frame, g: Game, y: number): void {
     const cx = x0 + i * step;
     const cy = y + R + 2;
     const down = isPressed(ctx, cx - R, cy - R, R * 2, R * 2);
-    ctx.beginPath();
-    ctx.arc(cx, cy + (down ? 2 : 0), R, 0, Math.PI * 2);
-    ctx.fillStyle = b.color;
-    ctx.fill();
-    if (down) {
-      ctx.fillStyle = 'rgba(20,12,4,0.2)';
-      ctx.fill();
-    }
-    ctx.lineWidth = 3;
-    ctx.strokeStyle = COLORS.outline;
-    ctx.stroke();
-    b.icon(ctx, cx, cy + (down ? 2 : 0));
+    solidOrb(ctx, cx, cy, R, b.color, down);
+    b.icon(ctx, cx, cy + (down ? 3.5 : 0));
     text(ctx, b.label, cx, cy + R + 11, 10.5, '#ffffff', { lw: 3, weight: 800, maxW: step - 4 });
     if (b.panel && PANELS[b.panel].badge(g)) redBadge(ctx, cx + R - 5, cy - R + 5, t, 8);
     zone(`map.${b.id}`, { x: cx - step / 2, y, w: step, h: MAPBAR_H }, () => {

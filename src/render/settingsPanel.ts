@@ -1,7 +1,7 @@
 // Панель настроек: два бегунка громкости. Открывается шестерёнкой в левом верхнем углу, игра на паузе.
 import { COLORS } from '../config';
 import { settings, type VolumeKind } from '../settings';
-import { button, text } from './util';
+import { button, panelBody, text } from './util';
 import type { Rect, UiRects } from './hud';
 
 const ROWS: { kind: VolumeKind; label: string; color: string }[] = [
@@ -33,13 +33,7 @@ export function drawSettings(ctx: CanvasRenderingContext2D, ui: UiRects, W: numb
   const ch = 286;
   const x0 = W / 2 - cw / 2;
   const y0 = Math.max(70, H / 2 - ch / 2);
-  ctx.beginPath();
-  ctx.roundRect(x0, y0, cw, ch, 22);
-  ctx.fillStyle = '#fff6e0';
-  ctx.fill();
-  ctx.lineWidth = 4;
-  ctx.strokeStyle = COLORS.outline;
-  ctx.stroke();
+  panelBody(ctx, x0, y0, cw, ch, 22);
   text(ctx, 'Настройки', W / 2, y0 + 32, 22, COLORS.outline, { stroke: null, maxW: cw - 40 });
 
   ROWS.forEach((row, i) => {

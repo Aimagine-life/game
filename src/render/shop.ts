@@ -19,7 +19,8 @@ import { fmt } from '../util';
 import { drawHero } from './characters';
 import { drawGadgetIcon, gadgetIconSize } from './gadgets';
 import { drawPerkIcon, drawWeaponIcon } from './icons';
-import { coin, ctaPulse, drawFlat, groundEllipse, plate, pressTint, text } from './util';
+import { coin, ctaPulse, drawFlat, panelBody, plate, pressTint, solidTile, text, tone } from './util';
+import { drawSolid, pedestal } from './solid';
 import type { Rect, UiRects } from './hud';
 
 export type ShopTab = 'arsenal' | 'beaver' | 'gear';
@@ -95,13 +96,7 @@ export function drawShop(ctx: CanvasRenderingContext2D, g: Game, ui: UiRects, W:
   const ch = Math.min(H - TOP - 8, 716);
   const x0 = W / 2 - cw / 2;
   const y0 = Math.max(TOP, H / 2 - ch / 2);
-  ctx.beginPath();
-  ctx.roundRect(x0, y0, cw, ch, 22);
-  ctx.fillStyle = '#fff6e0';
-  ctx.fill();
-  ctx.lineWidth = 4;
-  ctx.strokeStyle = COLORS.outline;
-  ctx.stroke();
+  panelBody(ctx, x0, y0, cw, ch, 22);
 
   // шапка: название, монеты и янтарь (часть примочек продаётся за янтарь); плашки по ширине числа
   ctx.font = `900 16px ${FONT}`;
@@ -118,14 +113,23 @@ export function drawShop(ctx: CanvasRenderingContext2D, g: Game, ui: UiRects, W:
   tabs.forEach((id, i) => {
     const r: Rect = { x: x0 + 12 + i * (tabW + GAP), y: tabY, w: tabW, h: 34 };
     const on = st.tab === id;
-    ctx.beginPath();
-    ctx.roundRect(r.x, r.y, r.w, r.h, 12);
-    ctx.fillStyle = on ? '#f0a03a' : '#ecdcb8';
-    ctx.fill();
     if (on) {
+      solidTile(ctx, r.x, r.y, r.w, r.h, 12, '#f0a03a');
       ctx.lineWidth = 3;
       ctx.strokeStyle = COLORS.outline;
       ctx.stroke();
+      ctx.beginPath();
+      ctx.roundRect(r.x + 4, r.y + 3, r.w - 8, r.h * 0.42, 8);
+      ctx.fillStyle = 'rgba(255,255,255,0.3)';
+      ctx.fill();
+    } else {
+      ctx.beginPath();
+      ctx.roundRect(r.x, r.y, r.w, r.h, 12);
+      const tg = ctx.createLinearGradient(0, r.y, 0, r.y + r.h);
+      tg.addColorStop(0, '#e2d0a6');
+      tg.addColorStop(1, '#efe0bd');
+      ctx.fillStyle = tg;
+      ctx.fill();
     }
     text(ctx, TAB_NAMES[id], r.x + r.w / 2, r.y + r.h / 2 + 1, 16, on ? '#ffffff' : '#8a6a3b', on ? { lw: 4, maxW: r.w - 16 } : { stroke: null, maxW: r.w - 16 });
     pressTint(ctx, r.x, r.y, r.w, r.h, 12);
@@ -166,61 +170,71 @@ function drawArsenal(ctx: CanvasRenderingContext2D, g: Game, ui: UiRects, x0: nu
   const inner = cw - 24;
   const px = x0 + 12;
 
-  // --- сцена: сверху бобёр с оружием и название справа от дула, ниже во всю ширину — шутка и что оно делает ---
+  // --- сцена: слева бобёр с оружием в лапах, справа само оружие — крупно, объёмное, на постаменте;
+  //     ниже название, ступень и отделка, шутка и что оно делает ---
   // на низких экранах сцена ниже, чтобы коллекция поместилась целиком
-  const stageH = availH < 480 ? 162 : 186;
-  const bandH = 112;
+  const low = availH < 500;
+  const bandH = low ? 90 : 118;
+  const stageH = bandH + (low ? 84 : 100);
   ctx.beginPath();
   ctx.roundRect(px, top, inner, stageH, 16);
-  ctx.fillStyle = '#e3f0cf';
+  const bg = ctx.createLinearGradient(0, top, 0, top + stageH);
+  bg.addColorStop(0, '#d3e8bb');
+  bg.addColorStop(0.62, '#e6f2d4');
+  bg.addColorStop(1, '#e6f2d4');
+  ctx.fillStyle = bg;
   ctx.fill();
-  const bx = px + 56;
-  const by = top + bandH - 14;
-  groundEllipse(ctx, bx, by, 44);
-  ctx.fillStyle = '#b6d896';
-  ctx.fill();
-  // самое длинное оружие на старшей ступени дотягивается до TEXT_X — название начинается правее
-  const TEXT_X = 196;
-  if (owned || trial) {
+  const shown = owned || trial;
+  const BEAVER_W = 128;
+  // витрина оружия: справа от бобра; у закрытого оружия бобра нет, витрина по центру
+  const sx0 = shown ? px + BEAVER_W : px + 8;
+  const sw = px + inner - 8 - sx0;
+  const scx = sx0 + sw / 2;
+  const scy = top + bandH * 0.47;
+  const rarity = RARITY_COLORS[def.rarity];
+  pedestal(ctx, scx, top + bandH - 24, Math.min(sw * 0.4, 84), shown ? tone(rarity, 0.62) : '#d5e0c4', shown ? tone(rarity, 0.2) : '#b3c2a0');
+  const iw = Math.min(sw - 14, 178);
+  const ih = bandH - 34;
+  const span = Math.min(iw - 8, ih * 2.1);
+  if (shown) {
+    pedestal(ctx, px + 58, top + bandH - 18, 44, '#cfe6b0', '#98bb78');
     const h = createHero(g.level, st.sel, trimRank(lvl));
     h.gear = { ...sv.gear };
     h.level = SHOWN_TIER;
     h.aimX = 1;
     h.aimY = -0.1;
     h.spin = t * 6;
-    const ph = t % 1.1;
-    if (ph < 0.1) {
-      h.recoil = 1 - ph / 0.1;
-      h.flashT = 0.05 * (1 - ph / 0.1);
-    }
     ctx.save();
     ctx.beginPath();
-    ctx.rect(px, top, TEXT_X - 6, bandH + 6);
+    ctx.rect(px, top, BEAVER_W + 6, bandH + 2);
     ctx.clip();
-    drawHero(ctx, h, bx - 8, by, 1.5, dpr, t);
+    drawHero(ctx, h, px + 50, top + bandH - 20, low ? 1.05 : 1.3, dpr, t);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.restore();
+    // оружие как есть: первая ступень и отделка, до которой оно прокачано; поворачивается под светом
+    const trim = trimRank(lvl);
+    drawSolid(ctx, dpr, `weapon:${st.sel}:${trim}`, scx, scy, iw, ih, (c, w, hh) => drawWeaponIcon(c, st.sel, SHOWN_TIER, w / 2, hh / 2, span, dpr, 0, trim), t, { turn: 0.6, depth: 6 });
   } else {
-    // закрытое оружие — интрига: только силуэт и знак вопроса, вид и ступени откроются после покупки
-    const sw = TEXT_X - 30;
-    const cy = top + bandH / 2 + 4;
-    drawFlat(ctx, dpr, { x: px + 8, y: top + 6, w: sw + 8, h: bandH - 4 }, 1, (c, ox, oy) => drawWeaponIcon(c, st.sel, SHOWN_TIER, px + 12 + sw / 2 - ox, cy - oy, sw, dpr, 0, 0), '#9fb48a');
+    // закрытое оружие — интрига: только силуэт и знак вопроса, вид откроется после покупки
+    drawFlat(ctx, dpr, { x: scx - iw / 2, y: scy - ih / 2, w: iw, h: ih }, 1, (c, ox, oy) => drawWeaponIcon(c, st.sel, SHOWN_TIER, scx - ox, scy - oy, span, dpr, 0, 0), '#9fb48a');
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    const bob = Math.sin(t * 2.4) * 2;
-    text(ctx, '?', px + 12 + sw / 2, cy + bob, 44, '#ffffff', { lw: 7, maxW: 60 });
+    text(ctx, '?', scx, scy + Math.sin(t * 2.4) * 2, 44, '#ffffff', { lw: 7, maxW: 60 });
   }
-
-  const tx = px + TEXT_X;
-  const tw = inner - TEXT_X - 10;
-  const nameLines = stageTitle(ctx, RARITY_NAMES[def.rarity], RARITY_COLORS[def.rarity], def.name, tx, top, tw);
-  if (owned || trial) {
-    // на бобре — оружие как есть: с чем он выйдет на уровень и с отделкой, до которой оно прокачано
-    const next = nextTrimLevel(lvl);
-    text(ctx, tierName(def, SHOWN_TIER), tx, top + 46 + nameLines.length * 18, 11.5, '#8a6a3b', { align: 'left', stroke: null, weight: 800, maxW: tw });
-    text(ctx, trial ? 'оружие недели, на пробу' : next ? `новая отделка — на ${next} уровне` : 'отделка полная', tx, top + 60 + nameLines.length * 18, 10, '#9aa888', { align: 'left', stroke: null, weight: 700, maxW: tw });
-  } else text(ctx, 'вид откроется после покупки', tx, top + 46 + nameLines.length * 18, 10.5, '#9aa888', { align: 'left', stroke: null, weight: 700, maxW: tw });
-
-  stageJoke(ctx, def.joke, def.how, px, inner, top + bandH, top + stageH);
+  // редкость — ярлык в углу сцены
+  {
+    const label = RARITY_NAMES[def.rarity];
+    ctx.font = `800 11px ${FONT}`;
+    const rw = ctx.measureText(label).width + 16;
+    plate(ctx, px + inner - rw - 8, top + 8, rw, 18, 9, rarity);
+    text(ctx, label, px + inner - rw / 2 - 8, top + 17.5, 11, '#ffffff', { stroke: null, weight: 800, maxW: rw - 8 });
+  }
+  // название, под ним — ступень и отделка
+  const ny = top + bandH + 15;
+  text(ctx, def.name, px + 12, ny, 16.5, COLORS.outline, { align: 'left', stroke: null, maxW: inner - 24 });
+  const next = nextTrimLevel(lvl);
+  const note = !shown ? 'вид откроется после покупки' : `${tierName(def, SHOWN_TIER)} · ${trial ? 'оружие недели, на пробу' : next ? `новая отделка — на ${next} уровне` : 'отделка полная'}`;
+  text(ctx, note, px + 12, ny + 17, 10.5, '#8a9a78', { align: 'left', stroke: null, weight: 800, maxW: inner - 24 });
+  stageJoke(ctx, def.joke, def.how, px, inner, ny + 20, top + stageH);
 
   // --- прокачка и кнопки ---
   let yb = top + stageH + 8;
@@ -309,10 +323,7 @@ function drawArsenal(ctx: CanvasRenderingContext2D, g: Game, ui: UiRects, x0: nu
     const r: Rect = { x: px + (i % cols) * (tileW + GAP), y: yg + Math.floor(i / cols) * (tileH + GAP), w: tileW, h: tileH };
     const wl = sv.wlv[id];
     const sel = id === st.sel;
-    ctx.beginPath();
-    ctx.roundRect(r.x, r.y, r.w, r.h, 11);
-    ctx.fillStyle = wl > 0 ? '#f6e8c8' : '#e6d9bc';
-    ctx.fill();
+    solidTile(ctx, r.x, r.y, r.w, r.h, 11, wl > 0 ? '#f3e2ba' : '#e0d1ae');
     ctx.lineWidth = sel ? 4 : 2.5;
     ctx.strokeStyle = sel ? '#f0a020' : RARITY_COLORS[w.rarity];
     ctx.stroke();
@@ -321,7 +332,10 @@ function drawArsenal(ctx: CanvasRenderingContext2D, g: Game, ui: UiRects, x0: nu
     ctx.roundRect(r.x + 2, r.y + 2, r.w - 4, r.h - 4, 9);
     ctx.clip();
     const isz = Math.min(r.w, r.h * 1.25) - 8;
-    if (wl > 0 || trialWeapon(sv) === id) drawWeaponIcon(ctx, id, SHOWN_TIER, r.x + r.w / 2, r.y + r.h / 2 + 1, isz, dpr, t, trimRank(wl));
+    if (wl > 0 || trialWeapon(sv) === id) {
+      const trim = trimRank(wl);
+      drawSolid(ctx, dpr, `weapon:${id}:${trim}`, r.x + r.w / 2, r.y + r.h / 2 - 1, r.w - 4, r.h - 4, (c, w, hh) => drawWeaponIcon(c, id, SHOWN_TIER, w / 2, hh / 2 - 1, isz * 0.86, dpr, 0, trim), t, { turn: sel ? 0.5 : 0, depth: 2.6, shine: sel, shadow: false, phase: i });
+    }
     else {
       // закрытое оружие — ровный силуэт (рисунок сведён в один слой и залит цветом)
       drawFlat(ctx, dpr, { x: r.x + 2, y: r.y + 2, w: r.w - 4, h: r.h - 4 }, 1, (c, ox, oy) => drawWeaponIcon(c, id, SHOWN_TIER, r.x + r.w / 2 - ox, r.y + r.h / 2 + 1 - oy, isz, dpr, 0, 0), LOCKED_INK);
@@ -403,10 +417,12 @@ function stageJoke(ctx: CanvasRenderingContext2D, jokeS: string, howS: string, p
   const room = howY - jokeTop;
   let js = 11.5;
   let joke = wrap(ctx, jokeS, fw, js, 700);
-  while (joke.length * (js + 2.5) > room && js > 8) {
+  while (joke.length * (js + 2.5) > room && js > 9.5) {
     js -= 0.5;
     joke = wrap(ctx, jokeS, fw, js, 700);
   }
+  // на низком экране шутка может не поместиться и мелким шрифтом — тогда её нет вовсе: «что делает» важнее
+  if (joke.length * (js + 2.5) > room + 1) joke = [];
   joke.forEach((ln, i) => text(ctx, ln, fx, jokeTop + 6 + i * (js + 2.5), js, '#6b4a2b', { align: 'left', stroke: null, weight: 700, maxW: fw }));
   how.forEach((ln, i) => text(ctx, ln, fx, howY + 6 + i * 13, 11.5, '#2f6a32', { align: 'left', stroke: null, maxW: fw }));
 }
@@ -504,9 +520,7 @@ function drawGearTab(f: Frame, g: Game, x0: number, top: number, cw: number, ava
   const TEXT_X = 170;
   const bx = px + 76;
   const by = top + bandH - 8;
-  groundEllipse(ctx, bx, by, 46);
-  ctx.fillStyle = '#b6d896';
-  ctx.fill();
+  pedestal(ctx, bx, by - 2, 50, '#cfe6b0', '#98bb78');
   const h = createHero(g.level, sv.weapon, trimRank(sv.wlv[sv.weapon]));
   h.gear = { ...sv.gear };
   if (!owned) h.gear[def.slot] = def.id;
@@ -586,10 +600,7 @@ function gadgetTile(f: Frame, g: Game, d: GadgetDef, r: Rect, sel: boolean): voi
   const { ctx, dpr, t } = f;
   const sv = g.save;
   const owned = ownsGadget(sv, d.id);
-  ctx.beginPath();
-  ctx.roundRect(r.x, r.y, r.w, r.h, 11);
-  ctx.fillStyle = owned ? '#f6e8c8' : '#e6d9bc';
-  ctx.fill();
+  solidTile(ctx, r.x, r.y, r.w, r.h, 11, owned ? '#f3e2ba' : '#e0d1ae');
   ctx.lineWidth = sel ? 4 : 2.5;
   ctx.strokeStyle = sel ? '#f0a020' : RARITY_COLORS[d.rarity];
   ctx.stroke();
@@ -600,8 +611,7 @@ function gadgetTile(f: Frame, g: Game, d: GadgetDef, r: Rect, sel: boolean): voi
   ctx.beginPath();
   ctx.roundRect(r.x + 2, r.y + 2, r.w - 4, r.h - 4, 9);
   ctx.clip();
-  drawGadgetIcon(ctx, d.id, r.x + r.w / 2, chip ? r.y + (r.h - 15) / 2 + 1 : r.y + r.h / 2, isz, dpr, t);
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  drawSolid(ctx, dpr, `gadget:${d.id}`, r.x + r.w / 2, chip ? r.y + (r.h - 15) / 2 + 1 : r.y + r.h / 2, r.w - 4, r.h - (chip ? 18 : 6), (c, w, hh) => drawGadgetIcon(c, d.id, w / 2, hh / 2, isz * 0.9, dpr, 0), t, { turn: sel ? 0.5 : 0, depth: 2.6, shine: sel, shadow: false });
   ctx.restore();
   if (wearsGadget(sv, d.id)) checkMark(ctx, r.x + 10, r.y + 10);
   if (chip) priceChip(ctx, d.cost, r, canBuyGadget(sv, d.id));

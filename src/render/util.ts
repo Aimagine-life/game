@@ -36,8 +36,151 @@ export function pressTint(ctx: CanvasRenderingContext2D, x: number, y: number, w
   ctx.fill();
 }
 
-/** Сдвиг объёмной кнопки вниз при нажатии: она «садится» на свою тень. */
-export const PRESS_SINK = 3;
+/** Сдвиг объёмной кнопки вниз при нажатии: она «садится» на свою стенку. */
+export const PRESS_SINK = 4;
+/** Высота стенки объёмной кнопки (на столько грань приподнята над поверхностью). */
+export const BTN_SIDE = 6;
+
+/** Цвет светлее (k > 0, к белому) или темнее (k < 0, к чёрному). hex — «#rrggbb». */
+export function tone(hex: string, k: number): string {
+  const n = parseInt(hex.slice(1), 16);
+  const f = (c: number): number => Math.round(k >= 0 ? c + (255 - c) * k : c * (1 + k));
+  return `rgb(${f(n >> 16)},${f((n >> 8) & 255)},${f(n & 255)})`;
+}
+
+/**
+ * Тело объёмной кнопки в координатах её центра: тень на поверхности, стенка, выпуклая грань с глянцем, контур.
+ * Свет в мете один — сверху слева. down — кнопка под пальцем: грань садится на стенку.
+ * gloss = false — матовая (недоступные и «уже выбрано»). Подпись рисует вызывающий.
+ */
+export function solidBody(ctx: CanvasRenderingContext2D, w: number, h: number, r: number, fill: string, shade: string, down: boolean, gloss = true, lw = 3): void {
+  const side = down ? BTN_SIDE - PRESS_SINK : BTN_SIDE;
+  const x = -w / 2;
+  const y = -h / 2;
+  if (!down) {
+    ctx.beginPath();
+    ctx.roundRect(x + 3, y + side + 4, w - 6, h - 2, r);
+    ctx.fillStyle = 'rgba(30,18,6,0.2)';
+    ctx.fill();
+  }
+  ctx.lineWidth = lw;
+  ctx.strokeStyle = COLORS.outline;
+  // стенка
+  ctx.beginPath();
+  ctx.roundRect(x, y + side, w, h, r);
+  const sg = ctx.createLinearGradient(0, y + h * 0.6, 0, y + h + side);
+  sg.addColorStop(0, shade);
+  sg.addColorStop(1, tone(shade, -0.24));
+  ctx.fillStyle = sg;
+  ctx.fill();
+  ctx.stroke();
+  // грань: сверху светлее, снизу плотнее
+  ctx.beginPath();
+  ctx.roundRect(x, y, w, h, r);
+  const fg = ctx.createLinearGradient(0, y, 0, y + h);
+  fg.addColorStop(0, tone(fill, gloss ? 0.22 : 0.1));
+  fg.addColorStop(0.55, fill);
+  fg.addColorStop(1, tone(fill, -0.12));
+  ctx.fillStyle = fg;
+  ctx.fill();
+  if (down) {
+    ctx.fillStyle = 'rgba(20,12,4,0.16)';
+    ctx.fill();
+  }
+  ctx.stroke();
+  if (gloss) {
+    // глянец: светлая «линза» в верхней половине
+    const gh = h * 0.44;
+    ctx.beginPath();
+    ctx.roundRect(x + 4.5, y + 3.5, w - 9, gh, [Math.max(2, r - 4), Math.max(2, r - 4), gh * 0.5, gh * 0.5]);
+    const gg = ctx.createLinearGradient(0, y + 3.5, 0, y + 3.5 + gh);
+    gg.addColorStop(0, 'rgba(255,255,255,0.4)');
+    gg.addColorStop(1, 'rgba(255,255,255,0.04)');
+    ctx.fillStyle = gg;
+    ctx.fill();
+  }
+}
+
+/**
+ * Круглая объёмная кнопка («леденец»): тень, стенка снизу, выпуклая грань со светом сверху слева и бликом.
+ * rim — цвет контура (у текущего уровня на карте он жёлтый). Значок или цифру рисует вызывающий.
+ */
+export function solidOrb(ctx: CanvasRenderingContext2D, cx: number, cy: number, R: number, fill: string, down = false, lw = 3, rim: string = COLORS.outline): void {
+  const side = down ? 1.5 : Math.max(3.5, R * 0.16);
+  const y = cy + (down ? side : 0);
+  if (!down) {
+    ctx.beginPath();
+    ctx.ellipse(cx, cy + side + R * 0.9, R * 0.86, R * 0.26, 0, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(10,8,4,0.26)';
+    ctx.fill();
+  }
+  ctx.lineWidth = lw;
+  ctx.strokeStyle = rim;
+  ctx.beginPath();
+  ctx.arc(cx, y + side, R, 0, Math.PI * 2);
+  ctx.fillStyle = tone(fill, -0.34);
+  ctx.fill();
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(cx, y, R, 0, Math.PI * 2);
+  const g = ctx.createRadialGradient(cx - R * 0.35, y - R * 0.4, R * 0.1, cx, y, R);
+  g.addColorStop(0, tone(fill, 0.34));
+  g.addColorStop(0.6, fill);
+  g.addColorStop(1, tone(fill, -0.14));
+  ctx.fillStyle = g;
+  ctx.fill();
+  if (down) {
+    ctx.fillStyle = 'rgba(20,12,4,0.18)';
+    ctx.fill();
+  }
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.ellipse(cx - R * 0.18, y - R * 0.5, R * 0.52, R * 0.24, -0.25, 0, Math.PI * 2);
+  ctx.fillStyle = 'rgba(255,255,255,0.32)';
+  ctx.fill();
+}
+
+/** Плитка с объёмом (без стенки): выпуклая грань, светлая кромка сверху, тёмная снизу. Контур — вызывающий. */
+export function solidTile(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number, fill: string): void {
+  ctx.beginPath();
+  ctx.roundRect(x, y + 2.5, w, h, r);
+  ctx.fillStyle = 'rgba(30,18,6,0.16)';
+  ctx.fill();
+  ctx.beginPath();
+  ctx.roundRect(x, y, w, h, r);
+  const g = ctx.createLinearGradient(0, y, 0, y + h);
+  g.addColorStop(0, tone(fill, 0.3));
+  g.addColorStop(0.5, fill);
+  g.addColorStop(1, tone(fill, -0.1));
+  ctx.fillStyle = g;
+  ctx.fill();
+}
+
+/**
+ * Тело окна: тень на экране, толстая нижняя кромка (окно — плита, а не лист бумаги), светлая грань.
+ * Контур рисуется здесь же.
+ */
+export function panelBody(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number): void {
+  ctx.beginPath();
+  ctx.roundRect(x + 4, y + 14, w - 8, h, r);
+  ctx.fillStyle = 'rgba(10,8,4,0.3)';
+  ctx.fill();
+  ctx.lineWidth = 4;
+  ctx.strokeStyle = COLORS.outline;
+  ctx.beginPath();
+  ctx.roundRect(x, y + 7, w, h, r);
+  ctx.fillStyle = '#c9ad7c';
+  ctx.fill();
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.roundRect(x, y, w, h, r);
+  const g = ctx.createLinearGradient(0, y, 0, y + h);
+  g.addColorStop(0, '#fffaf0');
+  g.addColorStop(1, '#fdf0d4');
+  ctx.fillStyle = g;
+  ctx.fill();
+  ctx.stroke();
+}
 
 let scratch: HTMLCanvasElement | null = null;
 
@@ -264,23 +407,30 @@ export function button(ctx: CanvasRenderingContext2D, cx: number, cy: number, w:
   const down = isPressed(ctx, cx - w / 2, cy - h / 2, w, h + 4);
   ctx.save();
   ctx.translate(cx, cy);
-  if (down) ctx.translate(0, PRESS_SINK);
-  else ctx.scale(pulse, pulse);
-  ctx.beginPath();
-  ctx.roundRect(-w / 2, -h / 2 + (down ? 4 - PRESS_SINK : 4), w, h, 16);
-  ctx.fillStyle = shade;
-  ctx.fill();
-  ctx.beginPath();
-  ctx.roundRect(-w / 2, -h / 2, w, h, 16);
-  ctx.fillStyle = fill;
-  ctx.fill();
-  if (down) {
-    ctx.fillStyle = 'rgba(20,12,4,0.16)';
+  if (__GAME__) {
+    if (down) ctx.translate(0, PRESS_SINK);
+    else ctx.scale(pulse, pulse);
+    solidBody(ctx, w, h, 16, fill, shade, down, true, 3.5);
+  } else {
+    // рекламное демо: прежняя плоская кнопка
+    if (down) ctx.translate(0, 3);
+    else ctx.scale(pulse, pulse);
+    ctx.beginPath();
+    ctx.roundRect(-w / 2, -h / 2 + (down ? 1 : 4), w, h, 16);
+    ctx.fillStyle = shade;
     ctx.fill();
+    ctx.beginPath();
+    ctx.roundRect(-w / 2, -h / 2, w, h, 16);
+    ctx.fillStyle = fill;
+    ctx.fill();
+    if (down) {
+      ctx.fillStyle = 'rgba(20,12,4,0.16)';
+      ctx.fill();
+    }
+    ctx.lineWidth = 3.5;
+    ctx.strokeStyle = COLORS.outline;
+    ctx.stroke();
   }
-  ctx.lineWidth = 3.5;
-  ctx.strokeStyle = COLORS.outline;
-  ctx.stroke();
   text(ctx, label, 0, 1, size, '#ffffff', { lw: 5, maxW: w - 24 });
   ctx.restore();
 }

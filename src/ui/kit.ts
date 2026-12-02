@@ -5,7 +5,8 @@ import { COLORS, FONT } from '../config';
 import { WEAPONS } from '../arsenal';
 import { GADGET_BY_ID } from '../content/gadgets';
 import type { Reward } from '../economy/wallet';
-import { PRESS_SINK, amberIcon, coin, isPressed, plate, text } from '../render/util';
+import { PRESS_SINK, amberIcon, coin, isPressed, panelBody, plate, solidBody, text } from '../render/util';
+import { drawSolid } from '../render/solid';
 import { bump, shown, walletTarget } from './fx';
 
 export { amberIcon };
@@ -171,21 +172,7 @@ export function actBtn(ctx: CanvasRenderingContext2D, r: Rect, label: string, su
   ctx.translate(r.x + r.w / 2, r.y + r.h / 2);
   if (down) ctx.translate(0, PRESS_SINK);
   else ctx.scale(pulse, pulse);
-  ctx.beginPath();
-  ctx.roundRect(-r.w / 2, -r.h / 2 + (down ? 4 - PRESS_SINK : 4), r.w, r.h, 14);
-  ctx.fillStyle = c.shade;
-  ctx.fill();
-  ctx.beginPath();
-  ctx.roundRect(-r.w / 2, -r.h / 2, r.w, r.h, 14);
-  ctx.fillStyle = c.fill;
-  ctx.fill();
-  if (down) {
-    ctx.fillStyle = 'rgba(20,12,4,0.16)';
-    ctx.fill();
-  }
-  ctx.lineWidth = 3;
-  ctx.strokeStyle = COLORS.outline;
-  ctx.stroke();
+  solidBody(ctx, r.w, r.h, 14, c.fill, c.shade, down, c.stroke);
   const o = c.stroke ? { lw: 4, maxW: r.w - 16 } : { stroke: null, maxW: r.w - 16 };
   // подпись; у кнопки «за ролик» слева от неё значок ролика
   const label1 = (y: number, size: number): void => {
@@ -248,13 +235,7 @@ export function sheet(f: Frame, title: string, h: number, onClose: (() => void) 
   const hh = Math.min(H - 70, h);
   const x = W / 2 - w / 2;
   const y = Math.max(62, H / 2 - hh / 2);
-  ctx.beginPath();
-  ctx.roundRect(x, y, w, hh, 22);
-  ctx.fillStyle = '#fff6e0';
-  ctx.fill();
-  ctx.lineWidth = 4;
-  ctx.strokeStyle = COLORS.outline;
-  ctx.stroke();
+  panelBody(ctx, x, y, w, hh, 22);
   text(ctx, title, x + 18, y + 28, 21, COLORS.outline, { align: 'left', stroke: null, maxW: w - (onClose ? 74 : 36) });
   if (onClose) {
     const r: Rect = { x: x + w - 50, y: y + 8, w: 40, h: 40 };
@@ -293,8 +274,11 @@ export function currencyPlate(ctx: CanvasRenderingContext2D, kind: 'coins' | 'am
     ctx.stroke();
   }
   const k = bump(kind);
-  if (amber) amberIcon(ctx, r.x + 14, r.y + 15, 13.5 * k);
-  else coin(ctx, r.x + 15, r.y + 15, 9.5 * k);
+  // dpr — из текущего transform: плашки рисуются без дополнительного масштаба
+  const dpr = ctx.getTransform().a;
+  const t = performance.now() / 1000;
+  if (amber) drawSolid(ctx, dpr, 'amber:plate', r.x + 14, r.y + 15, 32, 32, (c, w, h) => amberIcon(c, w / 2, h / 2, 13.5), t, { turn: 0.35, depth: 2.4, shadow: false, scale: k });
+  else drawSolid(ctx, dpr, 'coin:plate', r.x + 15, r.y + 15, 24, 24, (c, w, h) => coin(c, w / 2, h / 2, 9.5), t, { turn: 0, depth: 1.8, shadow: false, shine: false, scale: k });
   if (!muted) walletTarget(kind, r.x + 15, r.y + 15);
   text(ctx, fmt(shown(kind, n)), r.x + (amber ? 33 : 30), r.y + 16, amber ? 17 : 16, amber ? '#ffd27a' : '#ffe14a', { align: 'left', lw: 3.5, maxW: w - (amber ? 42 : 38) });
   return r;

@@ -11,6 +11,7 @@ import { PRODUCT_BY_ID, finishMockPurchase, priceOf, storeState, type Product } 
 import type { Reward } from '../../economy/wallet';
 import { drawGadgetIcon } from '../../render/gadgets';
 import { drawWeaponIcon } from '../../render/icons';
+import { drawSolid } from '../../render/solid';
 import { amberIcon, coin, text } from '../../render/util';
 import type { Game } from '../../state';
 import { now } from '../../time';
@@ -82,22 +83,26 @@ const clamp01 = (x: number): number => Math.max(0, Math.min(1, x));
 const backOut = (k: number): number => 1 + 2.7 * Math.pow(k - 1, 3) + 1.7 * Math.pow(k - 1, 2);
 const cubicOut = (k: number): number => 1 - Math.pow(1 - k, 3);
 
-/** Рисунок приза в точке; size — поперечник. */
-function prizeIcon(f: Frame, p: Prize, x: number, y: number, size: number): void {
+/**
+ * Приз в точке: объёмный предмет под светом. size — поперечник, scale — масштаб появления («подскок»):
+ * он не меняет размер запечённого рисунка. turn — размах поворота (главный приз вращается, остальные едва).
+ */
+function prizeIcon(f: Frame, p: Prize, x: number, y: number, size: number, scale: number, turn: number): void {
   const { ctx, dpr, t } = f;
-  if (size < 1) return;
-  if (p.kind === 'amber') amberIcon(ctx, x, y, size / 2);
-  else if (p.kind === 'coins') coin(ctx, x, y, size * 0.46);
+  const o = { turn, scale, depth: Math.max(2.5, size * 0.09), shadow: false };
+  if (p.kind === 'amber') drawSolid(ctx, dpr, 'amber', x, y, size * 1.1, size * 1.1, (c, w, h) => amberIcon(c, w / 2, h / 2, size / 2), t, o);
+  else if (p.kind === 'coins') drawSolid(ctx, dpr, 'coin', x, y, size * 1.1, size * 1.1, (c, w, h) => coin(c, w / 2, h / 2, size * 0.46), t, o);
   else if (p.kind === 'weapon') {
-    drawWeaponIcon(ctx, p.id as keyof typeof WEAPONS, SHOWN_TIER, x, y, size * 1.5, dpr, t);
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const id = p.id as keyof typeof WEAPONS;
+    drawSolid(ctx, dpr, `weapon:${id}:0`, x, y, size * 1.7, size * 1.1, (c, w, h) => drawWeaponIcon(c, id, SHOWN_TIER, w / 2, h / 2, size * 1.5, dpr, 0), t, o);
   } else if (p.kind === 'gadget') {
-    drawGadgetIcon(ctx, p.id, x, y, size, dpr, t);
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    drawSolid(ctx, dpr, `gadget:${p.id}`, x, y, size * 1.2, size * 1.2, (c, w, h) => drawGadgetIcon(c, p.id, w / 2, h / 2, size, dpr, 0), t, o);
   } else {
     // премиум: золотая медаль со звездой
-    coin(ctx, x, y, size * 0.46);
-    sparkle(ctx, x, y, size * 0.3, 1);
+    drawSolid(ctx, dpr, 'premium', x, y, size * 1.1, size * 1.1, (c, w, h) => {
+      coin(c, w / 2, h / 2, size * 0.46);
+      sparkle(c, w / 2, h / 2, size * 0.3, 1);
+    }, t, o);
   }
 }
 
@@ -142,8 +147,7 @@ function drawReward(f: Frame, item: RewardItem, key: string): void {
 
   // главный приз: выскакивает и слегка покачивается
   const bob = Math.sin(t * 2.2) * 2.5;
-  const heroSize = (hero.kind === 'amber' ? 92 : hero.kind === 'coins' ? 76 : 84) * pop;
-  prizeIcon(f, hero, cx, hy + bob, heroSize);
+  prizeIcon(f, hero, cx, hy + bob, hero.kind === 'amber' ? 92 : hero.kind === 'coins' ? 76 : 84, pop, 0.7);
   if (hero.kind === 'amber' || hero.kind === 'coins') flyFrom[hero.kind] = { x: cx, y: hy };
   if (amber) {
     // искры вокруг камня: вспыхивают по очереди
@@ -180,7 +184,7 @@ function drawReward(f: Frame, item: RewardItem, key: string): void {
       ctx.roundRect(x - tw / 2 + 4, y, tw - 8, 72, 12);
       ctx.fillStyle = '#f3e3bd';
       ctx.fill();
-      prizeIcon(f, p, x, y + 26, 38 * k);
+      prizeIcon(f, p, x, y + 26, 38, k, 0.3);
       if (p.kind === 'amber' || p.kind === 'coins') flyFrom[p.kind] = { x, y: y + 26 };
       const cap = p.n > 0 ? `+${fmt(Math.round(p.n * cubicOut(clamp01((age - 0.4 - i * 0.1) / 0.6))))}` : p.label;
       text(ctx, cap, x, y + 58, p.n > 0 ? 15 : 11.5, COLORS.outline, { stroke: null, maxW: tw - 14 });

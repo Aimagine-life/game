@@ -19,7 +19,7 @@ import type { VolumeKind } from '../settings';
 import type { Input } from '../input';
 import { sfx } from '../audio';
 import { fmt, easeOutBack } from '../util';
-import { PRESS_SINK, button, coin, ctaPulse, isPressed, plate, pressTint, text } from './util';
+import { PRESS_SINK, button, coin, ctaPulse, isPressed, plate, pressTint, solidOrb, text } from './util';
 import { drawBill, type SpriteBank } from './sprites';
 import { drawChest } from './characters';
 import { drawInfoCard, drawMineButtons } from './info';
@@ -861,17 +861,7 @@ function drawMap(ctx: CanvasRenderingContext2D, g: Game, ui: UiRects, W: number,
     const stars = sv.stars[p.id] ?? 0;
     const isCur = p.id === current;
     const R = (boss ? 40 : 31) * (isCur ? 1 + Math.sin(t * 5) * 0.05 : 1);
-    ctx.beginPath();
-    ctx.arc(p.x, y + 5, R, 0, Math.PI * 2);
-    ctx.fillStyle = 'rgba(0,0,0,0.3)';
-    ctx.fill();
-    ctx.beginPath();
-    ctx.arc(p.x, y, R, 0, Math.PI * 2);
-    ctx.fillStyle = !open ? '#7a7466' : stars > 0 ? '#58ad5a' : boss ? '#9a4ad0' : '#f0a03a';
-    ctx.fill();
-    ctx.lineWidth = isCur ? 5 : 4;
-    ctx.strokeStyle = isCur ? '#ffe14a' : COLORS.outline;
-    ctx.stroke();
+    solidOrb(ctx, p.x, y, R, !open ? '#7a7466' : stars > 0 ? '#58ad5a' : boss ? '#9a4ad0' : '#f0a03a', false, isCur ? 5 : 4, isCur ? '#ffe14a' : COLORS.outline);
     if (!open) {
       ctx.fillStyle = '#e6dfcf';
       ctx.beginPath();
