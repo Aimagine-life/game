@@ -115,7 +115,7 @@ export const SKILLS: SkillDef[] = [
 
 /** Сколько щепок до следующего уровня бобра в забеге. Первый уровень — за пару секунд. */
 export function xpNeed(lvl: number): number {
-  return Math.round(3 + 1.3 * Math.pow(lvl, 1.45));
+  return Math.round(2 + 1.3 * Math.pow(lvl, 1.45));
 }
 
 /** Число врагов на поле в момент t по точкам density. */
