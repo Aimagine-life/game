@@ -27,7 +27,7 @@ android {
     }
     buildTypes {
         // Блок рекламы за награду. Отладка — демо-блок Яндекса (тестовые ролики, денег нет).
-        // Релиз — настоящий блок из кабинета РСЯ (приложение «Бобробой», ID 20565898);
+        // Релиз — настоящий блок из кабинета РСЯ (приложение «Бережём природу», ID 20565898);
         // другой блок: gradlew assembleRelease -PyandexRewardedId=R-M-XXXXXX-Y. ID не секрет: он и так лежит в APK.
         debug {
             buildConfigField "String", "YANDEX_REWARDED_ID", '"demo-rewarded-yandex"'
