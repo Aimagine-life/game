@@ -1,0 +1,13 @@
+{
+  "appId": "life.aimagine.lesoproryv",
+  "appName": "Бережём природу",
+  "webDir": "dist-proto",
+  "android": {
+    "backgroundColor": "#2e5a2b"
+  },
+  "plugins": {
+    "SystemBars": {
+      "hidden": true
+    }
+  }
+}
