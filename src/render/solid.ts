@@ -3,6 +3,7 @@
 // у монеты) и медленно покачивается вокруг вертикальной оси: передняя грань сжимается, торец выезжает сбоку,
 // по грани пробегает блик, под предметом лежит тень. Свет во всей мете один — слева сверху.
 // Предмет рисуется функцией draw в буфер w×h (начало координат — левый верхний угол буфера) и кэшируется по key.
+import { tone } from './util';
 
 interface Baked {
   front: HTMLCanvasElement;
@@ -58,11 +59,13 @@ function bake(key: string, w: number, h: number, dpr: number, draw: SolidDraw): 
   fc.fillStyle = light;
   fc.fillRect(0, 0, front.width, front.height);
   fc.globalCompositeOperation = 'source-over';
-  // торец — тот же рисунок, затемнённый; блик — его силуэт белым
+  // торец — тот же рисунок, затемнённый; блик — его силуэт белым. Оба берутся только с плотного тела предмета:
+  // свечения и ореолы в рисунке полупрозрачны, и без этого они превращались бы в «блюдо» позади оружия
+  const body = solidPart(front);
   const derive = (op: GlobalCompositeOperation, fill: string): HTMLCanvasElement => {
     const c = mk();
     const x = c.getContext('2d')!;
-    x.drawImage(front, 0, 0);
+    x.drawImage(body, 0, 0);
     x.globalCompositeOperation = op;
     x.fillStyle = fill;
     x.fillRect(0, 0, c.width, c.height);
@@ -71,6 +74,50 @@ function bake(key: string, w: number, h: number, dpr: number, draw: SolidDraw): 
   const baked: Baked = { front, side: derive('source-atop', 'rgba(44,22,10,0.66)'), shine: derive('source-in', '#ffffff') };
   cache.set(key, baked);
   return baked;
+}
+
+/** Плотное тело рисунка: пиксели прозрачнее порога (свечения, ореолы, мягкие края) убраны. */
+function solidPart(src: HTMLCanvasElement): HTMLCanvasElement {
+  const c = document.createElement('canvas');
+  c.width = src.width;
+  c.height = src.height;
+  const x = c.getContext('2d')!;
+  x.drawImage(src, 0, 0);
+  const img = x.getImageData(0, 0, c.width, c.height);
+  const d = img.data;
+  for (let i = 3; i < d.length; i += 4) d[i] = d[i] >= 170 ? 255 : 0;
+  x.putImageData(img, 0, 0);
+  return c;
+}
+
+const shapes = new Map<string, HTMLCanvasElement>();
+
+/**
+ * Силуэт предмета одним цветом (закрытое оружие): плотное тело рисунка без свечений, запекается один раз.
+ * (cx, cy) — центр, w×h — место под рисунок.
+ */
+export function drawSilhouette(ctx: CanvasRenderingContext2D, dpr: number, key: string, cx: number, cy: number, w: number, h: number, draw: SolidDraw, color: string): void {
+  const k = `${key}@${Math.round(w)}x${Math.round(h)}@${dpr}@${color}`;
+  let c = shapes.get(k);
+  if (!c) {
+    if (shapes.size >= MAX_BAKED) shapes.delete(shapes.keys().next().value as string);
+    const raw = document.createElement('canvas');
+    raw.width = Math.max(1, Math.ceil(w * dpr));
+    raw.height = Math.max(1, Math.ceil(h * dpr));
+    const rc = raw.getContext('2d')!;
+    rc.setTransform(dpr, 0, 0, dpr, 0, 0);
+    rc.lineJoin = 'round';
+    rc.lineCap = 'round';
+    draw(rc, w, h);
+    c = solidPart(raw);
+    const x = c.getContext('2d')!;
+    x.globalCompositeOperation = 'source-in';
+    x.fillStyle = color;
+    x.fillRect(0, 0, c.width, c.height);
+    shapes.set(k, c);
+  }
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.drawImage(c, cx - w / 2, cy - h / 2, w, h);
 }
 
 /**
@@ -154,8 +201,8 @@ export function pedestal(ctx: CanvasRenderingContext2D, cx: number, cy: number, 
   ctx.beginPath();
   ctx.ellipse(cx, cy, r, ry, 0, 0, Math.PI * 2);
   const tg = ctx.createRadialGradient(cx - r * 0.25, cy - ry * 0.3, r * 0.05, cx, cy, r);
-  tg.addColorStop(0, '#ffffff');
-  tg.addColorStop(0.25, top);
+  tg.addColorStop(0, tone(top, 0.45));
+  tg.addColorStop(0.5, top);
   tg.addColorStop(1, top);
   ctx.fillStyle = tg;
   ctx.fill();

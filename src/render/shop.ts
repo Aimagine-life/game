@@ -19,8 +19,8 @@ import { fmt } from '../util';
 import { drawHero } from './characters';
 import { drawGadgetIcon, gadgetIconSize } from './gadgets';
 import { drawPerkIcon, drawWeaponIcon } from './icons';
-import { coin, ctaPulse, drawFlat, mix, panelBody, plate, pressTint, solidTile, text, tone } from './util';
-import { drawSolid, pedestal } from './solid';
+import { coin, ctaPulse, mix, panelBody, plate, pressTint, solidTile, text, tone } from './util';
+import { drawSilhouette, drawSolid, pedestal } from './solid';
 import { rays, sparkle } from '../ui/fx';
 import type { Rect, UiRects } from './hud';
 
@@ -217,9 +217,11 @@ function drawArsenal(ctx: CanvasRenderingContext2D, g: Game, ui: UiRects, x0: nu
   const sx0 = shown ? px + BEAVER_W : px + 8;
   const sw = px + inner - 8 - sx0;
   const scx = sx0 + sw / 2;
-  const scy = top + bandH * 0.47;
+  const scy = top + bandH * 0.42;
   const rarity = RARITY_COLORS[def.rarity];
-  pedestal(ctx, scx, top + bandH - 24, Math.min(sw * 0.4, 84), shown ? tone(rarity, 0.62) : '#d5e0c4', shown ? tone(rarity, 0.2) : '#b3c2a0');
+  // постамент у всего оружия один и тот же — небольшая подставка под предметом. Редкость показывает свет
+  // за оружием, а не цвет подставки: цветной диск читался как случайное «блюдо» на фоне.
+  pedestal(ctx, scx, top + bandH - 17, Math.min(sw * 0.3, 60), '#efe2bf', '#bfa775');
   const iw = Math.min(sw - 14, 178);
   const ih = bandH - 34;
   const span = Math.min(iw - 8, ih * 2.1);
@@ -238,20 +240,14 @@ function drawArsenal(ctx: CanvasRenderingContext2D, g: Game, ui: UiRects, x0: nu
     drawHero(ctx, h, px + 50, top + bandH - 20, low ? 1.05 : 1.3, dpr, t);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.restore();
-    // редкость видно сразу: за редким оружием — мягкое свечение, за эпическим — лучи, за легендарным ещё и искры
+    // редкость видно сразу — по лучам за оружием: у обычного их нет, дальше всё ярче и шире, у легендарного ещё и искры
     if (def.rarity > 0) {
       const rgb = ['', '74,163,224', '176,107,224', '255,190,60'][def.rarity];
       ctx.save();
       ctx.beginPath();
       ctx.rect(sx0, top + 2, sw + 6, bandH - 2);
       ctx.clip();
-      if (def.rarity === 1) {
-        const gl = ctx.createRadialGradient(scx, scy, 4, scx, scy, 74);
-        gl.addColorStop(0, `rgba(${rgb},0.4)`);
-        gl.addColorStop(1, `rgba(${rgb},0)`);
-        ctx.fillStyle = gl;
-        ctx.fillRect(sx0, top, sw + 6, bandH);
-      } else rays(ctx, scx, scy, def.rarity === 3 ? 124 : 104, t, rgb, def.rarity === 3 ? 0.62 : 0.46);
+      rays(ctx, scx, scy, [0, 88, 106, 124][def.rarity], t, rgb, [0, 0.36, 0.48, 0.62][def.rarity]);
       ctx.restore();
     }
     // оружие в том облике, до которого оно прокачано; поворачивается под светом
@@ -261,8 +257,7 @@ function drawArsenal(ctx: CanvasRenderingContext2D, g: Game, ui: UiRects, x0: nu
     }
   } else {
     // закрытое оружие — интрига: только силуэт и знак вопроса, вид откроется после покупки
-    drawFlat(ctx, dpr, { x: scx - iw / 2, y: scy - ih / 2, w: iw, h: ih }, 1, (c, ox, oy) => drawWeaponIcon(c, st.sel, LOOK_NEW, scx - ox, scy - oy, span, dpr, 0, 0), '#9fb48a');
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    drawSilhouette(ctx, dpr, `weapon:${st.sel}`, scx, scy, iw, ih, (c, w, hh) => drawWeaponIcon(c, st.sel, LOOK_NEW, w / 2, hh / 2, span, dpr, 0, 0), '#9fb48a');
     text(ctx, '?', scx, scy + Math.sin(t * 2.4) * 2, 44, '#ffffff', { lw: 7, maxW: 60 });
   }
   // редкость — ярлык в углу сцены
@@ -384,8 +379,8 @@ function drawArsenal(ctx: CanvasRenderingContext2D, g: Game, ui: UiRects, x0: nu
       drawSolid(ctx, dpr, `weapon:${id}:${lk}`, r.x + r.w / 2, r.y + r.h / 2 - 1, r.w - 4, r.h - 4, (c, w, hh) => drawWeaponIcon(c, id, lk, w / 2, hh / 2 - 1, isz * 0.86, dpr, 0, lk), t, { turn: sel ? 0.5 : 0, depth: 2.6, shine: sel, shadow: false, phase: i });
     }
     else {
-      // закрытое оружие — ровный силуэт (рисунок сведён в один слой и залит цветом)
-      drawFlat(ctx, dpr, { x: r.x + 2, y: r.y + 2, w: r.w - 4, h: r.h - 4 }, 1, (c, ox, oy) => drawWeaponIcon(c, id, LOOK_NEW, r.x + r.w / 2 - ox, r.y + r.h / 2 + 1 - oy, isz, dpr, 0, 0), mix(LOCKED_INK, rc, 0.22));
+      // закрытое оружие — ровный силуэт без свечений
+      drawSilhouette(ctx, dpr, `weapon:${id}`, r.x + r.w / 2, r.y + r.h / 2, r.w - 4, r.h - 4, (c, w, hh) => drawWeaponIcon(c, id, LOOK_NEW, w / 2, hh / 2 + 1, isz * 0.92, dpr, 0, 0), mix(LOCKED_INK, rc, 0.22));
     }
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.restore();
