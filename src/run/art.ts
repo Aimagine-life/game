@@ -2,7 +2,11 @@
 // Рисунки — те же функции, что в старом движке; один раз при старте, в пикселях устройства.
 import type Phaser from 'phaser';
 import { SpriteBank } from '../render/sprites';
-import { drawHero, drawStump } from '../render/characters';
+import { drawAlly, drawHero, drawStump } from '../render/characters';
+import { drawPerkIcon, drawWeaponIcon } from '../render/icons';
+import type { WeaponId } from '../arsenal';
+import type { Ally } from '../entities/allies';
+import type { PerkId } from '../entities/perks';
 import { createHero } from '../entities/hero';
 import { LEVELS } from '../levels';
 import { BIOMES } from '../content/biomes';
@@ -60,6 +64,78 @@ export function bakeArt(scene: Phaser.Scene, biome = 0): ArtKeys {
   const runner = add('runner', rc);
   add('bill', bank.bill.c);
 
+  // оружие забега — рисунки из мастерской; значки тех же предметов — на карточках выбора
+  const icon = (key: string, size: number, draw: (c: CanvasRenderingContext2D, cx: number, cy: number) => void): void => {
+    const c = document.createElement('canvas');
+    c.width = c.height = Math.ceil(size * BAKE);
+    const x = c.getContext('2d')!;
+    x.lineCap = 'round';
+    x.lineJoin = 'round';
+    draw(x, size / 2, size / 2);
+    add(key, c);
+  };
+  for (const id of ['cone', 'slipper', 'goose', 'resin', 'disco', 'icicle', 'zeus', 'saw'] as WeaponId[]) {
+    icon(`ic_${id}`, 64, (c, cx, cy) => drawWeaponIcon(c, id, 0, cx, cy, 56, BAKE, 0));
+  }
+  for (const id of ['slipper', 'goose', 'resin', 'disco', 'icicle'] as WeaponId[]) {
+    icon(`w_${id}`, 44, (c, cx, cy) => drawWeaponIcon(c, id, 0, cx, cy, 40, BAKE, 0));
+  }
+  // пила-диск: круг с зубьями
+  icon('w_sawblade', 40, (c, cx, cy) => {
+    c.setTransform(BAKE, 0, 0, BAKE, cx * BAKE, cy * BAKE);
+    c.beginPath();
+    for (let i = 0; i < 12; i++) {
+      const a0 = (i / 12) * Math.PI * 2;
+      c.lineTo(Math.cos(a0) * 13, Math.sin(a0) * 13);
+      c.lineTo(Math.cos(a0 + 0.2) * 18, Math.sin(a0 + 0.2) * 18);
+    }
+    c.closePath();
+    c.fillStyle = '#d7dde4';
+    c.fill();
+    c.lineWidth = 2;
+    c.strokeStyle = '#3b2a1a';
+    c.stroke();
+    c.beginPath();
+    c.arc(0, 0, 5, 0, Math.PI * 2);
+    c.fillStyle = '#e8463a';
+    c.fill();
+    c.stroke();
+  });
+  // енот с базукой — наш союзник из старого движка
+  const ally = { u: 0, v: 0, level: 1, cd: 0, target: null, face: 1, aimX: 1, aimY: -0.2, recoil: 0, flashT: 0, walk: 0, moving: false, spawnT: 1 } as Ally;
+  icon('raccoon', 64, (c, cx, cy) => drawAlly(c, ally, cx, cy + 22, 1, BAKE, 0));
+  icon('ic_raccoon', 64, (c, cx, cy) => drawAlly(c, ally, cx, cy + 22, 1, BAKE, 0));
+  // бонусы: значки перков из старого движка; магнит — свой
+  const PERK: Record<string, PerkId> = { rate: 'rapid', might: 'heavy', paws: 'paws', hide: 'hide' };
+  for (const [id, perk] of Object.entries(PERK)) icon(`ic_${id}`, 64, (c, cx, cy) => drawPerkIcon(c, perk, cx, cy, 52, BAKE, 0));
+  icon('ic_magnet', 64, (c, cx, cy) => {
+    c.setTransform(BAKE, 0, 0, BAKE, cx * BAKE, cy * BAKE);
+    c.rotate(-0.5);
+    c.lineWidth = 12;
+    c.strokeStyle = '#3b2a1a';
+    c.beginPath();
+    c.arc(0, -2, 15, Math.PI, 0);
+    c.lineTo(15, 14);
+    c.moveTo(-15, -2);
+    c.lineTo(-15, 14);
+    c.stroke();
+    c.lineWidth = 8;
+    c.strokeStyle = '#e8463a';
+    c.beginPath();
+    c.arc(0, -2, 15, Math.PI, 0);
+    c.lineTo(15, 8);
+    c.moveTo(-15, -2);
+    c.lineTo(-15, 8);
+    c.stroke();
+    c.strokeStyle = '#eef2f6';
+    c.beginPath();
+    c.moveTo(15, 9);
+    c.lineTo(15, 14);
+    c.moveTo(-15, 9);
+    c.lineTo(-15, 14);
+    c.stroke();
+  });
+
   // бобёр: кадры ходьбы
   const HW = 90;
   const HH = 110;
@@ -78,17 +154,21 @@ export function bakeArt(scene: Phaser.Scene, biome = 0): ArtKeys {
   scene.registry.set('heroAnchor', { x: 0.5, y: (HH - 20) / HH });
 
   const g = scene.make.graphics({ x: 0, y: 0 }, false);
-  // щепки опыта трёх размеров
-  const chip = (key: string, w: number, h: number, fill: number): void => {
+  // щепки опыта трёх размеров: светлое дерево на зелёной траве (контраст), тёмный контур, блик и тень.
+  // Мелкая — светлая древесина, средняя — голубая, крупная — золотая.
+  const chip = (key: string, w: number, h: number, fill: number, edge: number): void => {
     g.clear();
-    g.fillStyle(0x3b2a1a).fillRoundedRect(0, 0, w, h, 3);
-    g.fillStyle(fill).fillRoundedRect(1.5, 1.5, w - 3, h - 3, 2);
-    g.fillStyle(0xffffff, 0.45).fillRect(3, 2.5, w - 7, 1.5);
+    const o = 2 * DPR;
+    g.fillStyle(0x000000, 0.22).fillEllipse(w / 2, h - 2 * DPR, w * 0.9, 5 * DPR);
+    g.fillStyle(0x3b2a1a).fillRoundedRect(o * 0.2, 0, w - o * 0.4, h - 3 * DPR, 3 * DPR);
+    g.fillStyle(edge).fillRoundedRect(o * 0.2 + o * 0.6, o * 0.6, w - o * 0.4 - o * 1.2, h - 3 * DPR - o * 1.2, 2.5 * DPR);
+    g.fillStyle(fill).fillRoundedRect(o * 0.2 + o * 0.6, o * 0.6, w - o * 0.4 - o * 1.2, (h - 3 * DPR - o * 1.2) * 0.62, 2.5 * DPR);
+    g.fillStyle(0xffffff, 0.75).fillRoundedRect(w * 0.22, o * 1.1, w * 0.38, 1.6 * DPR, 1 * DPR);
     g.generateTexture(key, w, h);
   };
-  chip('chip1', 16 * DPR, 11 * DPR, 0x8ee06a);
-  chip('chip2', 20 * DPR, 14 * DPR, 0x5ab8ff);
-  chip('chip3', 26 * DPR, 18 * DPR, 0xffc93a);
+  chip('chip1', 20 * DPR, 15 * DPR, 0xffe2a8, 0xe0a24e);
+  chip('chip2', 24 * DPR, 18 * DPR, 0x9fdcff, 0x3f8fe0);
+  chip('chip3', 30 * DPR, 22 * DPR, 0xfff09a, 0xf0b020);
   // шишка-пуля
   g.clear();
   g.fillStyle(0x3b2a1a).fillEllipse(7 * DPR, 5 * DPR, 14 * DPR, 10 * DPR);

@@ -81,7 +81,7 @@ export class RunUI extends Phaser.Scene {
     h.clear();
     const cam = this.run.cameras.main;
     const hx = (this.run.hero.x - cam.worldView.x) * VIEW;
-    const hy = (this.run.hero.y - cam.worldView.y) * VIEW - 46;
+    const hy = (this.run.hero.y - cam.worldView.y) * VIEW - 66;
     h.fillStyle(0x1e160e, 0.85).fillRoundedRect(hx - 22, hy, 44, 7, 3);
     h.fillStyle(s.hp / s.hpMax < 0.3 ? 0xff4a3a : 0x5fd35a, 1).fillRoundedRect(hx - 21, hy + 1, Math.max(3, 42 * (s.hp / s.hpMax)), 5, 2.5);
     // босс
@@ -140,9 +140,13 @@ export class RunUI extends Phaser.Scene {
       const bg = this.rexUI.add.roundRectangle(0, 0, cw, 10, 14, sk.kind === 'active' ? 0xfff1d6 : 0xe9f5ff).setStrokeStyle(1.5, 0x3b2a1a);
       const body = this.rexUI.add.sizer({ orientation: 'y', space: { left: 14, right: 14, top: 10, bottom: 12, item: 4 } });
       body.add(this.add.text(0, 0, tag, style(12, sk.kind === 'active' ? '#c0702a' : '#2f6aa0', false)), { align: 'left' });
-      body.add(this.add.text(0, 0, sk.name, style(19, INK, false, cw - 28)), { align: 'left' });
-      body.add(this.add.text(0, 0, sk.levels[lvl] ?? '', style(14, '#6b4a2b', false, cw - 28)), { align: 'left' });
-      const card = this.rexUI.add.overlapSizer({ width: cw }).addBackground(bg).add(body, { align: 'left', expand: { width: true } });
+      body.add(this.add.text(0, 0, sk.name, style(19, INK, false, cw - 106)), { align: 'left' });
+      body.add(this.add.text(0, 0, sk.levels[lvl] ?? '', style(14, '#6b4a2b', false, cw - 106)), { align: 'left' });
+      // слева значок умения, справа текст; rexUI сам считает высоту карточки
+      const row = this.rexUI.add.sizer({ orientation: 'x', space: { left: 10 } });
+      const ic = this.textures.exists(`ic_${sk.id}`) ? this.add.image(0, 0, `ic_${sk.id}`).setDisplaySize(64, 64) : this.add.zone(0, 0, 64, 64);
+      row.add(ic, { align: 'center' }).add(body, { proportion: 1, align: 'center' });
+      const card = this.rexUI.add.overlapSizer({ width: cw }).addBackground(bg).add(row, { align: 'left', expand: { width: true } });
       col.add(card, { align: 'center' });
       const choose = (): void => {
         this.closeModal();

@@ -6,13 +6,14 @@ import Phaser from 'phaser';
 import { BAKE, DPR, HERO_FRAMES, TREE_ORIGIN, VIEW, bakeArt, type ArtKeys } from './art';
 import { CHAPTERS, FOES, SKILLS, densityAt, xpNeed, type ChapterDef, type FoeDef, type SkillDef } from './data';
 import { RunUI } from './ui';
+import { WEAPON_BY_ID, type Arena } from './weapons';
 
 const HERO_R = 14;
 const MAX_FOES = 260;
 /** ?god=1 — бобёр неуязвим (проверка расписания главы ботом до босса) */
 const GOD = new URLSearchParams(location.search).get('god') === '1';
 
-interface Foe extends Phaser.Physics.Arcade.Sprite {
+export interface Foe extends Phaser.Physics.Arcade.Sprite {
   def: FoeDef;
   hpNow: number;
   hpMax: number;
@@ -91,6 +92,7 @@ export class RunScene extends Phaser.Scene {
     this.art = bakeArt(this);
     this.marks = [];
     this.cd = {};
+    this.wst = {};
     this.pending = 0;
     this.surgeUntil = -1;
     this.bigFoe = null;
@@ -106,7 +108,7 @@ export class RunScene extends Phaser.Scene {
     this.ringG = this.add.graphics().setDepth(-7.5e6);
 
     const ha = this.registry.get('heroAnchor') as { x: number; y: number };
-    this.hero = this.physics.add.sprite(0, 0, 'hero0').setOrigin(ha.x, ha.y).setScale((1 / BAKE) * 1.15);
+    this.hero = this.physics.add.sprite(0, 0, 'hero0').setOrigin(ha.x, ha.y).setScale((1 / BAKE) * 1.45);
     (this.hero.body as Phaser.Physics.Arcade.Body).setCircle(HERO_R * BAKE, 45 * BAKE - HERO_R * BAKE, 90 * BAKE - HERO_R * BAKE * 1.6);
     // камера плавно за бобром; на арене босса стоит
     this.camX = 0;
@@ -118,7 +120,7 @@ export class RunScene extends Phaser.Scene {
     this.chips = this.add.group({ maxSize: 600 });
     this.props = this.physics.add.staticGroup();
     // деревья вокруг: препятствия и копилки; поле бесконечное — уходящие за экран деревья переезжают вперёд
-    for (let i = 0; i < 26; i++) this.placeProp(Phaser.Math.Between(-W, W), Phaser.Math.Between(-H, H), true);
+    for (let i = 0; i < 48; i++) this.placeProp(Phaser.Math.Between(-W * 1.05, W * 1.05), Phaser.Math.Between(-H * 1.05, H * 1.05), true);
 
     this.physics.add.collider(this.foes, this.foes);
     this.physics.add.collider(this.hero, this.props);
@@ -126,6 +128,23 @@ export class RunScene extends Phaser.Scene {
     this.physics.add.overlap(this.shots, this.foes, (s, f) => this.shotHit(s as Phaser.Physics.Arcade.Image, f as Foe));
     this.physics.add.overlap(this.shots, this.props, (s, p) => this.shotProp(s as Phaser.Physics.Arcade.Image, p as Prop));
 
+    const alive = (): Foe[] => this.foes.getChildren() as Foe[];
+    this.arenaApi = {
+      scene: this,
+      hero: this.hero,
+      foes: alive,
+      visible: () => {
+        const v = this.cameras.main.worldView;
+        return alive().filter((f) => f.active && v.contains(f.x, f.y - 10));
+      },
+      nearest: () => this.nearestVisible(),
+      hit: (f, dmg, slow) => {
+        if (slow) f.slowT = Math.max(f.slowT, slow);
+        this.damageFoe(f, dmg);
+      },
+      blast: (x, y, r, dmg) => this.explode(x, y, r, dmg),
+      dist: (dx, dy) => this.groundDist(dx, dy),
+    };
     this.keys = this.input.keyboard!.addKeys('W,A,S,D,UP,DOWN,LEFT,RIGHT') as Record<string, Phaser.Input.Keyboard.Key>;
     this.input.on('pointerdown', (p: Phaser.Input.Pointer) => {
       if (this.state.phase === 'play') this.stick = { x: p.x / DPR, y: p.y / DPR, px: p.x / DPR, py: p.y / DPR };
@@ -143,6 +162,7 @@ export class RunScene extends Phaser.Scene {
       state: () => this.state,
       speed: (k: number) => this.setSpeed(k),
       pick: (i: number) => (this.scene.get('ui') as RunUI).pickCard(i),
+      tex: (k: string) => this.textures.getBase64(k),
       offers: () => (this.scene.get('ui') as RunUI).offered.map((k) => ({ id: k.id, kind: k.kind, lvl: this.lvlOf(k.id) })),
       move: (x: number, y: number) => (this.botMove = x === 0 && y === 0 ? null : { x, y }),
       /** для бота: куда уходить от врагов и меток (сумма отталкиваний поблизости) */
@@ -173,11 +193,19 @@ export class RunScene extends Phaser.Scene {
         return { x, y, hx: this.hero.x };
       },
     };
+    // ?skills=saw:3,goose:2 — начать с этими умениями (проверка оружия глазами)
+    for (const part of (new URLSearchParams(location.search).get('skills') ?? '').split(',')) {
+      const [id, l] = part.split(':');
+      if (id) this.state.skills[id] = Number(l ?? 1);
+    }
     const sp = Number(new URLSearchParams(location.search).get('speed') ?? 1);
     if (sp > 1) this.setSpeed(sp);
   }
 
   botMove: { x: number; y: number } | null = null;
+  /** состояние оружия забега (спутники, таймеры) — по id умения */
+  private wst: Record<string, Record<string, unknown>> = {};
+  private arenaApi!: Arena;
   private camX = 0;
   private camY = 0;
   /** арена босса: пока он жив, камера стоит, бобёр не выходит за край экрана */
@@ -231,6 +259,10 @@ export class RunScene extends Phaser.Scene {
       for (let i = 0; i < 3; i++) this.dropChip(p.x + Phaser.Math.Between(-14, 14), p.y - 8 + Phaser.Math.Between(-8, 8), 1);
       this.dropMoney(p.x, p.y - 10, 3);
       p.destroy();
+      // срубленное дерево вырастает за краем экрана: поляна не лысеет
+      const v = this.cameras.main.worldView;
+      const a = Math.random() * Math.PI * 2;
+      this.placeProp(v.centerX + Math.cos(a) * v.width * 0.8, v.centerY + Math.sin(a) * v.height * 0.8);
     }
   }
 
@@ -532,51 +564,16 @@ export class RunScene extends Phaser.Scene {
         }
       }
     }
-    const lr = this.lvlOf('raccoon');
-    if (lr > 0 && tick('raccoon', lr >= 2 ? 1.9 : 2.6)) {
-      const n = 1 + (lr >= 3 ? 1 : 0) + (lr >= 5 ? 1 : 0);
-      const vis = this.foes.getChildren().filter((o) => o.active && this.cameras.main.worldView.contains((o as Foe).x, (o as Foe).y)) as Foe[];
-      for (let i = 0; i < n && vis.length; i++) {
-        const t = Phaser.Utils.Array.GetRandom(vis);
-        this.fire(hx - 12, hy - 8, t.x, t.y - 10, 20 * m.dmg, 'rocket', { rocket: true, r: lr >= 4 ? 80 : 56, foeOnly: true });
+    // остальное оружие — записи WEAPONS (src/run/weapons.ts): у каждого свой предмет и поведение
+    for (const id of Object.keys(this.state.skills)) {
+      const w = WEAPON_BY_ID[id];
+      if (!w) continue;
+      let st = this.wst[id];
+      if (!st) {
+        st = this.wst[id] = {};
+        w.init?.(this.arenaApi, st);
       }
-    }
-    const lf = this.lvlOf('firewall');
-    if (lf > 0 && tick('firewall', lf >= 5 ? 3.6 : lf >= 2 ? 4.8 : 6)) {
-      const w = lf >= 3 ? 260 : 180;
-      const dmg = 26 * (lf >= 4 ? 1.5 : 1) * m.dmg;
-      const r = this.add.rectangle(hx, hy, w, 26, 0xff7a2e, 0.7).setDepth(8.5e5);
-      const hitSet = new Set<Foe>();
-      this.tweens.add({
-        targets: r,
-        y: hy - 380,
-        duration: 1100,
-        onUpdate: () => {
-          for (const o of this.foes.getChildren()) {
-            const f = o as Foe;
-            if (!f.active || hitSet.has(f)) continue;
-            if (Math.abs(f.x - r.x) < w / 2 && Math.abs(f.y - r.y) < 22) {
-              hitSet.add(f);
-              this.damageFoe(f, dmg);
-            }
-          }
-        },
-        onComplete: () => r.destroy(),
-      });
-    }
-    const li = this.lvlOf('frost');
-    if (li > 0 && tick('frost', li >= 3 ? 2.6 : 3.5)) {
-      const R = li >= 2 ? 120 : 90;
-      const dmg = 12 * (li >= 4 ? 1.5 : 1) * m.dmg;
-      const ring = this.add.circle(this.hero.x, this.hero.y, R, 0x9be7ff, 0.35).setDepth(-6e6).setScale(0.2, 0.12);
-      this.tweens.add({ targets: ring, scaleX: 1, scaleY: 0.6, alpha: 0, duration: 380, onComplete: () => ring.destroy() });
-      for (const o of this.foes.getChildren()) {
-        const f = o as Foe;
-        if (f.active && this.groundDist(f.x - this.hero.x, f.y - this.hero.y) < R) {
-          f.slowT = li >= 5 ? 3 : 2;
-          this.damageFoe(f, dmg);
-        }
-      }
+      w.update(this.arenaApi, st, this.lvlOf(id), dt, m);
     }
   }
 
