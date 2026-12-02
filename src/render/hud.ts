@@ -1,7 +1,7 @@
 import { CFG, COLORS, FONT } from '../config';
 import { hintTarget, type Game } from '../state';
 import { hasHp } from '../entities/hero';
-import { CARDS, cardView } from '../entities/perks';
+import { CARDS, cardView, type BoostPerk } from '../entities/perks';
 import { drawAllyIcon, drawPerkIcon, drawWeaponIcon } from './icons';
 import { LEVELS, WORLD1 } from '../levels';
 import { LEVEL_DMG, LEVEL_HP, shopHasOffer, unlocked, xpNeed, type UpgId } from '../meta';
@@ -822,11 +822,11 @@ function drawMap(ctx: CanvasRenderingContext2D, g: Game, ui: UiRects, W: number,
   }
 }
 
-/** Значок на карточке бонуса: «+» — урон, «»» — темп. */
-function boostBadge(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, perk: 'heavy' | 'rapid'): void {
+/** Значок на карточке бонуса: «+» — урон, «»» — темп, стрелки в стороны — охват, стрелка вперёд — дальность. */
+function boostBadge(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, perk: BoostPerk): void {
   ctx.beginPath();
   ctx.arc(x, y, r, 0, Math.PI * 2);
-  ctx.fillStyle = perk === 'heavy' ? '#ff5a6a' : '#f0a020';
+  ctx.fillStyle = perk === 'heavy' ? '#ff5a6a' : perk === 'rapid' ? '#f0a020' : perk === 'ricochet' ? '#4aa3e0' : '#58ad5a';
   ctx.fill();
   ctx.lineWidth = 2.5;
   ctx.strokeStyle = COLORS.outline;
@@ -841,6 +841,20 @@ function boostBadge(ctx: CanvasRenderingContext2D, x: number, y: number, r: numb
     ctx.lineTo(x + r * 0.5, y);
     ctx.moveTo(x, y - r * 0.5);
     ctx.lineTo(x, y + r * 0.5);
+  } else if (perk === 'range') {
+    ctx.moveTo(x - r * 0.55, y);
+    ctx.lineTo(x + r * 0.5, y);
+    ctx.moveTo(x + r * 0.12, y - r * 0.38);
+    ctx.lineTo(x + r * 0.55, y);
+    ctx.lineTo(x + r * 0.12, y + r * 0.38);
+  } else if (perk === 'ricochet') {
+    ctx.moveTo(x - r * 0.55, y);
+    ctx.lineTo(x + r * 0.55, y);
+    for (const sx of [-1, 1]) {
+      ctx.moveTo(x + sx * r * 0.25, y - r * 0.32);
+      ctx.lineTo(x + sx * r * 0.55, y);
+      ctx.lineTo(x + sx * r * 0.25, y + r * 0.32);
+    }
   } else {
     for (const dx of [-r * 0.32, r * 0.22]) {
       ctx.moveTo(x + dx - r * 0.18, y - r * 0.42);

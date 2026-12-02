@@ -7,6 +7,7 @@ import { COLORS, FONT, OUTLINE_PX } from '../config';
 import type { Game } from '../state';
 import type { Field, Shot, Zap } from '../entities/weapons';
 import { WEAPONS } from '../arsenal';
+import { weaponRange } from '../entities/weapons';
 import { groundRx, groundRy, scrX, scrY } from '../proj';
 import { easeOutBack, easeOutCubic } from '../util';
 import type { Camera } from './camera';
@@ -273,7 +274,7 @@ function drawSawRing(ctx: Ctx, g: Game, dpr: number): void {
   const active = !!h.target;
   const def = WEAPONS.saw;
   const t = h.level;
-  const R = def.radius ?? def.range;
+  const R = weaponRange(g, def);
   world(ctx, g.cam.S, dpr);
   ctx.translate(h.u, h.v);
   if (active) {

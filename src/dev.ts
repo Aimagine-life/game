@@ -9,6 +9,7 @@ import type { Input } from './input';
 import type { UiRects } from './render/hud';
 import { sfx } from './audio';
 import { WEAPONS, WEAPON_IDS } from './arsenal';
+import { weaponRadius, weaponRange } from './entities/weapons';
 
 export interface DevApi {
   game: () => Game;
@@ -62,6 +63,9 @@ export function installDevHook(api: DevApi): void {
     /** Какие карточки выпали бы на станции сейчас и как они называются (для теста бонусов под оружие). */
     rollCards: () => rollStationCards(api.game()),
     cardTitle: (id: CardId) => cardView(api.game(), id, -1).title,
+    /** Радиус действия оружия в лапах с учётом бонусов. */
+    weaponRadius: () => weaponRadius(api.game(), WEAPONS[api.game().hero.weapon]),
+    weaponRange: () => weaponRange(api.game(), WEAPONS[api.game().hero.weapon]),
     /** Арсенал: описания оружия (для тестов баланса). */
     WEAPONS,
     WEAPON_IDS,

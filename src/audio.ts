@@ -26,7 +26,12 @@ class Sfx {
     const len = Math.floor(ctx.sampleRate * 0.6);
     this.noise = ctx.createBuffer(1, len, ctx.sampleRate);
     const d = this.noise.getChannelData(0);
-    for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+    // в тесте шум один и тот же от прогона к прогону, иначе сравнение звуков то проходит, то нет
+    let x = 12345;
+    for (let i = 0; i < len; i++) {
+      x = (x * 1103515245 + 12345) & 0x7fffffff;
+      d[i] = (x / 0x3fffffff) - 1;
+    }
   }
 
   unlock(): void {
@@ -129,7 +134,7 @@ class Sfx {
     s.connect(f);
     f.connect(g);
     g.connect(this.sfxBus!);
-    s.start(t, Math.random() * 0.3);
+    s.start(t, this.offline ? 0 : Math.random() * 0.3);
     s.stop(t + dur + 0.02);
   }
 

@@ -12,7 +12,7 @@ window.__protoRun = function ({ profile, frames, hold = 0 }) {
   // метрика наземной метки — та же, что в игре (proj.groundDist)
   const gd = G.groundDist;
   const dist = (z, pu, pv) => (z.e ? gd(pu - z.u, pv - z.v) : Math.hypot(pu - z.u, pv - z.v));
-  const PRIORITY = ['weapon', 'hide', 'regen', 'mineFrost', 'rapid', 'ally', 'mineBlast', 'heavy', 'bark', 'mineShock', 'mineVoid', 'sap', 'ricochet', 'eye', 'burn', 'paws', 'greed'];
+  const PRIORITY = ['weapon', 'hide', 'regen', 'mineFrost', 'rapid', 'range', 'ally', 'mineBlast', 'heavy', 'bark', 'mineShock', 'mineVoid', 'sap', 'ricochet', 'eye', 'burn', 'paws', 'greed'];
   for (let f = 0; f < frames; f++) {
     if (g.phase === 'won' || g.phase === 'lost') return { done: true };
     if (g.phase === 'info') {

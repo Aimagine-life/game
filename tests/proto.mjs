@@ -255,21 +255,35 @@ console.log('Настройки и журнал');
   const t2 = await page.evaluate(() => ({ t: window.__game.g.playTime, open: window.__game.ui().volume.length }));
   check('«Готово» закрывает настройки, игра продолжается', t2.t > t1 && t2.open === 0);
   const log = await page.evaluate(() => JSON.parse(localStorage.getItem('lesoproryv.log.v1') ?? '[]'));
-  // бонусы под оружие: рикошет нужен снаряду, названия урона и темпа — свои у каждого оружия
+  // оружейные бонусы есть у каждого оружия — свои по названию и действию
   const fit = await page.evaluate(() => {
     const G = window.__game;
-    const roll = (weapon) => {
-      G.g.hero.weapon = weapon;
+    const g = G.g;
+    const out = {};
+    for (const weapon of ['micro', 'saw', 'cone', 'goose', 'zeus']) {
+      g.hero.weapon = weapon;
       const seen = new Set();
       for (let i = 0; i < 300; i++) for (const c of G.rollCards()) seen.add(c);
-      return { ricochet: seen.has('ricochet'), heavy: G.cardTitle('heavy'), rapid: G.cardTitle('rapid') };
-    };
-    const out = { micro: roll('micro'), saw: roll('saw'), cone: roll('cone'), goose: roll('goose') };
-    G.g.hero.weapon = 'cone';
+      g.perks.ricochet = 0;
+      g.perks.range = 0;
+      const r0 = G.weaponRadius();
+      const d0 = G.weaponRange();
+      g.perks.ricochet = 1;
+      const r1 = G.weaponRadius();
+      g.perks.ricochet = 0;
+      g.perks.range = 1;
+      const d1 = G.weaponRange();
+      g.perks.range = 0;
+      out[weapon] = { offered: ['heavy', 'rapid', 'ricochet', 'range'].every((c) => seen.has(c)), titles: ['heavy', 'rapid', 'ricochet', 'range'].map((c) => G.cardTitle(c)), wider: r1 / r0, farther: d1 / d0 };
+    }
+    g.hero.weapon = 'cone';
     return out;
   });
-  check('рикошет не предлагается оружию без снаряда (микроволновка, пила), но предлагается Шишкострелу и гусю', !fit.micro.ricochet && !fit.saw.ricochet && fit.cone.ricochet && fit.goose.ricochet);
-  check('бонусы урона и темпа названы под оружие', fit.micro.heavy === '900 ватт' && fit.micro.rapid === 'Режим «Попкорн»' && fit.cone.heavy === 'Тяжёлые шишки' && fit.goose.rapid === 'Гусь на кофе', JSON.stringify(fit.micro));
+  check('все четыре оружейных бонуса предлагаются любому оружию', Object.values(fit).every((f) => f.offered));
+  const allTitles = Object.values(fit).flatMap((f) => f.titles);
+  check('у каждого оружия свои названия бонусов', new Set(allTitles).size === allTitles.length && fit.micro.titles.join('|') === '900 ватт|Режим «Попкорн»|Дверца нараспашку|Шнур подлиннее', fit.micro.titles.join(' · '));
+  check('«дальше и шире» у пилы — шире круг, у Шишкострела — рикошет (радиус тот же)', Math.abs(fit.saw.wider - 1.3) < 0.01 && fit.cone.wider === 1, `пила ×${fit.saw.wider.toFixed(2)}`);
+  check('бонус дальности удлиняет любое оружие на 20%', Object.values(fit).every((f) => Math.abs(f.farther - 1.2) < 0.01));
   check('журнал пишет старт уровня и снимки боя', log.some((l) => l.includes(' level ') && l.includes('"id":"w1-1"')) && log.some((l) => l.includes(' snap ')), `записей: ${log.length}`);
   check('нет ошибок в консоли', errors.length === 0, errors.join(' | '));
   await page.close();
@@ -280,6 +294,8 @@ console.log('Звуки');
 {
   const { page, errors } = await open(browser, '?level=w1-1');
   const snd = await page.evaluate(async () => {
+    // игра на паузе: иначе её собственные звуки и музыка попадают в замер
+    window.__game.pause(true);
     const out = [];
     for (const key of [0, 1, 2, 3, 'rocket', 'fuse', 'explosion', 'roar']) {
       const ctx = new OfflineAudioContext(1, 44100 * 0.9, 44100);

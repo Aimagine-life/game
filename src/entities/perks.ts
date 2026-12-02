@@ -4,7 +4,7 @@ import { sfx } from '../audio';
 import { addAlly } from './allies';
 import { spawnRing, spawnSparks, spawnText, P_STAR } from './effects';
 import { zoneOf } from './trees';
-import { RICOCHET_KINDS, WEAPONS, tierName, type WeaponId } from '../arsenal';
+import { WEAPONS, tierName, type WeaponId } from '../arsenal';
 import { logEvent } from '../log';
 
 /** Счётчики взятых перков (стакаются). */
@@ -19,6 +19,8 @@ export interface Perks {
   paws: number;
   bark: number;
   heavy: number;
+  /** дальность оружия */
+  range: number;
   sap: number;
   mineBlast: number;
   mineFrost: number;
@@ -49,6 +51,7 @@ export const CARDS: Record<CardId, CardDef> = {
   paws: { title: 'Быстрые лапы', desc: '+15% к скорости бега', power: false, color: '#c7f06a' },
   bark: { title: 'Щит из коры', desc: 'Блокирует один удар раз в 6 с', power: false, color: '#c89a5a' },
   heavy: { title: 'Тяжёлые пули', desc: '+35% урона', power: false, color: '#ff5a8a' },
+  range: { title: 'Дальнобойность', desc: 'Достаёт на 20% дальше', power: false, color: '#7ee05a' },
   sap: { title: 'Сок жизни', desc: 'Каждое срубленное дерево лечит 3', power: false, color: '#9be07a' },
   mineBlast: { title: 'Мины', desc: 'Кнопка мины: взрыв по площади', power: false, color: '#ff7a3d' },
   mineFrost: { title: 'Ледяные мины', desc: 'Замораживают: деревья не атакуют, пни стоят', power: false, color: '#7ad8ff' },
@@ -67,6 +70,7 @@ export const PERK_IDS: PerkId[] = [
   'paws',
   'bark',
   'heavy',
+  'range',
   'sap',
   'mineBlast',
   'mineFrost',
@@ -89,6 +93,7 @@ export function emptyPerks(): Perks {
     paws: 0,
     bark: 0,
     heavy: 0,
+    range: 0,
     sap: 0,
     mineBlast: 0,
     mineFrost: 0,
@@ -106,17 +111,8 @@ export interface Choice {
   t: number;
 }
 
-/**
- * Работает ли бонус с оружием в лапах. В карточки попадают только работающие:
- * рикошет нужен снаряду, а микроволновке, пиле или молнии отскакивать нечем.
- */
-export function perkFits(id: PerkId, weapon: WeaponId): boolean {
-  if (id === 'ricochet') return RICOCHET_KINDS.includes(WEAPONS[weapon].kind);
-  return true;
-}
-
 function randomPerks(g: Game, n: number, exclude: CardId[]): CardId[] {
-  const pool = PERK_IDS.filter((p) => !exclude.includes(p) && perkFits(p, g.hero.weapon));
+  const pool = PERK_IDS.filter((p) => !exclude.includes(p));
   const out: CardId[] = [];
   while (out.length < n && pool.length) {
     const ws = pool.map((p) => PERK_WEIGHT[p] ?? 1);
@@ -204,7 +200,8 @@ export function choose(g: Game, i: number): void {
 
 /** Что показать на плитке: картинка, название, описание, звёзды уровня. */
 /** boost — бонус урона или темпа: рисуется самим оружием со значком */
-export type CardArt = { kind: 'ally'; level: number } | { kind: 'perk'; id: PerkId } | { kind: 'boost'; weapon: WeaponId; tier: number; perk: 'heavy' | 'rapid' };
+export type BoostPerk = 'heavy' | 'rapid' | 'ricochet' | 'range';
+export type CardArt = { kind: 'ally'; level: number } | { kind: 'perk'; id: PerkId } | { kind: 'boost'; weapon: WeaponId; tier: number; perk: BoostPerk };
 
 export interface CardView {
   title: string;
@@ -229,10 +226,12 @@ export function cardView(g: Game, id: CardId, station: number): CardView {
     };
   }
   const c = CARDS[id];
-  if (id === 'heavy' || id === 'rapid') {
-    // урон и темп называются и рисуются под оружие в лапах: у микроволновки нет «тяжёлых пуль»
+  if (id === 'heavy' || id === 'rapid' || id === 'ricochet' || id === 'range') {
+    // оружейные бонусы у каждого оружия свои: называются, описываются и рисуются под оружие в лапах
     const w = WEAPONS[g.hero.weapon];
-    return { title: w[id], desc: c.desc, art: { kind: 'boost', weapon: w.id, tier: g.hero.level, perk: id }, stars: 0, owned: g.perks[id] };
+    const title = id === 'ricochet' ? w.reach.title : id === 'range' ? w.far : w[id];
+    const desc = id === 'ricochet' ? w.reach.desc : c.desc;
+    return { title, desc, art: { kind: 'boost', weapon: w.id, tier: g.hero.level, perk: id }, stars: 0, owned: g.perks[id] };
   }
   return { title: c.title, desc: c.desc, art: { kind: 'perk', id }, stars: 0, owned: g.perks[id] };
 }

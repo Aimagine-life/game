@@ -8,7 +8,7 @@ import { sfx } from '../audio';
 import { music } from '../music';
 import { ALIVE, pickTarget, pushOutOfTrees, zoneOf, type Tree } from './trees';
 import { logEvent } from '../log';
-import { fireWeapon } from './weapons';
+import { fireWeapon, weaponRange } from './weapons';
 import { bossR } from './boss';
 import { finishLevel } from '../state';
 import { P_LEAF, spawnRing, spawnSparks, spawnText } from './effects';
@@ -214,7 +214,7 @@ export function updateHero(g: Game, dt: number): void {
 
   // Автострельба по ближайшему живому дереву.
   const weapon = WEAPONS[h.weapon];
-  h.target = h.dead ? null : pickTarget(g, h.u, h.v, weapon.range);
+  h.target = h.dead ? null : pickTarget(g, h.u, h.v, weaponRange(g, weapon));
   h.cd = Math.max(0, h.cd - dt);
   if (active && h.target && h.cd <= 0) {
     fireWeapon(g, h.target);

@@ -86,6 +86,30 @@ export interface Field {
   variant: number;
 }
 
+/** Бонус «дальше и шире»: на столько за каждую взятую карточку. */
+const AREA_STEP = 0.3;
+
+/** Сколько раз взят бонус «дальше и шире» и действует ли он на это оружие способом kind. */
+function reachOf(g: Game, def: WeaponDef, kind: WeaponDef['reach']['kind']): number {
+  return def.reach.kind === kind ? g.perks.ricochet : 0;
+}
+
+/** Радиус действия оружия (взрыв, аура, сингулярность, ширина волны) с учётом бонуса. */
+export function weaponRadius(g: Game, def: WeaponDef): number {
+  return (def.radius ?? def.range) * (1 + AREA_STEP * reachOf(g, def, 'area'));
+}
+
+/** Бонус «дальность»: на столько за каждую взятую карточку. */
+const RANGE_STEP = 0.2;
+
+/** Дальность оружия с учётом бонусов: на ней бобёр выбирает цель, столько летит снаряд, такой длины луч. */
+export function weaponRange(g: Game, def: WeaponDef): number {
+  const far = 1 + RANGE_STEP * g.perks.range;
+  if (def.kind === 'aura') return weaponRadius(g, def) * far;
+  if (def.kind === 'stream') return def.range * far * (1 + 0.15 * reachOf(g, def, 'wide'));
+  return def.range * far;
+}
+
 const HOLE_TICK = 0.2;
 const HOLE_DUR = 2.4;
 const STRIKE_DELAY = 0.45;
@@ -116,7 +140,7 @@ function shot(g: Game, def: WeaponDef, kind: ShotKind, u: number, v: number, du:
     hitR: 16,
     hits: [],
     target: null,
-    bounces: g.perks.ricochet,
+    bounces: reachOf(g, def, 'bounce'),
     u0: u,
     v0: v,
     u1: u,
@@ -203,7 +227,7 @@ function strike(g: Game, s: Shot, t: Tree): void {
 /** Взрыв навесного снаряда. */
 function burst(g: Game, s: Shot): void {
   const def = WEAPONS[s.wid];
-  const R = def.radius ?? 60;
+  const R = weaponRadius(g, def);
   const list = targetsInRadius(g, s.u1, s.v1, R);
   const dps = perSecond(def, s.tier, s.dmg);
   let k = 1;
@@ -274,17 +298,17 @@ export function fireWeapon(g: Game, target: Tree): void {
       for (let i = 0; i < n; i++) {
         const a = a0 + (n > 1 ? (i / (n - 1) - 0.5) * 2 * spread : 0) + rr(g.rng, -0.03, 0.03);
         const r = roll(budget / n);
-        shot(g, def, 'pellet', mu, mv, Math.cos(a), Math.sin(a), 880, def.range / 880, r.dmg, r.crit);
+        shot(g, def, 'pellet', mu, mv, Math.cos(a), Math.sin(a), 880, weaponRange(g, def) / 880, r.dmg, r.crit);
       }
       break;
     }
     case 'pierce': {
       const speed = def.id === 'rail' ? 2600 : def.id === 'sword' ? 520 : 1100;
       const r = roll(budget);
-      const s = shot(g, def, 'pierce', mu, mv, nu, nv, speed, def.range / speed, r.dmg, r.crit);
-      s.hitR = def.radius ?? 12;
+      const s = shot(g, def, 'pierce', mu, mv, nu, nv, speed, weaponRange(g, def) / speed, r.dmg, r.crit);
+      s.hitR = def.radius ? weaponRadius(g, def) : 12;
       if (def.id === 'rail') {
-        g.zaps.push({ wid: def.id, tier, pts: [mu, mv, mu + nu * def.range, mv + nv * def.range], t: 0, dur: 0.28, idx: 0 });
+        g.zaps.push({ wid: def.id, tier, pts: [mu, mv, mu + nu * weaponRange(g, def), mv + nv * weaponRange(g, def)], t: 0, dur: 0.28, idx: 0 });
         g.shake = Math.max(g.shake, 0.12);
       }
       break;
@@ -299,7 +323,7 @@ export function fireWeapon(g: Game, target: Tree): void {
       break;
     }
     case 'aura': {
-      for (const t of targetsInRadius(g, h.u, h.v, def.radius ?? def.range)) {
+      for (const t of targetsInRadius(g, h.u, h.v, weaponRange(g, def))) {
         const r = roll(budget);
         damageTree(g, t, r.dmg, r.crit);
         applyBurnPerk(g, t);
@@ -314,9 +338,11 @@ export function fireWeapon(g: Game, target: Tree): void {
       break;
     }
     case 'swarm': {
-      const pecks = PECKS[tier];
+      // бонус добавляет клевки сверх обычных; урон одного клевка считается от обычного числа
+      const basePecks = PECKS[tier];
+      const pecks = basePecks + reachOf(g, def, 'pecks');
       for (let i = 0; i < n; i++) {
-        const r = roll(budget / (n * pecks));
+        const r = roll(budget / (n * basePecks));
         const side = n > 1 ? (i - (n - 1) / 2) * 1.1 : rr(g.rng, -0.5, 0.5);
         const s = shot(g, def, 'homing', mu, mv, nu * Math.cos(side) - nv * Math.sin(side), nv * Math.cos(side) + nu * Math.sin(side), 430, 4, r.dmg, r.crit);
         s.target = target;
@@ -329,7 +355,8 @@ export function fireWeapon(g: Game, target: Tree): void {
       const done: Tree[] = [];
       let cur: Tree | null = target;
       let r = roll(budget);
-      for (let j = 0; cur && j <= n; j++) {
+      const jumps = n + 2 * reachOf(g, def, 'count');
+      for (let j = 0; cur && j <= jumps; j++) {
         pts.push(cur.u, cur.v);
         done.push(cur);
         damageTree(g, cur, r.dmg, r.crit, def.colors[tier]);
@@ -343,23 +370,28 @@ export function fireWeapon(g: Game, target: Tree): void {
     }
     case 'stream': {
       const a0 = Math.atan2(nv, nu);
-      for (const t of targetsInRadius(g, h.u, h.v, def.range)) {
+      const reachW = reachOf(g, def, 'wide');
+      const range = weaponRange(g, def);
+      const half = STREAM_HALF * (1 + 0.35 * reachW);
+      for (const t of targetsInRadius(g, h.u, h.v, range)) {
         let da = Math.atan2(t.v - h.v, t.u - h.u) - a0;
         da = Math.atan2(Math.sin(da), Math.cos(da));
-        if (Math.abs(da) > STREAM_HALF && Math.hypot(t.u - h.u, t.v - h.v) > 40) continue;
+        if (Math.abs(da) > half && Math.hypot(t.u - h.u, t.v - h.v) > 40) continue;
         const r = roll(budget);
         damageTree(g, t, r.dmg, r.crit);
         if (def.burn) setBurn(t, perSecond(def, tier, r.dmg) * def.burn * (1 + 0.4 * g.perks.burn));
       }
-      g.fields.push({ wid: def.id, tier, kind: 'heat', u: mu, v: mv, r: def.range, t: 0, dur: 0.3, tick: 0, dmg: 0, crit: false, hits: [], a: a0, variant: 0 });
+      g.fields.push({ wid: def.id, tier, kind: 'heat', u: mu, v: mv, r: range, t: 0, dur: 0.3, tick: 0, dmg: 0, crit: false, hits: [], a: a0, variant: 0 });
       break;
     }
     case 'rays': {
       // лучи по ближайшим целям; если целей меньше, чем лучей, — лучи складываются
-      const list = targetsInRadius(g, h.u, h.v, def.range).sort((a, b) => Math.hypot(a.u - h.u, a.v - h.v) - Math.hypot(b.u - h.u, b.v - h.v));
+      const list = targetsInRadius(g, h.u, h.v, weaponRange(g, def)).sort((a, b) => Math.hypot(a.u - h.u, a.v - h.v) - Math.hypot(b.u - h.u, b.v - h.v));
       if (!list.includes(target)) list.unshift(target);
-      const pick = list.slice(0, n);
-      for (let i = 0; i < n; i++) {
+      // бонус добавляет лучи сверх обычных; урон одного луча считается от обычного числа
+      const rays = n + 2 * reachOf(g, def, 'count');
+      const pick = list.slice(0, rays);
+      for (let i = 0; i < rays; i++) {
         const t = pick[i % pick.length];
         const r = roll(budget / n);
         damageTree(g, t, r.dmg, r.crit, def.colors[i % 4]);
@@ -369,9 +401,9 @@ export function fireWeapon(g: Game, target: Tree): void {
       break;
     }
     case 'beam': {
-      const eu = mu + nu * def.range;
-      const ev = mv + nv * def.range;
-      for (const t of targetsOnLine(g, mu, mv, eu, ev, 10)) {
+      const eu = mu + nu * weaponRange(g, def);
+      const ev = mv + nv * weaponRange(g, def);
+      for (const t of targetsOnLine(g, mu, mv, eu, ev, 10 + 20 * reachOf(g, def, 'wide'))) {
         const r = roll(budget);
         damageTree(g, t, r.dmg, r.crit, def.colors[tier]);
         applyBurnPerk(g, t);
@@ -389,12 +421,12 @@ export function fireWeapon(g: Game, target: Tree): void {
     }
     case 'orbital': {
       const r = roll(budget);
-      g.fields.push({ wid: def.id, tier, kind: 'strike', u: target.u, v: target.v, r: def.radius ?? 90, t: 0, dur: STRIKE_DELAY, tick: 0, dmg: r.dmg, crit: r.crit, hits: [], a: 0, variant: 0 });
+      g.fields.push({ wid: def.id, tier, kind: 'strike', u: target.u, v: target.v, r: weaponRadius(g, def), t: 0, dur: STRIKE_DELAY, tick: 0, dmg: r.dmg, crit: r.crit, hits: [], a: 0, variant: 0 });
       break;
     }
     case 'erase': {
       const r = roll(budget);
-      g.fields.push({ wid: def.id, tier, kind: 'erase', u: h.u, v: h.v, r: def.radius ?? 400, t: 0, dur: ERASE_DUR, tick: 0, dmg: r.dmg, crit: r.crit, hits: [], a: 0, variant: 0 });
+      g.fields.push({ wid: def.id, tier, kind: 'erase', u: h.u, v: h.v, r: weaponRadius(g, def), t: 0, dur: ERASE_DUR, tick: 0, dmg: r.dmg, crit: r.crit, hits: [], a: 0, variant: 0 });
       g.shake = Math.max(g.shake, 0.25);
       break;
     }
@@ -438,7 +470,7 @@ function updateShot(g: Game, s: Shot, dt: number): boolean {
     }
     case 'boom': {
       const def = WEAPONS[s.wid];
-      if (!s.back && s.age * s.speed >= def.range) {
+      if (!s.back && s.age * s.speed >= weaponRange(g, def)) {
         s.back = true;
         s.hits.length = 0;
       }
@@ -491,7 +523,7 @@ function updateShot(g: Game, s: Shot, dt: number): boolean {
       else {
         const def = WEAPONS[s.wid];
         const ticks = Math.round(HOLE_DUR / HOLE_TICK);
-        g.fields.push({ wid: s.wid, tier: s.tier, kind: 'hole', u: s.u1, v: s.v1, r: def.radius ?? 100, t: 0, dur: HOLE_DUR, tick: 0, dmg: Math.max(1, Math.round(s.dmg / ticks)), crit: s.crit, hits: [], a: 0, variant: 0 });
+        g.fields.push({ wid: s.wid, tier: s.tier, kind: 'hole', u: s.u1, v: s.v1, r: weaponRadius(g, def), t: 0, dur: HOLE_DUR, tick: 0, dmg: Math.max(1, Math.round(s.dmg / ticks)), crit: s.crit, hits: [], a: 0, variant: 0 });
         sfx.zap(false);
       }
       return false;
