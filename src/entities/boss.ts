@@ -84,7 +84,7 @@ export function updateBoss(g: Game, dt: number): void {
     return;
   }
   if (g.phase !== 'play' || h.dead) return;
-  if (b.stunT > 0) return; // парализован шоковой миной
+  if (b.stunT > 0) return; // парализован шоковой волной
   if (!b.enraged && b.hp < b.maxHp * 0.5) {
     b.enraged = true;
     b.roarT = 1;

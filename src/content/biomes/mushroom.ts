@@ -531,6 +531,41 @@ function drawSpore(ctx: CanvasRenderingContext2D, ol: number): void {
   }
 }
 
+/** Вырост Поросли на грибной луне: светящаяся поганка на тонкой ножке, над ней — спора. */
+function wallToadstool(ctx: CanvasRenderingContext2D, h: number, sway: number, S: number, i: number): void {
+  const top = -h * 0.82;
+  ctx.lineWidth = 2.4;
+  ctx.strokeStyle = '#3b2a1a';
+  ctx.beginPath();
+  ctx.moveTo(-3 * S, 0);
+  ctx.quadraticCurveTo(sway * 0.5 - 2 * S, top * 0.5, sway - 2 * S, top);
+  ctx.lineTo(sway + 2 * S, top);
+  ctx.quadraticCurveTo(sway * 0.5 + 3 * S, top * 0.5, 3.5 * S, 0);
+  ctx.closePath();
+  ctx.fillStyle = '#bfe9e2';
+  ctx.fill();
+  ctx.stroke();
+  const r = (9 + (i % 3) * 2.5) * S;
+  ctx.beginPath();
+  ctx.moveTo(sway - r, top + 1);
+  ctx.quadraticCurveTo(sway - r * 0.9, top - r * 1.25, sway, top - r * 1.2);
+  ctx.quadraticCurveTo(sway + r * 0.9, top - r * 1.25, sway + r, top + 1);
+  ctx.closePath();
+  ctx.fillStyle = i % 2 ? '#2fb3a8' : '#3c8fd0';
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = '#c9fff4';
+  for (const [dx, dy, rr] of [[-0.4, -0.6, 0.2], [0.35, -0.75, 0.16], [0.05, -0.35, 0.13]]) {
+    ctx.beginPath();
+    ctx.arc(sway + dx * r, top + dy * r, rr * r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.beginPath();
+  ctx.arc(sway * 1.6 + 4 * S, top - r * 1.9, 2.2 * S, 0, Math.PI * 2);
+  ctx.fillStyle = '#7af0ff';
+  ctx.fill();
+}
+
 export const MUSHROOM: BiomeSpec = {
   id: 'mushroom',
   name: 'Грибная луна',
@@ -610,6 +645,7 @@ export const MUSHROOM: BiomeSpec = {
     arena: 'rgba(40,20,90,0.24)',
     sparks: ['#ff7ae0', '#c3a6ff'],
   },
+  wall: { body: '#123b46', edge: '#1d6a70', eye: '#7af0ff', sparks: ['#2fb3a8', '#c9fff4', '#3c8fd0'], drawSprout: wallToadstool },
   fx: {
     crack: '#b79cf0',
     drawCone: drawSpore,

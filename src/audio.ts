@@ -291,7 +291,7 @@ class Sfx {
     this.tone('triangle', 220, 520, 0.18, 0.03);
   }
 
-  /** Ледяная мина — звон, шоковая — треск разряда. */
+  /** Ледяная волна — звон, шоковая — треск разряда. */
   zap(frost: boolean): void {
     if (!this.gate('zap', 80)) return;
     if (frost) {

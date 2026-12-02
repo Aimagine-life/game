@@ -3,7 +3,7 @@ import { TILT } from '../proj';
 import { pressedIn } from '../press';
 
 /**
- * Путь плоского круглого предмета на земле (тень, мина, лужа) в локальных экранных координатах:
+ * Путь плоского круглого предмета на земле (тень, метка, лужа) в локальных экранных координатах:
  * эллипс rx × rx·TILT — по правилу перспективы из proj.ts. Для мирового радиуса передавай groundRx(r·S).
  */
 export function groundEllipse(ctx: CanvasRenderingContext2D, x: number, y: number, rx: number): void {

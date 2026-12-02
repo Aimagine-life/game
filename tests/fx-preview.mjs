@@ -32,7 +32,7 @@ await page.evaluate(
     const G = window.__game;
     G.pause(true);
     // окна-подсказки любого биома уже показаны, чтобы пауза не мешала кадрам
-    const seen = ['wall', 'cache', 'mines', ...G.BIOMES.flatMap((b) => G.ENEMY_ROLES.map((r) => b.enemies[r].id))];
+    const seen = ['wall', 'cache', 'waves', ...G.BIOMES.flatMap((b) => G.ENEMY_ROLES.map((r) => b.enemies[r].id))];
     localStorage.setItem(
       'lesoproryv.save.v1',
       JSON.stringify({ coins: 0, level: 20, xp: 0, stars: {}, upg: { hp: 8, speed: 0, cash: 0 }, weapon: id, wlv: { cone: 1, [id]: 1 }, seen }),

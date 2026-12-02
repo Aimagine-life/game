@@ -31,7 +31,7 @@ const SAVE = {
   gadgets: { hat_pot: 1, back_vacuum: 1, charm_acorn: 1 },
   gear: { head: 'hat_pot', back: 'back_vacuum', charm: null },
   stat: { tree: 5400, win: 37, boss: 1, bills: 1400000, perfect: 6, zenBest: 820 },
-  seen: ['shooter', 'slammer', 'spawner', 'boomer', 'wall', 'cache', 'mines'],
+  seen: ['shooter', 'slammer', 'spawner', 'boomer', 'wall', 'cache', 'waves'],
 };
 
 const browser = await chromium.launch();

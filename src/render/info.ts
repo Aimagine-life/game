@@ -3,7 +3,7 @@ import { COLORS, FONT } from '../config';
 import type { Game } from '../state';
 import { hasHp } from '../entities/hero';
 import { infoView, type InfoKey } from '../onboard';
-import { MINE_COLORS, MINE_KINDS, mineCap, type MineKind } from '../entities/mines';
+import { WAVE_COLORS, WAVE_KINDS, waveCap, type WaveKind } from '../entities/waves';
 import { K_BOOMER, K_SHOOTER, K_SLAMMER, K_SPAWNER } from '../entities/trees';
 import type { Stump } from '../entities/enemies';
 import type { Cache } from '../entities/caches';
@@ -14,22 +14,22 @@ import type { Sprite, SpriteBank } from './sprites';
 import { button, ctaPulse, drawFlat, groundEllipse, plate, pressTint, starPath, text } from './util';
 import type { Rect } from './hud';
 
-// ---------- кнопки мин ----------
+// ---------- кнопки волн ----------
 
-/** Одна кнопка мины: круг заполнения по краю, иконка, число готовых мин. */
-export function drawMineButton(
+/** Одна кнопка волны: круг заполнения по краю, иконка, число готовых волн. */
+export function drawWaveButton(
   ctx: CanvasRenderingContext2D,
   cx: number,
   cy: number,
   R: number,
-  kind: MineKind,
+  kind: WaveKind,
   ready: number,
   frac: number,
   t: number,
   dpr: number,
 ): void {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  const col = MINE_COLORS[kind];
+  const col = WAVE_COLORS[kind];
   const r = R * (ready > 0 ? 1 + 0.06 * Math.max(0, Math.sin(t * 6)) : 1);
   const circle = (x: number, y: number, rr: number): void => {
     ctx.beginPath();
@@ -80,19 +80,19 @@ export function drawMineButton(
   }
 }
 
-/** Кнопки взятых мин в правом нижнем углу. */
-export function drawMineButtons(ctx: CanvasRenderingContext2D, g: Game, mines: { r: Rect; kind: MineKind }[], W: number, H: number, dpr: number): void {
-  mines.length = 0;
+/** Кнопки взятых волн в правом нижнем углу. */
+export function drawWaveButtons(ctx: CanvasRenderingContext2D, g: Game, waves: { r: Rect; kind: WaveKind }[], W: number, H: number, dpr: number): void {
+  waves.length = 0;
   if (!hasHp(g) || g.phase === 'menu' || g.phase === 'intro' || g.phase === 'won' || g.phase === 'lost' || g.hero.dead) return;
   const R = 33;
-  MINE_KINDS.filter((k) => g.perks[k] > 0).forEach((k, i) => {
+  WAVE_KINDS.filter((k) => g.perks[k] > 0).forEach((k, i) => {
     const cx = W - 18 - R;
     const cy = H - 30 - R - i * (R * 2 + 20);
-    const charge = g.mineCharge[k];
+    const charge = g.waveCharge[k];
     const ready = Math.floor(charge + 1e-6);
-    const frac = ready >= mineCap(g.perks[k]) ? 1 : charge - ready;
-    drawMineButton(ctx, cx, cy, R, k, ready, frac, g.time, dpr);
-    if (g.phase === 'play') mines.push({ r: { x: cx - R - 10, y: cy - R - 10, w: R * 2 + 20, h: R * 2 + 20 }, kind: k });
+    const frac = ready >= waveCap(g.perks[k]) ? 1 : charge - ready;
+    drawWaveButton(ctx, cx, cy, R, k, ready, frac, g.time, dpr);
+    if (g.phase === 'play') waves.push({ r: { x: cx - R - 10, y: cy - R - 10, w: R * 2 + 20, h: R * 2 + 20 }, kind: k });
   });
 }
 
@@ -313,6 +313,7 @@ function drawPicture(ctx: CanvasRenderingContext2D, g: Game, bank: SpriteBank, k
     const sw = 1 + 0.12 * Math.abs(Math.sin(t * 4));
     spr(enemy(K_BOOMER), bx, gy - 4, ts * sw);
   } else if (key === 'wall') {
+    const look = g.level.biome.wall;
     const front = (y: number): number => X(0.34) + Math.sin(y * 0.09 + t * 2.1) * 7 + Math.sin(y * 0.21 - t * 3.3) * 4;
     set();
     const path = (dx: number): void => {
@@ -323,14 +324,14 @@ function drawPicture(ctx: CanvasRenderingContext2D, g: Game, bank: SpriteBank, k
       ctx.closePath();
     };
     path(0);
-    ctx.fillStyle = '#3a2346';
+    ctx.fillStyle = look.body;
     ctx.fill();
     ctx.lineWidth = 3;
     ctx.strokeStyle = COLORS.outline;
     ctx.stroke();
     path(-12);
     ctx.lineWidth = 12;
-    ctx.strokeStyle = '#563268';
+    ctx.strokeStyle = look.edge;
     ctx.stroke();
     for (let i = 0; i < 5; i++) {
       const y = py + 20 + i * ((ph - 30) / 4);
@@ -338,30 +339,22 @@ function drawPicture(ctx: CanvasRenderingContext2D, g: Game, bank: SpriteBank, k
       const blink = Math.sin(t * 1.7 + i * 2.3) > 0.93 ? 0.2 : 1;
       ctx.beginPath();
       ctx.ellipse(x, y, 4.5 * blink + 0.5, 6, 0, 0, Math.PI * 2);
-      ctx.fillStyle = '#ffd23f';
+      ctx.fillStyle = look.eye;
       ctx.fill();
     }
-    for (let y = py + 24; y < py + ph; y += 26) {
-      const x = front(y);
-      const sway = Math.sin(t * 2.6 + y) * 7;
-      ctx.beginPath();
-      ctx.moveTo(x - 4, y + 6);
-      ctx.quadraticCurveTo(x + 12 + sway, y - 2, x + 22 + sway, y - 10);
-      ctx.quadraticCurveTo(x + 10 + sway, y + 4, x + 4, y + 10);
-      ctx.closePath();
-      ctx.fillStyle = '#6b3d80';
-      ctx.fill();
-      ctx.lineWidth = 2;
-      ctx.strokeStyle = COLORS.outline;
-      ctx.stroke();
+    // выросты по фронту — те же, что в бою
+    let n = 0;
+    for (let y = py + 34; y < py + ph + 8; y += 26) {
+      ctx.save();
+      ctx.translate(front(y) + 2, y);
+      look.drawSprout(ctx, 30 + 8 * Math.sin(y * 1.7), Math.sin(t * 2.6 + y) * 6, 0.8, n++);
+      ctx.restore();
     }
-    beaver(X(0.66), gy - 2, 1);
-    arrow(X(0.76), gy - 46, X(0.92), gy - 46);
   } else if (key === 'cache') {
     spr(tree(tb), X(0.17), gy - 4, ts * 0.9);
     spr(tree(ta), X(0.83), gy - 4, ts * 0.9);
-    const c: Cache = { u: 0, v: 0, opened: false, lost: false, t };
-    drawCache(ctx, c, X(0.5), gy - 6, 2.2, dpr, t);
+    const c: Cache = { u: 0, v: 0, opened: false, lost: false, t, openT: -1 };
+    drawCache(ctx, c, X(0.5), gy - 6, 1.6, dpr, t);
     set();
     for (let i = 0; i < 5; i++) {
       const a = t * 1.5 + (i / 5) * Math.PI * 2;
@@ -385,11 +378,11 @@ function drawPicture(ctx: CanvasRenderingContext2D, g: Game, bank: SpriteBank, k
       ctx.fill();
     }
     beaver(X(0.86), gy - 2, -1);
-  } else if (key === 'mines') {
-    const kind = MINE_KINDS.find((m) => g.perks[m] > 0) ?? 'mineBlast';
+  } else if (key === 'waves') {
+    const kind = WAVE_KINDS.find((m) => g.perks[m] > 0) ?? 'waveBlast';
     const bx = X(0.22);
     const by = py + ph / 2 - 4;
-    drawMineButton(ctx, bx, by, 32, kind, 1, 1, t, dpr);
+    drawWaveButton(ctx, bx, by, 32, kind, 1, 1, t, dpr);
     set();
     // палец нажимает
     const tap = Math.max(0, Math.sin(t * 4));
@@ -403,26 +396,23 @@ function drawPicture(ctx: CanvasRenderingContext2D, g: Game, bank: SpriteBank, k
     arrow(X(0.4), by, X(0.54), by);
     const mx = X(0.74);
     const my = gy - 4;
-    // мина у ног бобра и вспышка
-    const ring = (t * 0.8) % 1;
-    groundEllipse(ctx, mx + 22, my, 18 + ring * 50);
-    ctx.lineWidth = 3;
-    ctx.strokeStyle = MINE_COLORS[kind];
-    ctx.globalAlpha *= 1 - ring;
-    ctx.stroke();
+    // бобёр и три дуги фронта, уходящие от него вперёд
+    beaver(mx - 14, my, 1);
+    const col = WAVE_COLORS[kind];
+    for (let i = 0; i < 3; i++) {
+      const ph2 = (t * 0.9 + i / 3) % 1;
+      const x = mx + 8 + ph2 * 46;
+      ctx.globalAlpha = 1 - ph2;
+      ctx.beginPath();
+      ctx.ellipse(x - 14, my - 14, 16 + ph2 * 8, 26 + ph2 * 10, 0, -1.0, 1.0);
+      ctx.lineWidth = 7;
+      ctx.strokeStyle = COLORS.outline;
+      ctx.stroke();
+      ctx.lineWidth = 4;
+      ctx.strokeStyle = col;
+      ctx.stroke();
+    }
     ctx.globalAlpha = 1;
-    beaver(mx - 8, my, 1);
-    ctx.beginPath();
-    ctx.ellipse(mx + 22, my, 12, 7, 0, 0, Math.PI * 2);
-    ctx.fillStyle = '#3d3f47';
-    ctx.fill();
-    ctx.lineWidth = 2.5;
-    ctx.strokeStyle = COLORS.outline;
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.ellipse(mx + 22, my - 2, 7.5, 4.3, 0, 0, Math.PI * 2);
-    ctx.fillStyle = MINE_COLORS[kind];
-    ctx.fill();
   }
   set();
 }

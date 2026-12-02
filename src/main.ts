@@ -6,7 +6,7 @@ import { LEVELS, DEMO, type LevelDef } from './levels';
 import { WORLDS, worldUnlocked, type WorldDef } from './content/worlds';
 import { mapActions } from './ui/mapbar';
 import { choose } from './entities/perks';
-import { dropMine, MINE_KINDS } from './entities/mines';
+import { castWave, WAVE_KINDS } from './entities/waves';
 import { loadSave, unlocked } from './meta';
 import { shopTap, openShop } from './render/shop';
 import { tapZones } from './ui/kit';
@@ -122,10 +122,10 @@ const input = new Input(
       return true;
     }
     if (g.phase === 'play') {
-      // в бою мины ставятся сразу; настройки и домик — по отпусканию; всё остальное — джойстик
-      for (const b of ui.mines) {
+      // в бою волна уходит сразу, по касанию кнопки; настройки и домик — по отпусканию; всё остальное — джойстик
+      for (const b of ui.waves) {
         if (hit(b.r, x, y)) {
-          dropMine(g, b.kind);
+          castWave(g, b.kind);
           return true;
         }
       }
@@ -265,7 +265,7 @@ canvas.addEventListener(
   { passive: false },
 );
 
-// клавиатура: пробел/E — первая готовая мина, 1–4 — мина своего вида, Enter — закрыть окно-подсказку
+// клавиатура: пробел/E — первая готовая волна, 1–4 — волна своего вида, Enter — закрыть окно-подсказку
 window.addEventListener('keydown', (e) => {
   if (g.phase === 'info' && (e.code === 'Enter' || e.code === 'Space') && g.info && g.info.t > 0.3) {
     closeInfo(g);
@@ -274,12 +274,12 @@ window.addEventListener('keydown', (e) => {
   }
   if (g.phase !== 'play') return;
   if (e.code === 'Space' || e.code === 'KeyE') {
-    dropMine(g);
+    castWave(g);
     e.preventDefault();
   } else if (/^Digit[1-4]$/.test(e.code)) {
-    const owned = MINE_KINDS.filter((k) => g.perks[k] > 0);
+    const owned = WAVE_KINDS.filter((k) => g.perks[k] > 0);
     const k = owned[Number(e.code.slice(5)) - 1];
-    if (k) dropMine(g, k);
+    if (k) castWave(g, k);
   }
 });
 

@@ -1,4 +1,5 @@
 // Ползущая стена Поросли: идёт по тропе следом за героем и поглощает всё позади.
+import { CFG } from '../config';
 import type { Game } from '../state';
 import { ALIVE, lowerBound, witherTree } from './trees';
 import { drainHero } from './hero';
@@ -20,7 +21,7 @@ export function wallSpeed(g: Game): number {
   if (!W) return 0;
   let sp = W.speedBase + W.speedPerU * Math.max(0, g.wall.u);
   if (g.hero.u - g.wall.u > W.maxGap) sp *= W.catchUp;
-  return sp;
+  return sp * Math.pow(1 - CFG.perks.slowWall, g.perks.slowWall);
 }
 
 export function updateWall(g: Game, dt: number): void {
@@ -45,7 +46,7 @@ export function updateWall(g: Game, dt: number): void {
     if (t.u > w.u) break;
     if (t.state === ALIVE) {
       witherTree(g, t);
-      spawnSparks(g, t.u, t.v, 30, 4, ['#7a4a8f', '#a86cc1'], 80);
+      spawnSparks(g, t.u, t.v, 30, 4, g.level.biome.wall.sparks, 80);
     }
   }
   for (const s of g.stumps) if (s.state === ALIVE && s.u < w.u) witherTree(g, s);

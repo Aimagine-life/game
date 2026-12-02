@@ -198,6 +198,29 @@ console.log('Биомы');
     'облики врагов, пня, босса и снаряда рисуются и помещаются в спрайт',
     reg.biomes.flatMap((b) => Object.entries(b.looks).map(([k, p]) => (p.inside < (k === 'cone' ? 60 : 400) || p.outside > 0 ? `${b.id}.${k} ${p.inside}/${p.outside}` : null)).filter(Boolean)),
   );
+  // облик Поросли: цвета есть, вырост рисуется (хоть что-то попадает на холст), у разных биомов он разный
+  const walls = await page.evaluate(() =>
+    window.__game.BIOMES.map((b) => {
+      const w = b.wall;
+      const bad = [];
+      for (const k of ['body', 'edge', 'eye']) if (!/^#[0-9a-f]{6}$/i.test(w?.[k] ?? '')) bad.push(`${b.id}: нет цвета ${k}`);
+      if (!(w?.sparks?.length > 0)) bad.push(`${b.id}: нет искр`);
+      let ink = 0;
+      if (typeof w?.drawSprout !== 'function') bad.push(`${b.id}: нет рисунка выроста`);
+      else {
+        const c = document.createElement('canvas');
+        c.width = c.height = 120;
+        const x = c.getContext('2d');
+        x.translate(60, 110);
+        w.drawSprout(x, 60, 6, 1, 1);
+        const d = x.getImageData(0, 0, 120, 120).data;
+        for (let i = 3; i < d.length; i += 4) if (d[i] > 40) ink++;
+        if (ink < 150) bad.push(`${b.id}: вырост почти не виден (${ink})`);
+      }
+      return { id: b.id, bad, key: `${w?.body}/${w?.edge}/${ink}` };
+    }),
+  );
+  checkList('у каждого биома свой облик Поросли: цвета, искры, вырост рисуется', [...walls.flatMap((w) => w.bad), ...walls.filter((w, i) => walls.findIndex((o) => o.key === w.key) !== i).map((w) => `${w.id}: облик совпадает с другим биомом`)]);
   const lookIds = reg.biomes.flatMap((b) => b.lookIds);
   checkList('ключи окон-подсказок врагов не повторяются между биомами', lookIds.filter((x, i) => lookIds.indexOf(x) !== i));
 }

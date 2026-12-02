@@ -252,10 +252,11 @@ for (const s of SPECS) {
 }
 
 /** Собрать уровень n (1…15) мира из строки плана: раскладка зон, станций, тайников, цены. */
-export function buildLevel(world: WorldDef, n: number): LevelDef {
+export function buildLevel(world: WorldDef, n: number, lengthK = 1): LevelDef {
   const row = world.plan[n - 1];
   const T = world.tune;
-  const L = row.len;
+  // lengthK растягивает или сжимает уровень целиком: зоны, станции, тайники и сундук стоят в долях длины
+  const L = Math.round(row.len * lengthK);
   const f = T.hp * (1 + T.hpStep * (n - 1)); // деревья понемногу крепчают к концу мира
   const hp = (a: number, b: number): [number, number] => [Math.round(a * f), Math.round(b * f)];
   const reward = (x: number): number => Math.round(x * T.reward);

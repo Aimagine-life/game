@@ -41,6 +41,8 @@ export interface Save {
   wlv: Record<WeaponId, number>;
   /** уже показанные окна-подсказки (враги, механики) */
   seen: string[];
+  /** клады: сколько кладов уровня уже отдали янтарь за первое открытие (id уровня → число) */
+  loot: Record<string, number>;
   // ---------- экономика и мета (src/economy/) ----------
   /** янтарь — твёрдая валюта */
   amber: number;
@@ -91,6 +93,7 @@ function empty(): Save {
     firstSeen: 0,
     sessions: 0,
     clockFixes: 0,
+    loot: {},
     daily: { day: -1, count: 0 },
     quests: { day: -1, list: [], chest: false },
     ach: {},
@@ -171,6 +174,7 @@ function loadMeta(s: Save, d: Partial<Save>): void {
   s.firstSeen = num(d.firstSeen) ?? 0;
   s.sessions = Math.floor(num(d.sessions) ?? 0);
   s.clockFixes = Math.floor(num(d.clockFixes) ?? 0);
+  s.loot = numMap(d.loot);
   if (d.daily && typeof d.daily === 'object') s.daily = { day: num(d.daily.day, -1) ?? -1, count: Math.floor(num(d.daily.count) ?? 0) };
   if (d.quests && typeof d.quests === 'object' && Array.isArray(d.quests.list)) {
     s.quests = {

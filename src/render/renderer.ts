@@ -19,7 +19,7 @@ import { drawFx } from '../ui/fx';
 import { SpriteBank, drawBill } from './sprites';
 import { drawAlly, drawCache, drawChest, drawHero, drawStump } from './characters';
 import { allyLocal, perkLocal, weaponLocal, weaponSpan } from './icons';
-import { MINE_COLORS } from '../entities/mines';
+import { WAVE_COLORS, type Wave } from '../entities/waves';
 import { coin, drawFlat, groundEllipse, starPath, text } from './util';
 import { drawHud, type UiRects } from './hud';
 import type { Input } from '../input';
@@ -67,7 +67,7 @@ export class Renderer {
     volume: [],
     settingsClose: null,
     info: null,
-    mines: [],
+    waves: [],
   };
   private items: Item[] = [];
   private pool: Item[] = [];
@@ -110,27 +110,9 @@ export class Renderer {
     if (__GAME__) drawWeaponGround(ctx, g, dpr);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-    // --- Мины на земле ---
-    for (const mn of g.mines) {
-      const x = cam.sx(mn.u, mn.v);
-      const y = cam.sy(mn.u, mn.v);
-      if (x < -30 || x > W + 30 || y < -30 || y > H + 30) continue;
-      const armed = mn.t > CFG.mines.arm;
-      const blink = armed && Math.floor(time * (mn.t > CFG.mines.fuse - 1 ? 12 : 4)) % 2 === 0;
-      groundEllipse(ctx, x, y, 11 * S);
-      ctx.fillStyle = '#3d3f47';
-      ctx.fill();
-      ctx.lineWidth = 2.5;
-      ctx.strokeStyle = COLORS.outline;
-      ctx.stroke();
-      groundEllipse(ctx, x, y - 2 * S, 7 * S);
-      ctx.fillStyle = MINE_COLORS[mn.kind];
-      ctx.fill();
-      ctx.beginPath();
-      ctx.arc(x, y - 3 * S, 2.4 * S, 0, Math.PI * 2);
-      ctx.fillStyle = blink ? '#ffffff' : '#7a2a20';
-      ctx.fill();
-    }
+    // --- Волны: след на земле (сам фронт — стоящий, рисуется после деревьев) ---
+    this.drawWaveGround(g, m, dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
     // --- Лежащие купюры ---
     for (const b of g.bills) if (b.state === B_REST) this.drawBillObj(b, g, dpr);
@@ -254,6 +236,9 @@ export class Renderer {
     // --- Траектории в воздухе: от ели к метке ---
     this.drawAimArcs(g, S, time);
 
+    // --- Волны: фронт поверх леса ---
+    this.drawWaveFront(g, S, time);
+
     // --- Здоровье героя ---
     if (hasHp(g) && !h.dead && g.phase !== 'menu') this.drawHeroHp(g, S);
 
@@ -313,7 +298,8 @@ export class Renderer {
     this.drawParticles(g);
 
     // --- Стрелка-подсказка ---
-    this.drawArrow(g, time);
+    // стрелка «куда идти» осталась только в рекламном демо: в игре тропа одна, и стрелка ничего не сообщает
+    if (g.level.heroHp === null) this.drawArrow(g, time);
 
     // --- Цифры урона и надписи ---
     const fsz = Math.max(0.85, S);
@@ -512,12 +498,142 @@ export class Renderer {
     }
   }
 
-  /** Стена Поросли: фиолетовая масса позади фронта, щупальца по фронту. */
+  /** Доля пройденного пути волны: 0 — только пущена, 1 — дошла до конца. */
+  private waveK(w: Wave): number {
+    return Math.min(1, (w.u - w.u0) / CFG.waves.reach[w.kind]);
+  }
+
+  /** След волны на земле: полоса во всю ширину тропы, яркая у фронта и гаснущая позади. Лежит на земле. */
+  private drawWaveGround(g: Game, m: number[], dpr: number): void {
+    if (!g.waves.length) return;
+    const ctx = this.ctx;
+    const hw = CFG.path.halfWidth + 30;
+    ctx.setTransform(m[0], m[1], m[2], m[3], m[4], m[5]);
+    for (const w of g.waves) {
+      const fade = 1 - this.waveK(w) * this.waveK(w);
+      const tail = Math.min(150, w.u - w.u0);
+      const gr = ctx.createLinearGradient(w.u - tail, 0, w.u, 0);
+      const col = WAVE_COLORS[w.kind];
+      gr.addColorStop(0, `${col}00`);
+      gr.addColorStop(0.8, `${col}55`);
+      gr.addColorStop(1, `${col}cc`);
+      ctx.globalAlpha = fade;
+      ctx.fillStyle = gr;
+      ctx.fillRect(w.u - tail, -hw, tail, hw * 2);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(w.u - 5, -hw, 5, hw * 2);
+    }
+    ctx.globalAlpha = 1;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+
+  /**
+   * Фронт волны: стоящие фигуры по линии поперёк тропы. У каждой волны свои: у взрывной — языки пламени,
+   * у ледяной — кристаллы, у шоковой — молнии, у волны пустоты — тёмные сферы с сиянием.
+   */
+  private drawWaveFront(g: Game, S: number, time: number): void {
+    if (!g.waves.length) return;
+    const ctx = this.ctx;
+    const cam = g.cam;
+    const hw = CFG.path.halfWidth + 20;
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+    for (const w of g.waves) {
+      const k = this.waveK(w);
+      const fade = 1 - k * k;
+      const col = WAVE_COLORS[w.kind];
+      let n = 0;
+      for (let v = -hw; v <= hw; v += 30) {
+        n++;
+        const x = cam.sx(w.u, v);
+        const y = cam.sy(w.u, v);
+        if (x < -60 || x > cam.W + 60 || y < -80 || y > cam.H + 60) continue;
+        const f = 0.75 + 0.35 * Math.sin(time * 19 + n * 2.4);
+        const h = (46 + 14 * Math.sin(n * 1.7)) * S * f * (0.6 + 0.4 * fade);
+        ctx.globalAlpha = Math.min(1, fade * 1.2);
+        ctx.lineWidth = 2.4;
+        ctx.strokeStyle = COLORS.outline;
+        if (w.kind === 'waveBlast') {
+          // язык пламени: капля, внутри жёлтая сердцевина
+          const lean = Math.sin(time * 11 + n) * 6 * S;
+          ctx.beginPath();
+          ctx.moveTo(x - 11 * S, y);
+          ctx.quadraticCurveTo(x - 13 * S, y - h * 0.55, x + lean, y - h);
+          ctx.quadraticCurveTo(x + 13 * S, y - h * 0.5, x + 11 * S, y);
+          ctx.closePath();
+          ctx.fillStyle = col;
+          ctx.fill();
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.moveTo(x - 5 * S, y);
+          ctx.quadraticCurveTo(x - 6 * S, y - h * 0.35, x + lean * 0.5, y - h * 0.6);
+          ctx.quadraticCurveTo(x + 6 * S, y - h * 0.3, x + 5 * S, y);
+          ctx.closePath();
+          ctx.fillStyle = '#ffe14a';
+          ctx.fill();
+        } else if (w.kind === 'waveFrost') {
+          // кристалл: гранёный шип с бликом
+          ctx.beginPath();
+          ctx.moveTo(x - 8 * S, y);
+          ctx.lineTo(x - 3 * S, y - h * 0.7);
+          ctx.lineTo(x + 2 * S, y - h);
+          ctx.lineTo(x + 6 * S, y - h * 0.6);
+          ctx.lineTo(x + 9 * S, y);
+          ctx.closePath();
+          ctx.fillStyle = col;
+          ctx.fill();
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.moveTo(x - 3 * S, y - 3 * S);
+          ctx.lineTo(x, y - h * 0.82);
+          ctx.lineTo(x + 2 * S, y - 3 * S);
+          ctx.closePath();
+          ctx.fillStyle = '#e8fbff';
+          ctx.fill();
+        } else if (w.kind === 'waveShock') {
+          // молния: ломаная снизу вверх, каждый кадр чуть другая
+          const z = (i: number): number => Math.sin(time * 37 + n * 3.1 + i * 2.3) * 9 * S;
+          ctx.beginPath();
+          ctx.moveTo(x, y);
+          for (let i = 1; i <= 4; i++) ctx.lineTo(x + z(i), y - (h * 1.25 * i) / 4);
+          ctx.lineWidth = 7;
+          ctx.strokeStyle = COLORS.outline;
+          ctx.stroke();
+          ctx.lineWidth = 4;
+          ctx.strokeStyle = col;
+          ctx.stroke();
+          ctx.lineWidth = 1.6;
+          ctx.strokeStyle = '#ffffff';
+          ctx.stroke();
+        } else {
+          // сфера пустоты: тёмное ядро в лиловом сиянии, парит над землёй
+          const r = (9 + 3 * Math.sin(n * 2.1)) * S * (0.7 + 0.3 * fade);
+          const cy = y - h * 0.55;
+          const gl = ctx.createRadialGradient(x, cy, r * 0.4, x, cy, r * 2.4);
+          gl.addColorStop(0, `${col}cc`);
+          gl.addColorStop(1, `${col}00`);
+          ctx.fillStyle = gl;
+          ctx.fillRect(x - r * 2.4, cy - r * 2.4, r * 4.8, r * 4.8);
+          ctx.beginPath();
+          ctx.arc(x, cy, r, 0, Math.PI * 2);
+          ctx.fillStyle = '#1a0a2a';
+          ctx.fill();
+          ctx.lineWidth = 2.4;
+          ctx.strokeStyle = '#ffffff';
+          ctx.stroke();
+        }
+      }
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  /** Поросль: масса позади фронта, глаза в глубине и выросты по фронту. Облик — из биома уровня. */
   private drawWall(g: Game, m: number[], dpr: number, S: number, time: number): void {
     if (!g.level.wall) return;
     const ctx = this.ctx;
     const cam = g.cam;
     const wu = g.wall.u;
+    const look = g.level.biome.wall;
     const [vu0] = cam.visibleU();
     if (wu < vu0 - 150) return;
     const front = (v: number): number => wu + Math.sin(v * 0.045 + time * 2.1) * 9 + Math.sin(v * 0.12 - time * 3.3) * 5;
@@ -529,7 +645,7 @@ export class Renderer {
     for (let v = V0; v <= V1; v += 12) ctx.lineTo(front(v), v);
     ctx.lineTo(wu - 4000, V1);
     ctx.closePath();
-    ctx.fillStyle = '#3a2346';
+    ctx.fillStyle = look.body;
     ctx.fill();
     // светлая кромка
     ctx.beginPath();
@@ -539,7 +655,7 @@ export class Renderer {
       else ctx.lineTo(u, v);
     }
     ctx.lineWidth = 22;
-    ctx.strokeStyle = '#563268';
+    ctx.strokeStyle = look.edge;
     ctx.stroke();
     ctx.beginPath();
     for (let v = V0; v <= V1; v += 12) {
@@ -558,7 +674,7 @@ export class Renderer {
       const blink = Math.sin(time * 1.7 + k * 2.3) > 0.93 ? 0.2 : 1;
       ctx.beginPath();
       ctx.ellipse(cam.sx(u, v), cam.sy(u, v), (4.5 * blink + 0.5) * S, 6 * S, 0, 0, Math.PI * 2);
-      ctx.fillStyle = '#ffd23f';
+      ctx.fillStyle = look.eye;
       ctx.fill();
     }
     ctx.lineCap = 'round';
@@ -569,20 +685,10 @@ export class Renderer {
       if (x < -60 || x > cam.W + 60 || y < -100 || y > cam.H + 40) continue;
       const hgt = (38 + 22 * Math.sin(v * 1.7)) * S;
       const sway = Math.sin(time * 2.6 + v) * 9 * S;
-      ctx.beginPath();
-      ctx.moveTo(x - 6 * S, y);
-      ctx.quadraticCurveTo(x + sway, y - hgt * 0.5, x + sway * 1.4, y - hgt);
-      ctx.quadraticCurveTo(x + sway * 0.5 + 6 * S, y - hgt * 0.45, x + 7 * S, y);
-      ctx.closePath();
-      ctx.fillStyle = '#6b3d80';
-      ctx.fill();
-      ctx.lineWidth = 2.4;
-      ctx.strokeStyle = COLORS.outline;
-      ctx.stroke();
-      ctx.beginPath();
-      ctx.arc(x + sway * 1.3, y - hgt + 3 * S, 3 * S, 0, Math.PI * 2);
-      ctx.fillStyle = '#c77dff';
-      ctx.fill();
+      ctx.save();
+      ctx.translate(x, y);
+      look.drawSprout(ctx, hgt, sway, S, Math.round(v / 26));
+      ctx.restore();
     }
   }
 

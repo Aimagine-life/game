@@ -4,7 +4,7 @@
 import type { LevelDef } from './levels';
 import { ENEMY_ROLES, type EnemyRole } from './content/biomes';
 
-export type InfoKey = EnemyRole | 'wall' | 'cache' | 'boss' | 'mines';
+export type InfoKey = EnemyRole | 'wall' | 'cache' | 'boss' | 'waves';
 
 export interface InfoView {
   /** надпись на ярлыке над заголовком */
@@ -17,7 +17,7 @@ export interface InfoView {
   short: string;
 }
 
-const INFO: Record<'wall' | 'cache' | 'mines', InfoView> = {
+const INFO: Record<'wall' | 'cache' | 'waves', InfoView> = {
   wall: {
     tag: 'Опасность',
     tagColor: '#7a3d9a',
@@ -28,16 +28,16 @@ const INFO: Record<'wall' | 'cache' | 'mines', InfoView> = {
   cache: {
     tag: 'Находка',
     tagColor: '#c98a1c',
-    title: 'Тайник',
-    text: 'Спрятан в чаще. Прорубись к нему и выбери один из трёх бонусов.',
-    short: 'Прорубись к тайнику!',
+    title: 'Клад',
+    text: 'Спрятан в чаще. Прорубись к нему — внутри монеты, случайный бонус, а в первый раз ещё и янтарь. Выбирать не надо: забираешь всё.',
+    short: 'Прорубись к кладу!',
   },
-  mines: {
+  waves: {
     tag: 'Новое умение',
     tagColor: '#3f8fd0',
-    title: 'Мины',
-    text: 'Справа внизу появилась кнопка мины. Когда круг заполнится — жми, и бобёр поставит мину прямо под собой.',
-    short: 'Круг заполнен — жми мину!',
+    title: 'Волна',
+    text: 'Справа внизу появилась кнопка волны. Когда круг заполнится — жми: вал уйдёт вперёд по тропе и заденет всех, кто там стоит.',
+    short: 'Круг заполнен — жми волну!',
   },
 };
 

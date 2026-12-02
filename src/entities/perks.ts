@@ -22,10 +22,12 @@ export interface Perks {
   /** дальность оружия */
   range: number;
   sap: number;
-  mineBlast: number;
-  mineFrost: number;
-  mineShock: number;
-  mineVoid: number;
+  /** Поросль ползёт медленнее (только на уровнях, где она есть) */
+  slowWall: number;
+  waveBlast: number;
+  waveFrost: number;
+  waveShock: number;
+  waveVoid: number;
 }
 
 export type PerkId = keyof Perks;
@@ -53,10 +55,11 @@ export const CARDS: Record<CardId, CardDef> = {
   heavy: { title: 'Тяжёлые пули', desc: '+35% урона', power: false, color: '#ff5a8a' },
   range: { title: 'Дальнобойность', desc: 'Достаёт на 20% дальше', power: false, color: '#7ee05a' },
   sap: { title: 'Сок жизни', desc: 'Каждое срубленное дерево лечит 3', power: false, color: '#9be07a' },
-  mineBlast: { title: 'Мины', desc: 'Кнопка мины: взрыв по площади', power: false, color: '#ff7a3d' },
-  mineFrost: { title: 'Ледяные мины', desc: 'Замораживают: деревья не атакуют, пни стоят', power: false, color: '#7ad8ff' },
-  mineShock: { title: 'Шоковые мины', desc: 'Парализуют врагов вокруг на 3 с', power: false, color: '#ffe14a' },
-  mineVoid: { title: 'Испаритель', desc: 'Редкая мина: стирает деревья вокруг', power: false, color: '#c77dff' },
+  slowWall: { title: 'Соль на хвост', desc: 'Поросль ползёт на 18% медленнее. Суеверие, но работает', power: false, color: '#b48ad8' },
+  waveBlast: { title: 'Взрывная волна', desc: 'Кнопка: огненный вал уходит вперёд и бьёт всех на пути', power: false, color: '#ff7a3d' },
+  waveFrost: { title: 'Ледяная волна', desc: 'Кнопка: вал холода морозит всех впереди — деревья не атакуют', power: false, color: '#7ad8ff' },
+  waveShock: { title: 'Шоковая волна', desc: 'Кнопка: разряд бьёт всех впереди и парализует на 3 с', power: false, color: '#ffe14a' },
+  waveVoid: { title: 'Волна пустоты', desc: 'Редкая. Кнопка: обычные деревья впереди просто перестают быть', power: false, color: '#c77dff' },
 };
 
 export const PERK_IDS: PerkId[] = [
@@ -72,14 +75,18 @@ export const PERK_IDS: PerkId[] = [
   'heavy',
   'range',
   'sap',
-  'mineBlast',
-  'mineFrost',
-  'mineShock',
-  'mineVoid',
+  'slowWall',
+  'waveBlast',
+  'waveFrost',
+  'waveShock',
+  'waveVoid',
 ];
 
-/** Вес выпадения: испаритель — редкий. */
-const PERK_WEIGHT: Partial<Record<PerkId, number>> = { mineVoid: 0.35 };
+/** Сколько раз можно взять «Соль на хвост». */
+export const SLOW_WALL_MAX = 3;
+
+/** Вес выпадения: волна пустоты — редкая. */
+const PERK_WEIGHT: Partial<Record<PerkId, number>> = { waveVoid: 0.35 };
 
 export function emptyPerks(): Perks {
   return {
@@ -95,16 +102,16 @@ export function emptyPerks(): Perks {
     heavy: 0,
     range: 0,
     sap: 0,
-    mineBlast: 0,
-    mineFrost: 0,
-    mineShock: 0,
-    mineVoid: 0,
+    slowWall: 0,
+    waveBlast: 0,
+    waveFrost: 0,
+    waveShock: 0,
+    waveVoid: 0,
   };
 }
 
 export interface Choice {
   cards: CardId[];
-  source: 'station' | 'cache';
   station: number;
   /** станция только что улучшила оружие (для заголовка окна) */
   upgraded: boolean;
@@ -114,7 +121,8 @@ export interface Choice {
 }
 
 function randomPerks(g: Game, n: number, exclude: CardId[]): CardId[] {
-  const pool = PERK_IDS.filter((p) => !exclude.includes(p));
+  // «Соль на хвост» — только там, где есть Поросль, и не больше трёх раз: дальше она бы встала
+  const pool = PERK_IDS.filter((p) => !exclude.includes(p) && (p !== 'slowWall' || (!!g.level.wall && g.perks.slowWall < SLOW_WALL_MAX)));
   const out: CardId[] = [];
   while (out.length < n && pool.length) {
     const ws = pool.map((p) => PERK_WEIGHT[p] ?? 1);
@@ -154,13 +162,13 @@ export function rollStationCards(g: Game): CardId[] {
   return cards.concat(randomPerks(g, 3 - cards.length, cards));
 }
 
-/** Тайник: три разных перка. */
-export function rollCacheCards(g: Game): CardId[] {
-  return randomPerks(g, 3, []);
+/** Бонус из клада: один случайный перк, без выбора. */
+export function rollLootPerk(g: Game): CardId {
+  return randomPerks(g, 1, [])[0];
 }
 
-export function openChoice(g: Game, cards: CardId[], source: 'station' | 'cache', station: number, upgraded = false): void {
-  g.choice = { cards, source, station, upgraded, rerolled: false, t: 0 };
+export function openChoice(g: Game, cards: CardId[], station: number, upgraded = false): void {
+  g.choice = { cards, station, upgraded, rerolled: false, t: 0 };
   g.phase = 'cards';
   sfx.card();
 }
@@ -171,10 +179,10 @@ export function applyCard(g: Game, id: CardId, station: number): void {
     addAlly(g, station >= 0 ? stationCap(g, station) : 1, h.u - 30, h.v);
   } else {
     g.perks[id]++;
-    if (id === 'mineBlast' || id === 'mineFrost' || id === 'mineShock' || id === 'mineVoid') {
-      // первая мина готова сразу, чтобы попробовать кнопку
-      g.mineCharge[id] = Math.max(g.mineCharge[id], 1);
-      g.tipQueue.push('mines');
+    if (id === 'waveBlast' || id === 'waveFrost' || id === 'waveShock' || id === 'waveVoid') {
+      // первая волна готова сразу, чтобы попробовать кнопку
+      g.waveCharge[id] = Math.max(g.waveCharge[id], 1);
+      g.tipQueue.push('waves');
     }
     if (id === 'hide') {
       h.maxHp += CFG.perks.hide;
@@ -194,7 +202,7 @@ export function applyCard(g: Game, id: CardId, station: number): void {
 export function choose(g: Game, i: number): void {
   const ch = g.choice;
   if (!ch || g.phase !== 'cards' || i < 0 || i >= ch.cards.length) return;
-  logEvent('card', { pick: ch.cards[i], from: ch.cards.join(','), source: ch.source });
+  logEvent('card', { pick: ch.cards[i], from: ch.cards.join(',') });
   applyCard(g, ch.cards[i], ch.station);
   g.choice = null;
   g.phase = 'play';

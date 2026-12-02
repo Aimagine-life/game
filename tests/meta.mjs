@@ -168,7 +168,7 @@ console.log('Реклама за награду');
 // ---------- 4. Второй шанс в бою: без сети награды нет, игра не ломается ----------
 console.log('Второй шанс за рекламу');
 {
-  const page = await fresh('?level=w1-6', { coins: 0, level: 1, xp: 0, stars: {}, upg: {}, seen: ['shooter', 'slammer', 'spawner', 'boomer', 'wall', 'cache', 'mines'] });
+  const page = await fresh('?level=w1-6', { coins: 0, level: 1, xp: 0, stars: {}, upg: {}, seen: ['shooter', 'slammer', 'spawner', 'boomer', 'wall', 'cache', 'waves'] });
   await page.mouse.click(195, 500);
   await page.waitForTimeout(300);
   await page.evaluate(() => {
@@ -199,7 +199,7 @@ console.log('Второй шанс за рекламу');
 }
 {
   // второй шанс за янтарь: работает без сети; не хватает янтаря — ведёт в лавку и ничего не списывает
-  const page = await fresh('?level=w1-6', { coins: 0, amber: 10, level: 1, xp: 0, stars: {}, upg: {}, seen: ['shooter', 'slammer', 'spawner', 'boomer', 'wall', 'cache', 'mines'] });
+  const page = await fresh('?level=w1-6', { coins: 0, amber: 10, level: 1, xp: 0, stars: {}, upg: {}, seen: ['shooter', 'slammer', 'spawner', 'boomer', 'wall', 'cache', 'waves'] });
   await page.mouse.click(195, 500);
   await page.waitForTimeout(300);
   await page.evaluate(() => {
@@ -481,6 +481,38 @@ console.log('Окно награды');
     return { amber: s.amber, shownAmber: G.fx.shown('amber', s.amber), coins: s.coins, shownCoins: G.fx.shown('coins', s.coins), busy: G.zones().some((z) => z.id === 'reward.ok') };
   });
   check('после «Забрать» награда долетает: плашки показывают настоящее число, окно закрыто', okTap && !r1.busy && r1.shownAmber === r1.amber && r1.shownCoins === r1.coins, JSON.stringify(r1));
+  await page.close();
+}
+
+// ---------- 6в. Клады на уровне ----------
+console.log('Клады');
+{
+  const page = await fresh('?level=w1-7&seed=7', { coins: 100, amber: 5, level: 12, xp: 0, stars: {}, upg: {}, seen: ['shooter', 'slammer', 'spawner', 'boomer', 'wall', 'cache', 'waves'] });
+  const openAll = () =>
+    page.evaluate(() => {
+      const G = window.__game;
+      G.pause(true);
+      G.skipIntro();
+      G.g.hero.maxHp = G.g.hero.hp = 99999;
+      const s = G.g.save;
+      const before = { coins: s.coins, amber: s.amber };
+      const perks0 = Object.values(G.g.perks).reduce((a, b) => a + b, 0);
+      const n = G.g.caches.length;
+      for (const c of G.g.caches) {
+        G.teleport(c.u - 10, c.v);
+        G.advance(0.2);
+        if (G.g.phase === 'info') G.closeInfo();
+      }
+      const res = { n, opened: G.g.caches.filter((c) => c.opened).length, phase: G.g.phase, coins: s.coins - before.coins, amber: s.amber - before.amber, loot: { ...G.g.loot }, perks: Object.values(G.g.perks).reduce((a, b) => a + b, 0) - perks0, stash: s.loot['w1-7'], lvCoins: G.g.level.coins };
+      G.pause(false);
+      return res;
+    });
+  const first = await openAll();
+  check('клад — добыча без выбора: монеты и янтарь сразу в кошельке, случайный бонус на забег, окна выбора нет', first.n > 0 && first.opened === first.n && first.phase === 'play' && first.coins === first.loot.coins && first.coins >= first.n * 10 && first.coins < first.lvCoins && first.amber === first.n * 2 && first.perks === first.n, JSON.stringify(first));
+  await page.evaluate(() => window.__game.restart(11, 'w1-7'));
+  await page.waitForTimeout(200);
+  const again = await openAll();
+  check('повторный забег: клады снова дают монеты и бонус, но янтарь — только за первое открытие', again.opened === again.n && again.coins > 0 && again.amber === 0 && again.stash === first.stash, JSON.stringify(again));
   await page.close();
 }
 

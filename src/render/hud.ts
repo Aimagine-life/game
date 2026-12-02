@@ -1,7 +1,7 @@
 import { CFG, COLORS, FONT } from '../config';
 import { hintTarget, revive, runMeters, type Game } from '../state';
 import { hasHp } from '../entities/hero';
-import { CARDS, cardView, rollCacheCards, rollStationCards, type BoostPerk } from '../entities/perks';
+import { CARDS, cardView, rollStationCards, type BoostPerk } from '../entities/perks';
 import { drawAllyIcon, drawPerkIcon, drawWeaponIcon } from './icons';
 import { LEVELS } from '../levels';
 import { WORLDS, worldUnlocked, type WorldDef } from '../content/worlds';
@@ -22,8 +22,8 @@ import { fmt, easeOutBack } from '../util';
 import { PRESS_SINK, button, coin, ctaPulse, isPressed, plate, pressTint, solidOrb, text } from './util';
 import { drawBill, type SpriteBank } from './sprites';
 import { drawChest } from './characters';
-import { drawInfoCard, drawMineButtons } from './info';
-import type { MineKind } from '../entities/mines';
+import { drawInfoCard, drawWaveButtons } from './info';
+import type { WaveKind } from '../entities/waves';
 
 export interface Rect {
   x: number;
@@ -57,8 +57,8 @@ export interface UiRects {
   settingsClose: Rect | null;
   /** «Понятно» в окне-подсказке */
   info: Rect | null;
-  /** кнопки мин */
-  mines: { r: Rect; kind: MineKind }[];
+  /** кнопки волн */
+  waves: { r: Rect; kind: WaveKind }[];
 }
 
 /** Полная игра (не рекламное демо): есть настройки, карта, мастерская. */
@@ -345,8 +345,8 @@ export function drawHud(ctx: CanvasRenderingContext2D, g: Game, input: Input, ui
     }
   }
 
-  // кнопки мин (правый нижний угол)
-  drawMineButtons(ctx, g, ui.mines, W, H, dpr);
+  // кнопки волн (правый нижний угол)
+  drawWaveButtons(ctx, g, ui.waves, W, H, dpr);
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
   ui.replay = null;
@@ -428,6 +428,14 @@ function coinsLine(ctx: CanvasRenderingContext2D, n: number, y: number, xp = 0):
  * слева значок уровня, тёмный текст.
  */
 const LEVELUP_H = 50;
+/** Строка итога про клады: сколько открыто и что они принесли (в кошельке это уже лежит). Кладов нет — строки нет. */
+function lootRow(g: Game): [string, string, boolean][] {
+  if (!g.caches.length) return [];
+  const opened = g.caches.filter((c) => c.opened).length;
+  const got = g.loot.coins ? ` · +${fmt(g.loot.coins)} монет${g.loot.amber ? `, +${g.loot.amber} янтаря` : ''}` : '';
+  return [['Клады', `${opened} из ${g.caches.length}${got}`, false]];
+}
+
 /** высота кнопки за ролик на карточках итога: она главная и самая крупная */
 const AD_H = 62;
 const SIDE_GAP = 10;
@@ -566,6 +574,7 @@ function drawWinCard(ctx: CanvasRenderingContext2D, g: Game, ui: UiRects, dpr: n
         ['Получено урона', String(Math.round(g.stats.dmgTaken)), false],
         // купюры уровня превращаются в монеты: чем больше нарубил, тем больше получил
         ['Собрано купюр', `${fmt(g.earned)} → +${res?.bills ?? 0} монет`, false],
+        ...lootRow(g),
       ]
     : [
         ['Заработано', fmt(g.earned), true],
@@ -1057,14 +1066,14 @@ function drawChoice(ctx: CanvasRenderingContext2D, g: Game, ui: UiRects, W: numb
   const gap = 12;
   const total = ch.cards.length * cardH + (ch.cards.length - 1) * gap;
   const y0 = Math.max(150, H * 0.5 - total / 2);
-  const title = ch.source === 'cache' ? 'Тайник! Выбери бонус' : ch.upgraded ? 'Оружие улучшено! Выбери бонус' : 'Выбери бонус';
+  const title = ch.upgraded ? 'Оружие улучшено! Выбери бонус' : 'Выбери бонус';
   text(ctx, title, W / 2, y0 - 42, Math.min(28, W / 13), '#ffffff', { lw: 6 });
   if (isGame(g) && !ch.rerolled && t > 0.6 && adOffer(g.save, 'reroll').ok) {
     // «Другие бонусы»: один раз за выбор, за рекламу (у премиума сразу)
     const bw = Math.min(250, cw - 40);
     uiBtn({ ctx, W, H, dpr, t: g.time }, 'cards.reroll', { x: W / 2 - bw / 2, y: y0 + total + 14, w: bw, h: 40 }, 'Другие бонусы', g.save.premium ? 'free' : 'ad', () =>
       requestAd(g.save, 'reroll', () => {
-        ch.cards = ch.source === 'cache' ? rollCacheCards(g) : rollStationCards(g);
+        ch.cards = rollStationCards(g);
         ch.rerolled = true;
         ch.t = 0;
       }),

@@ -482,49 +482,140 @@ export function drawStump(ctx: CanvasRenderingContext2D, st: Stump, x: number, y
 }
 
 /** Тайник: ящик со светящимся «?». */
-export function drawCache(ctx: CanvasRenderingContext2D, c: Cache, x: number, y: number, S: number, dpr: number, time: number): void {
+export function drawCache(ctx: CanvasRenderingContext2D, c: Cache, x: number, y: number, S0: number, dpr: number, time: number): void {
+  // клад крупнее обычных предметов на тропе: это событие, его должно быть видно издалека
+  const S = S0 * 1.5;
   ctx.setTransform(dpr * S, 0, 0, dpr * S, dpr * x, dpr * y);
-  ctx.lineWidth = OUTLINE_PX / S;
-  ctx.strokeStyle = OUT;
   ctx.lineJoin = 'round';
-  ctx.fillStyle = 'rgba(20,40,10,0.25)';
-  groundEllipse(ctx, 0, 0, 17);
+  ctx.lineCap = 'round';
+  const pen = (): void => {
+    ctx.lineWidth = OUTLINE_PX / S;
+    ctx.strokeStyle = OUT;
+  };
+  pen();
+  const since = c.opened ? c.t - c.openT : -1;
+  // закрытый клад зовёт: лучи за ним, искры вокруг, раз в пару секунд подпрыгивает
+  if (!c.opened) {
+    ctx.save();
+    ctx.translate(0, -16);
+    ctx.rotate(time * 0.5);
+    ctx.fillStyle = 'rgba(255,222,110,0.42)';
+    ctx.beginPath();
+    for (let i = 0; i < 10; i++) {
+      const a = (i * Math.PI) / 5;
+      ctx.moveTo(0, 0);
+      ctx.lineTo(Math.cos(a - 0.13) * 46, Math.sin(a - 0.13) * 46);
+      ctx.lineTo(Math.cos(a + 0.13) * 46, Math.sin(a + 0.13) * 46);
+      ctx.closePath();
+    }
+    ctx.fill();
+    ctx.restore();
+  } else if (since < 1.1) {
+    // столб света в момент открытия
+    const k = since / 1.1;
+    const w = 26 * (1 - k * 0.5);
+    const g = ctx.createLinearGradient(0, -20, 0, -150);
+    g.addColorStop(0, `rgba(255,236,150,${0.85 * (1 - k)})`);
+    g.addColorStop(1, 'rgba(255,236,150,0)');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.moveTo(-w / 2, -20);
+    ctx.lineTo(-w, -150);
+    ctx.lineTo(w, -150);
+    ctx.lineTo(w / 2, -20);
+    ctx.closePath();
+    ctx.fill();
+  }
+  ctx.fillStyle = 'rgba(20,40,10,0.26)';
+  groundEllipse(ctx, 0, 0, 21);
   ctx.fill();
-  rrect(ctx, -15, -20, 30, 20, 3);
-  fs(ctx, '#b8833f');
-  ctx.strokeStyle = '#7a4f22';
-  ctx.lineWidth = 1.4;
+  const hop = c.opened ? 0 : Math.max(0, Math.sin(time * 3.1)) ** 6 * 5;
+  ctx.translate(0, -hop);
+  // сундук: дощатый короб с золотыми полосами и замком
+  const body = (): void => rrect(ctx, -19, -22, 38, 22, 3);
+  body();
+  fs(ctx, '#b06c34');
+  ctx.strokeStyle = '#7a4520';
+  ctx.lineWidth = 1.3;
   ctx.beginPath();
-  ctx.moveTo(-13, -13);
-  ctx.lineTo(13, -13);
-  ctx.moveTo(-13, -6);
-  ctx.lineTo(13, -6);
-  ctx.moveTo(-13, -18);
-  ctx.lineTo(13, -2);
+  for (const yy of [-15, -8]) {
+    ctx.moveTo(-17, yy);
+    ctx.lineTo(17, yy);
+  }
   ctx.stroke();
-  ctx.lineWidth = OUTLINE_PX / S;
-  ctx.strokeStyle = OUT;
-  rrect(ctx, -15, -20, 30, 20, 3);
+  pen();
+  for (const xx of [-13, 9]) {
+    rrect(ctx, xx, -22, 4.5, 22, 1);
+    fs(ctx, '#f4c430');
+  }
+  body();
   ctx.stroke();
   if (c.opened) {
-    rrect(ctx, -16, -24, 32, 5, 2);
-    fs(ctx, '#7a4f22');
+    // нутро: золото горкой, первые мгновения оно сияет
+    rrect(ctx, -17, -27, 34, 7, 2);
+    fs(ctx, '#3a2210');
+    ctx.fillStyle = '#ffd23f';
+    for (const [cx, cy, r] of [[-9, -25, 5], [0, -27, 6], [9, -25, 5], [-4, -23, 4], [5, -23, 4]]) {
+      ell(ctx, cx, cy, r, r * 0.62);
+      ctx.fill();
+      ctx.stroke();
+    }
+    if (since < 1.6) {
+      ctx.globalAlpha *= 1 - since / 1.6;
+      ell(ctx, 0, -27, 20, 9);
+      ctx.fillStyle = '#fff6c2';
+      ctx.fill();
+      ctx.globalAlpha /= 1 - since / 1.6;
+    }
+    // крышка откинута назад
+    ctx.save();
+    ctx.translate(-19, -24);
+    ctx.rotate(-1.05 * Math.min(1, since / 0.18));
+    ctx.beginPath();
+    ctx.roundRect(0, -11, 38, 11, [7, 7, 2, 2]);
+    fs(ctx, '#c98244');
+    for (const xx of [6, 28]) {
+      rrect(ctx, xx, -11, 4.5, 11, 1);
+      fs(ctx, '#f4c430');
+    }
+    ctx.restore();
     return;
   }
-  rrect(ctx, -16, -24, 32, 6, 2);
-  fs(ctx, '#c99459');
-  const bob = Math.sin(time * 3.2) * 3;
-  const glow = 0.55 + Math.sin(time * 5) * 0.25;
-  ctx.globalAlpha *= glow;
-  ell(ctx, 0, -42 + bob, 12, 12);
-  ctx.fillStyle = '#ffe680';
+  // крышка: выпуклая, с золотой кромкой
+  ctx.beginPath();
+  ctx.roundRect(-20, -34, 40, 13, [9, 9, 2, 2]);
+  fs(ctx, '#c98244');
+  for (const xx of [-13, 9]) {
+    rrect(ctx, xx, -34, 4.5, 13, 1);
+    fs(ctx, '#f4c430');
+  }
+  rrect(ctx, -20, -23.5, 40, 4, 1.5);
+  fs(ctx, '#f4c430');
+  // замок
+  rrect(ctx, -4.5, -25, 9, 9, 2);
+  fs(ctx, '#ffe680');
+  ctx.beginPath();
+  ctx.arc(0, -21, 1.6, 0, Math.PI * 2);
+  ctx.fillStyle = OUT;
   ctx.fill();
-  ctx.globalAlpha /= glow;
-  ctx.font = `900 19px ${'"Trebuchet MS", system-ui, sans-serif'}`;
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.lineWidth = 4;
-  ctx.strokeText('?', 0, -41 + bob);
-  ctx.fillStyle = '#ffffff';
-  ctx.fillText('?', 0, -41 + bob);
+  // блик на крышке и искры вокруг
+  ctx.fillStyle = 'rgba(255,255,255,0.45)';
+  rrect(ctx, -16, -32, 12, 3, 1.5);
+  ctx.fill();
+  ctx.fillStyle = '#fff6c2';
+  for (let i = 0; i < 4; i++) {
+    const tw = Math.max(0, Math.sin(time * 3.4 + i * 1.9));
+    const sx = [-26, 24, -14, 20][i];
+    const sy = [-36, -40, -52, -14][i];
+    const r = 5 * tw;
+    if (r < 0.6) continue;
+    ctx.beginPath();
+    for (let j = 0; j < 8; j++) {
+      const a = (j * Math.PI) / 4;
+      const rr2 = j % 2 ? r * 0.3 : r;
+      ctx.lineTo(sx + Math.cos(a) * rr2, sy + Math.sin(a) * rr2);
+    }
+    ctx.closePath();
+    ctx.fill();
+  }
 }

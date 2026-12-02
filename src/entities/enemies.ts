@@ -136,7 +136,7 @@ export function updateEnemies(g: Game, dt: number): void {
     const t = trees[i];
     if (t.u > h.u + R) break;
     if (t.state !== ALIVE || t.kind === 0) continue;
-    if (t.frozenT > 0 || t.stunT > 0) continue; // обездвижен миной
+    if (t.frozenT > 0 || t.stunT > 0) continue; // обездвижен волной
     const z = t.zone;
     const d = Math.hypot(t.u - h.u, t.v - h.v);
     if (t.wind > 0) {

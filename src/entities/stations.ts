@@ -94,7 +94,7 @@ function buy(g: Game, st: Station, pad: Pad): void {
     emit(g.save, 'station');
     const upgraded = upgradeWeaponAt(g, st.i);
     logEvent('station', { i: st.i, price: pad.price, weaponUp: upgraded, tier: g.hero.level });
-    openChoice(g, rollStationCards(g), 'station', st.i, upgraded);
+    openChoice(g, rollStationCards(g), st.i, upgraded);
     return;
   }
   if (pad.kind === 'weapon') {

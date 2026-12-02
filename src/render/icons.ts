@@ -347,62 +347,110 @@ export function perkLocal(ctx: CanvasRenderingContext2D, id: PerkId, pxPerUnit: 
       ctx.stroke();
       break;
     }
-    case 'mineBlast':
-    case 'mineFrost':
-    case 'mineShock':
-    case 'mineVoid': {
-      const col = { mineBlast: '#ff7a3d', mineFrost: '#7ad8ff', mineShock: '#ffe14a', mineVoid: '#c77dff' }[id];
-      // корпус мины
+    case 'slowWall': {
+      // росток Поросли, придавленный солонкой
       ctx.beginPath();
-      ctx.ellipse(0, 6, 18, 10, 0, 0, Math.PI * 2);
-      fs(ctx, '#3d3f47');
+      ctx.moveTo(-18, 16);
+      ctx.quadraticCurveTo(-10, 2, -16, -8);
+      ctx.quadraticCurveTo(-4, -2, -6, 16);
+      ctx.closePath();
+      fs(ctx, '#6b3d80');
       ctx.beginPath();
-      ctx.ellipse(0, 2, 12, 7, 0, 0, Math.PI * 2);
-      fs(ctx, col);
-      ctx.beginPath();
-      ctx.arc(0, 0, 3.2, 0, Math.PI * 2);
-      ctx.fillStyle = Math.sin(time * 8) > 0 ? '#ffffff' : '#7a2a20';
-      ctx.fill();
-      // значок действия
+      ctx.arc(-15, -9, 3.4, 0, Math.PI * 2);
+      fs(ctx, '#c77dff');
       ctx.save();
-      ctx.translate(11, -12);
-      if (id === 'mineBlast') {
+      ctx.translate(8, -2);
+      ctx.rotate(0.5);
+      ctx.beginPath();
+      ctx.roundRect(-8, -12, 16, 22, 4);
+      fs(ctx, '#f4f0e6');
+      ctx.beginPath();
+      ctx.roundRect(-9, -17, 18, 7, 3);
+      fs(ctx, '#b9c2cc');
+      ctx.restore();
+      ctx.fillStyle = '#ffffff';
+      for (const [dx, dy] of [[-2, 14], [3, 18], [-7, 19]]) {
         ctx.beginPath();
-        for (let i = 0; i < 12; i++) {
-          const r = i % 2 ? 4 : 9;
-          const a = (i / 12) * Math.PI * 2;
-          ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
-        }
-        ctx.closePath();
-        fs(ctx, '#ffd23f');
-      } else if (id === 'mineFrost') {
-        ctx.strokeStyle = '#ffffff';
-        ctx.lineWidth = lw * 1.1;
+        ctx.arc(dx, dy, 1.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      break;
+    }
+    case 'waveBlast':
+    case 'waveFrost':
+    case 'waveShock':
+    case 'waveVoid': {
+      const col = { waveBlast: '#ff7a3d', waveFrost: '#7ad8ff', waveShock: '#ffe14a', waveVoid: '#c77dff' }[id];
+      // три дуги фронта, уходящие вправо: чем дальше, тем крупнее
+      for (let i = 0; i < 3; i++) {
+        const x = -14 + i * 11 + Math.sin(time * 6 + i) * 1.2;
+        const r = 9 + i * 5;
         ctx.beginPath();
-        for (let i = 0; i < 3; i++) {
-          const a = (i * Math.PI) / 3;
-          ctx.moveTo(-Math.cos(a) * 8, -Math.sin(a) * 8);
-          ctx.lineTo(Math.cos(a) * 8, Math.sin(a) * 8);
-        }
+        ctx.arc(x - r * 0.7, 2, r, -1.05, 1.05);
+        ctx.lineWidth = lw * 3.2;
+        ctx.strokeStyle = OUT;
         ctx.stroke();
-      } else if (id === 'mineShock') {
+        ctx.lineWidth = lw * 1.7;
+        ctx.strokeStyle = i === 2 ? '#ffffff' : col;
+        ctx.stroke();
+      }
+      ctx.lineWidth = lw;
+      ctx.strokeStyle = OUT;
+      // знак волны слева: пламя, снежинка, молния или тёмная сфера
+      ctx.save();
+      ctx.translate(-13, 3);
+      if (id === 'waveBlast') {
         ctx.beginPath();
-        ctx.moveTo(2, -10);
-        ctx.lineTo(-5, 1);
-        ctx.lineTo(0, 1);
-        ctx.lineTo(-3, 10);
+        ctx.moveTo(-6, 8);
+        ctx.quadraticCurveTo(-8, -3, 0, -11);
+        ctx.quadraticCurveTo(8, -2, 6, 8);
+        ctx.closePath();
+        fs(ctx, col);
+        ctx.beginPath();
+        ctx.moveTo(-2.5, 8);
+        ctx.quadraticCurveTo(-3, 1, 0.5, -3);
+        ctx.quadraticCurveTo(3.5, 2, 2.5, 8);
+        ctx.closePath();
+        ctx.fillStyle = '#ffe14a';
+        ctx.fill();
+      } else if (id === 'waveFrost') {
+        ctx.lineWidth = lw * 1.6;
+        ctx.strokeStyle = OUT;
+        for (let i = 0; i < 3; i++) {
+          const a2 = (i * Math.PI) / 3;
+          ctx.beginPath();
+          ctx.moveTo(Math.cos(a2) * -9, Math.sin(a2) * -9);
+          ctx.lineTo(Math.cos(a2) * 9, Math.sin(a2) * 9);
+          ctx.stroke();
+        }
+        ctx.lineWidth = lw * 0.8;
+        ctx.strokeStyle = '#e8fbff';
+        for (let i = 0; i < 3; i++) {
+          const a2 = (i * Math.PI) / 3;
+          ctx.beginPath();
+          ctx.moveTo(Math.cos(a2) * -8, Math.sin(a2) * -8);
+          ctx.lineTo(Math.cos(a2) * 8, Math.sin(a2) * 8);
+          ctx.stroke();
+        }
+      } else if (id === 'waveShock') {
+        ctx.beginPath();
+        ctx.moveTo(2, -11);
+        ctx.lineTo(-6, 1);
+        ctx.lineTo(-1, 1);
+        ctx.lineTo(-3, 11);
         ctx.lineTo(6, -2);
         ctx.lineTo(1, -2);
         ctx.closePath();
-        fs(ctx, '#ffe14a');
+        fs(ctx, col);
       } else {
         ctx.beginPath();
         ctx.arc(0, 0, 8, 0, Math.PI * 2);
-        fs(ctx, '#2a1240');
+        fs(ctx, '#1a0a2a');
         ctx.beginPath();
-        ctx.arc(0, 0, 4, 0, Math.PI * 2);
-        ctx.fillStyle = '#c77dff';
-        ctx.fill();
+        ctx.arc(0, 0, 8, 0, Math.PI * 2);
+        ctx.lineWidth = lw * 0.9;
+        ctx.strokeStyle = col;
+        ctx.stroke();
       }
       ctx.restore();
       break;

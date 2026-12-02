@@ -25,7 +25,7 @@ import { createWall, updateWall, type Wall } from './entities/wall';
 import { createCaches, updateCaches, type Cache } from './entities/caches';
 import { emptyPerks, type Choice, type Perks } from './entities/perks';
 import { createBoss, updateBoss, type Boss } from './entities/boss';
-import { updateMines, type Mine, type MineKind } from './entities/mines';
+import { updateWaves, type Wave, type WaveKind } from './entities/waves';
 import { infoView, seenKey, type InfoKey } from './onboard';
 import { sfx } from './audio';
 import { NO_BONUS, addXp, billCoins, loadSave, metaBonus, starsFor, winCoins, loseCoins, writeSave, type LevelResult, type MetaBonus, type Save } from './meta';
@@ -81,9 +81,9 @@ export interface Game {
   chest: Chest;
   // --- угрозы и карточки (прототип) ---
   stumps: Stump[];
-  mines: Mine[];
-  /** накопленные мины: целая часть — готовые, дробная — заполнение круга на кнопке */
-  mineCharge: Record<MineKind, number>;
+  waves: Wave[];
+  /** накопленные волны: целая часть — готовые, дробная — заполнение круга на кнопке */
+  waveCharge: Record<WaveKind, number>;
   /** босс мира (на уровне с боссом) */
   boss: Boss | null;
   cones: Cone[];
@@ -97,6 +97,8 @@ export interface Game {
   revived: boolean;
   /** монеты за уровень уже удвоены (за рекламу) */
   doubled: boolean;
+  /** что забег принёс из кладов (для карточки итога); в кошелёк это попадает сразу, при открытии */
+  loot: { coins: number; amber: number };
   shake: number;
   /** короткое напоминание над игрой (после окна-подсказки) */
   tip: { text: string; t: number } | null;
@@ -169,8 +171,8 @@ export function createGame(seed: number, W: number, H: number, base: LevelDef, o
     stations: createStations(level),
     chest: createChest(level),
     stumps: [],
-    mines: [],
-    mineCharge: { mineBlast: 0, mineFrost: 0, mineShock: 0, mineVoid: 0 },
+    waves: [],
+    waveCharge: { waveBlast: 0, waveFrost: 0, waveShock: 0, waveVoid: 0 },
     boss: null,
     cones: [],
     slams: [],
@@ -181,6 +183,7 @@ export function createGame(seed: number, W: number, H: number, base: LevelDef, o
     lostT: 0,
     revived: false,
     doubled: false,
+    loot: { coins: 0, amber: 0 },
     shake: 0,
     tip: null,
     info: null,
@@ -371,7 +374,7 @@ export function update(g: Game, dt: number): void {
   if (!g.chest.opened) g.playTime += dt;
   updateHero(g, dt);
   updateAllies(g, dt);
-  updateMines(g, dt);
+  updateWaves(g, dt);
   updateEnemies(g, dt);
   updateBoss(g, dt);
   updateProjectiles(g, dt);

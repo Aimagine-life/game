@@ -3,7 +3,7 @@
 import { CFG } from './config';
 import { groundDist, scrX, scrY } from './proj';
 import { skipIntro, hintTarget, revive, closeInfo, type Game } from './state';
-import { dropMine, type MineKind } from './entities/mines';
+import { castWave, type WaveKind } from './entities/waves';
 import { cardView, choose, rollStationCards, type CardId } from './entities/perks';
 import type { Input } from './input';
 import type { UiRects } from './render/hud';
@@ -65,8 +65,8 @@ export function installDevHook(api: DevApi): void {
     revive: () => revive(api.game()),
     /** Закрыть окно-подсказку («Понятно»). */
     closeInfo: () => closeInfo(api.game()),
-    /** Поставить мину (как кнопка); без вида — первая готовая. */
-    mine: (kind?: MineKind) => dropMine(api.game(), kind),
+    /** Пустить волну (как кнопка); без вида — первая готовая. */
+    wave: (kind?: WaveKind) => castWave(api.game(), kind),
     pause: (p = true) => api.setPaused(p),
     /** n шагов логики по CFG.step. */
     step: (n = 1) => api.step(n),

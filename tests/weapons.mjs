@@ -21,7 +21,7 @@ const LEVELS = [
   { id: 'w1-9', n: 9 },
 ];
 const SEEDS = QUICK ? [20261201] : [20261201, 7];
-const ALL_SEEN = ['shooter', 'slammer', 'spawner', 'boomer', 'wall', 'cache', 'mines', 'boss:Корневой Страж', 'boss:Гнилой Дуб'];
+const ALL_SEEN = ['shooter', 'slammer', 'spawner', 'boomer', 'wall', 'cache', 'waves', 'boss:Корневой Страж', 'boss:Гнилой Дуб'];
 
 /** Сохранение «как у игрока к уровню n» с этим оружием в лапах. */
 const metaFor = (n, weapon) => ({

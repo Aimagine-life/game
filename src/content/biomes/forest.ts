@@ -547,6 +547,24 @@ function drawCone(ctx: CanvasRenderingContext2D, ol: number): void {
   ctx.stroke();
 }
 
+/** Вырост Поросли в лесу: лиловое щупальце со светящимся кончиком. */
+function wallTendril(ctx: CanvasRenderingContext2D, h: number, sway: number, S: number): void {
+  ctx.beginPath();
+  ctx.moveTo(-6 * S, 0);
+  ctx.quadraticCurveTo(sway, -h * 0.5, sway * 1.4, -h);
+  ctx.quadraticCurveTo(sway * 0.5 + 6 * S, -h * 0.45, 7 * S, 0);
+  ctx.closePath();
+  ctx.fillStyle = '#6b3d80';
+  ctx.fill();
+  ctx.lineWidth = 2.4;
+  ctx.strokeStyle = '#3b2a1a';
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(sway * 1.3, -h + 3 * S, 3 * S, 0, Math.PI * 2);
+  ctx.fillStyle = '#c77dff';
+  ctx.fill();
+}
+
 export const FOREST: BiomeSpec = {
   id: 'forest',
   name: 'Лес',
@@ -626,6 +644,7 @@ export const FOREST: BiomeSpec = {
     arena: 'rgba(60,30,80,0.22)',
     sparks: ['#7a4a8f', '#a86cc1'],
   },
+  wall: { body: '#3a2346', edge: '#563268', eye: '#ffd23f', sparks: ['#7a4a8f', '#a86cc1'], drawSprout: wallTendril },
   fx: {
     crack: '#5a3a20',
     drawCone,

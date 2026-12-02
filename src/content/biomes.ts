@@ -87,6 +87,25 @@ export interface BiomeFx {
   boomSparks: string[];
 }
 
+/**
+ * Облик Поросли в этом мире. Ведёт себя она везде одинаково (ползёт следом и поглощает всё позади),
+ * а выглядит по-своему: в лесу — лиловая масса с щупальцами, на грибной луне — светящаяся плесень.
+ */
+export interface WallLook {
+  /** масса позади фронта и её светлая кромка */
+  body: string;
+  edge: string;
+  /** глаза в глубине массы */
+  eye: string;
+  /** искры, когда Поросль поглощает дерево */
+  sparks: string[];
+  /**
+   * Вырост по фронту: основание в (0, 0), растёт вверх на h; sway — на сколько верх качнуло в сторону,
+   * S — масштаб (px на юнит), i — номер выроста (для разнообразия).
+   */
+  drawSprout: (ctx: CanvasRenderingContext2D, h: number, sway: number, S: number, i: number) => void;
+}
+
 /** Картинки в окнах-подсказках: фон травы и два вида деревьев по краям. */
 export interface PictureLook {
   top: string;
@@ -109,6 +128,7 @@ export interface BiomeSpec {
   stump: StumpLook;
   boss: BossLook;
   fx: BiomeFx;
+  wall: WallLook;
 }
 
 /** Биом в реестре: запись плюс id видов, переведённые в индексы движка. */

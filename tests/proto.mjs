@@ -54,7 +54,7 @@ const metaFor = (n) => ({
 });
 
 /** Все окна-подсказки уже показаны (для тестов, где пауза помешала бы). */
-const ALL_SEEN = ['shooter', 'slammer', 'spawner', 'boomer', 'wall', 'cache', 'mines', 'boss:Корневой Страж', 'boss:Гнилой Дуб'];
+const ALL_SEEN = ['shooter', 'slammer', 'spawner', 'boomer', 'wall', 'cache', 'waves', 'boss:Корневой Страж', 'boss:Гнилой Дуб'];
 
 const browser = await chromium.launch();
 
@@ -85,29 +85,43 @@ console.log('Ввод на уровне');
   await page.evaluate((all) => {
     window.__game.g.save.seen = all.slice();
   }, ALL_SEEN);
-  // кнопка мины: не готова — ничего; готова — мина под бобром
+  // кнопка волны: не готова — ничего; готова — фронт уходит вперёд от бобра и бьёт тех, кто впереди
   await page.evaluate(() => {
     const g = window.__game.g;
-    g.perks.mineBlast = 1;
-    g.mineCharge.mineBlast = 0.2;
+    g.perks.waveBlast = 1;
+    g.waveCharge.waveBlast = 0.2;
   });
-  await page.waitForFunction(() => window.__game.ui().mines.length === 1, null, { timeout: 3000 });
-  await tap(page, () => window.__game.ui().mines[0].r);
-  const m0 = await page.evaluate(() => window.__game.g.mines.length);
-  await page.evaluate(() => {
-    window.__game.g.mineCharge.mineBlast = 1.5;
+  await page.waitForFunction(() => window.__game.ui().waves.length === 1, null, { timeout: 3000 });
+  await tap(page, () => window.__game.ui().waves[0].r);
+  const m0 = await page.evaluate(() => window.__game.g.waves.length);
+  const before = await page.evaluate(() => {
+    const G = window.__game;
+    G.pause(true);
+    G.g.waveCharge.waveBlast = 1.5;
+    const h = G.g.hero;
+    const ahead = G.g.trees.filter((t) => t.state === 0 && t.u > h.u && t.u < h.u + 300);
+    return { n: ahead.length, hp: ahead.reduce((a, t) => a + t.hp, 0), behind: G.g.trees.filter((t) => t.state === 0 && t.u < h.u - 60).reduce((a, t) => a + t.hp, 0) };
   });
-  await tap(page, () => window.__game.ui().mines[0].r);
+  await tap(page, () => window.__game.ui().waves[0].r);
   const m1 = await page.evaluate(() => {
-    const g = window.__game.g;
-    const m = g.mines[0];
-    return { n: g.mines.length, ch: g.mineCharge.mineBlast, d: m ? Math.hypot(m.u - g.hero.u, m.v - g.hero.v) : -1, joy: window.__game.input.active };
+    const G = window.__game;
+    const g = G.g;
+    const w = g.waves[0];
+    const cast = { n: g.waves.length, ch: g.waveCharge.waveBlast, d: w ? w.u - g.hero.u : 999, joy: G.input.active };
+    const h = g.hero;
+    const u0 = h.u;
+    G.advance(0.6);
+    const ahead = g.trees.filter((t) => t.u > u0 && t.u < u0 + 300);
+    const res = { ...cast, hp: ahead.filter((t) => t.state === 0).reduce((a, t) => a + t.hp, 0), behind: g.trees.filter((t) => t.state === 0 && t.u < u0 - 60).reduce((a, t) => a + t.hp, 0), front: g.waves[0] ? g.waves[0].u - u0 : -1 };
+    G.pause(false);
+    return res;
   });
-  check('кнопка мины: пока круг не полон — нет, полон — мина под бобром', m0 === 0 && m1.n === 1 && m1.ch < 1 && m1.d < 12 && !m1.joy, JSON.stringify(m1));
+  check('кнопка волны: пока круг не полон — нет, полон — фронт уходит вперёд от бобра', m0 === 0 && m1.n === 1 && m1.ch < 1 && m1.d <= 0 && !m1.joy, JSON.stringify(m1));
+  check('волна бьёт тех, кто впереди, и не трогает тех, кто позади', before.n > 0 && m1.hp < before.hp && m1.behind === before.behind, `впереди ${before.hp} → ${m1.hp}, позади ${before.behind} → ${m1.behind}`);
   await page.evaluate(() => {
     const G = window.__game;
-    G.g.perks.mineBlast = 0;
-    G.g.mines.length = 0;
+    G.g.perks.waveBlast = 0;
+    G.g.waves.length = 0;
     G.give(600);
     const p = G.g.stations[0].pads[0];
     G.teleport(p.u, p.v);
@@ -354,7 +368,7 @@ const runBot = async (page, level, profile, seed, meta, shots = null) => {
           tele: g.cones.some((c) => c.t > 0.4 && near(c.u1, c.v1)) || g.slams.some((x) => x.t > 0.45 && near(x.u, x.v)),
           cards: g.phase === 'cards' && g.choice && g.choice.t > 0.6,
           boss: !!g.boss && g.boss.active && g.slams.some((x) => x.tree === g.boss && x.t > 0.5),
-          mine: g.mines.length > 0 && g.trees.some((t) => t.frozenT > 1 || t.stunT > 1),
+          wave: g.waves.length > 0 && g.trees.some((t) => t.frozenT > 1 || t.stunT > 1),
           info: g.phase === 'info' && g.info.t > 0.5,
           won: g.phase === 'won' && g.winT > 1.6,
         };
@@ -455,14 +469,14 @@ console.log('Скриншоты');
   await page.screenshot({ path: path.join(outDir, 'm2-shop.png') });
   console.log('    скриншот: tests/out/m1-map.png, m2-shop.png');
   await runBot(page, 'w1-6', 'skilled', 20261201, metaFor(6), { info: 'p9-info', tele: 'p2-telegraph', cards: 'p3-cards' });
-  // мины: выдаём ледяную мину, чтобы показать заморозку
+  // волны: выдаём ледяную волну, чтобы показать заморозку
   await page.evaluate(() => {
     const G = window.__game;
     G.restart(7, 'w1-9');
     G.skipIntro();
-    G.g.save.seen = ['shooter', 'slammer', 'spawner', 'boomer', 'wall', 'cache', 'mines'];
-    G.g.perks.mineFrost = 2;
-    G.g.perks.mineBlast = 1;
+    G.g.save.seen = ['shooter', 'slammer', 'spawner', 'boomer', 'wall', 'cache', 'waves'];
+    G.g.perks.waveFrost = 2;
+    G.g.perks.waveBlast = 1;
     window.__pb = undefined;
   });
   for (let i = 0; i < 300; i++) {
@@ -474,18 +488,18 @@ console.log('Скриншоты');
     if (done) break;
   }
   await page.evaluate(() => window.__game.render());
-  await page.screenshot({ path: path.join(outDir, 'p7-mines.png') });
-  // окно о минах (новое умение)
+  await page.screenshot({ path: path.join(outDir, 'p7-waves.png') });
+  // окно о волнах (новое умение)
   await page.evaluate(() => {
     const G = window.__game;
-    G.g.save.seen = G.g.save.seen.filter((k) => k !== 'mines');
-    G.g.tipQueue.push('mines');
+    G.g.save.seen = G.g.save.seen.filter((k) => k !== 'waves');
+    G.g.tipQueue.push('waves');
     G.step(70);
     G.render();
   });
-  await page.screenshot({ path: path.join(outDir, 'p10-mines-info.png') });
+  await page.screenshot({ path: path.join(outDir, 'p10-waves-info.png') });
   await page.evaluate(() => window.__game.closeInfo());
-  console.log('    скриншот: tests/out/p7-mines.png, p10-mines-info.png');
+  console.log('    скриншот: tests/out/p7-waves.png, p10-waves-info.png');
   await runBot(page, 'w1-15', 'skilled', 20261201, metaFor(15), { boss: 'p8-boss', won: 'p5-win' });
   // босс последнего мира из реестра
   const lastBoss = await page.evaluate(() => {

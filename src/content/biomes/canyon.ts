@@ -1072,6 +1072,37 @@ function drawThornFruit(ctx: CanvasRenderingContext2D, ol: number): void {
   spikyFruit(ctx, ol, 0, 0, 7.5);
 }
 
+/** Вырост Поросли в каньоне: сухая колючая плеть с шипами в обе стороны. */
+function wallThorn(ctx: CanvasRenderingContext2D, h: number, sway: number, S: number, i: number): void {
+  ctx.lineWidth = 2.4;
+  ctx.strokeStyle = '#3b2a1a';
+  ctx.lineJoin = 'round';
+  ctx.beginPath();
+  ctx.moveTo(-5 * S, 0);
+  ctx.quadraticCurveTo(sway * 0.4 - 3 * S, -h * 0.55, sway * 1.2, -h);
+  ctx.quadraticCurveTo(sway * 0.5 + 4 * S, -h * 0.5, 5.5 * S, 0);
+  ctx.closePath();
+  ctx.fillStyle = i % 2 ? '#9a5a2c' : '#7d4622';
+  ctx.fill();
+  ctx.stroke();
+  // шипы: чередуются по сторонам, к верхушке мельче
+  for (let j = 1; j <= 3; j++) {
+    const f = j / 4;
+    const x = sway * 1.2 * f * f;
+    const y = -h * f;
+    const side = (j + i) % 2 ? 1 : -1;
+    const len = (10 - j * 2) * S;
+    ctx.beginPath();
+    ctx.moveTo(x, y + 3 * S);
+    ctx.lineTo(x + side * len, y - 2 * S);
+    ctx.lineTo(x, y - 3 * S);
+    ctx.closePath();
+    ctx.fillStyle = '#f0d8a0';
+    ctx.fill();
+    ctx.stroke();
+  }
+}
+
 export const CANYON: BiomeSpec = {
   id: 'canyon',
   name: 'Колючий каньон',
@@ -1151,6 +1182,7 @@ export const CANYON: BiomeSpec = {
     arena: 'rgba(150,60,20,0.22)',
     sparks: ['#ffd23f', '#e08a3a'],
   },
+  wall: { body: '#4a2616', edge: '#7a4222', eye: '#ff7a3a', sparks: ['#c9a46a', '#7d4622', '#f0d8a0'], drawSprout: wallThorn },
   fx: {
     crack: '#7a3c22',
     drawCone: drawThornFruit,

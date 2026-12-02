@@ -131,15 +131,23 @@ if (__GAME__) LEVELS.proto = LEVELS['w1-6'];
 /** Мир 1 по порядку (карта мира). */
 export const WORLD1 = WORLDS[0]?.levels ?? [];
 
+/** Во сколько раз длина уровня может отличаться от плана мира: обычный уровень и уровень с боссом. */
+export const LENGTH_K = { level: [0.8, 1.3], boss: [0.9, 1.15] } as const;
+
 /**
  * Раскладка уровня для конкретного забега. Один и тот же уровень каждый раз выглядит по-разному: лес и враги
  * уже зависят от сида, а здесь от него зависят сторона площадок станций и места тайников.
  * Положение станций вдоль тропы не трогаем: от него зависит, какую ступень оружия даёт станция.
  * Рекламное демо всегда одинаковое.
  */
-export function layoutLevel(level: LevelDef, seed: number): LevelDef {
-  if (level.heroHp === null) return level;
+export function layoutLevel(base: LevelDef, seed: number): LevelDef {
+  if (base.heroHp === null) return base;
   const r = mulberry32((seed ^ 0x7f4a7c15) >>> 0);
+  // длина уровня у каждого забега своя: короткая пробежка или долгий поход. Уровень с боссом гуляет меньше:
+  // там важна арена. Бесконечный забег (дзен) свою длину задаёт сам.
+  const world = WORLDS.find((w) => w.id === base.world);
+  const k = base.boss ? rr(r, LENGTH_K.boss[0], LENGTH_K.boss[1]) : rr(r, LENGTH_K.level[0], LENGTH_K.level[1]);
+  const level = world && base.number > 0 && !base.endless ? buildLevel(world, base.number, k) : base;
   const L = level.length;
   // тайник не должен попасть на поляну станции, сундука или босса
   const busy = [...level.stations.map((st) => st.u), level.chest.u];
