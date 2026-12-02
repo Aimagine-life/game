@@ -47,6 +47,11 @@ function heroBox(x: number, y: number, S: number): { x: number; y: number; w: nu
   return { x: x - 112 * S, y: y - 125 * S, w: 224 * S, h: 205 * S };
 }
 
+/** Кромка Поросли на земле: u её края на поперечной координате v (колышется во времени). */
+function wallFront(g: Game, v: number, time: number): number {
+  return g.wall.u + Math.sin(v * 0.045 + time * 2.1) * 9 + Math.sin(v * 0.12 - time * 3.3) * 5;
+}
+
 export class Renderer {
   bank = new SpriteBank();
   private ground = new GroundCache();
@@ -136,18 +141,21 @@ export class Renderer {
     };
     const mx = 70 * S;
     const inView = (x: number, y: number, top: number): boolean => x > -mx && x < W + mx && y > -20 * S && y < H + top * S;
+    // Поросль поглощает лес: дерево, чьё основание уже за её кромкой, не рисуется (иначе оно торчит поверх
+    // Поросли, будто она ползёт под деревьями). Кромка — та же, что рисует drawWall. Рекламное демо не меняется.
+    const eaten = (u: number, v: number): boolean => __GAME__ && !!g.level.wall && u < wallFront(g, v, time) - 6;
     const trees = g.trees;
     for (let i = lowerBound(trees, vu0 - 80); i < trees.length; i++) {
       const t = trees[i];
       if (t.u > vu1 + 80) break;
-      if (t.state === DEAD) continue;
+      if (t.state === DEAD || eaten(t.u, t.v)) continue;
       const x = cam.sx(t.u, t.v);
       const y = cam.sy(t.u, t.v);
       if (inView(x, y, 130)) push(x, y, K_TREE, i, false);
     }
     for (let i = 0; i < g.deco.length; i++) {
       const t = g.deco[i];
-      if (t.u < vu0 - 80 || t.u > vu1 + 80) continue;
+      if (t.u < vu0 - 80 || t.u > vu1 + 80 || eaten(t.u, t.v)) continue;
       const x = cam.sx(t.u, t.v);
       const y = cam.sy(t.u, t.v);
       if (inView(x, y, 130)) push(x, y, K_TREE, i, true);
@@ -166,7 +174,7 @@ export class Renderer {
       if (inView(x, y, 120)) push(x, y, K_CHEST, 0, false);
     }
     g.stumps.forEach((st, i) => {
-      if (st.state === DEAD) return;
+      if (st.state === DEAD || eaten(st.u, st.v)) return;
       const x = cam.sx(st.u, st.v);
       const y = cam.sy(st.u, st.v);
       if (inView(x, y, 60)) push(x, y, K_STUMP, i, false);
@@ -513,7 +521,7 @@ export class Renderer {
     const look = g.level.biome.wall;
     const [vu0] = cam.visibleU();
     if (wu < vu0 - 150) return;
-    const front = (v: number): number => wu + Math.sin(v * 0.045 + time * 2.1) * 9 + Math.sin(v * 0.12 - time * 3.3) * 5;
+    const front = (v: number): number => wallFront(g, v, time);
     ctx.setTransform(m[0], m[1], m[2], m[3], m[4], m[5]);
     const V0 = -700;
     const V1 = 700;
