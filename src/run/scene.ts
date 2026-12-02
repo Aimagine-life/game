@@ -594,7 +594,7 @@ export class RunScene extends Phaser.Scene {
   }
 
   private collect(dt: number): void {
-    const R = 110 * (1 + 0.4 * this.lvlOf('vacuum'));
+    const R = 140 * (1 + 0.4 * this.lvlOf('vacuum'));
     for (const o of this.chips.getChildren()) {
       const c = o as Phaser.GameObjects.Image;
       if (!c.active) continue;

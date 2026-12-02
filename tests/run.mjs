@@ -26,7 +26,14 @@ for (let i = 0; i < 1200; i++) {
   s = await page.evaluate(() => {
     const R = window.__run;
     const s = R.state();
-    if (s.phase === 'pick') R.pick(0);
+    if (s.phase === 'pick') {
+      // как живой игрок: сначала качает оружие и умения, потом урон и темп
+      const o = R.offers();
+      const score = (k) => (k.kind === 'active' ? (k.lvl > 0 ? 5 : 4) : k.id === 'might' || k.id === 'rate' ? 3 : 1);
+      let best = 0;
+      o.forEach((k, i) => { if (score(k) > score(o[best])) best = i; });
+      R.pick(best);
+    }
     const d = R.danger();
     R.move(d.x * 2.2 - d.hx / 200, s.gap < 260 ? Math.min(0, d.y * 2.2) - 1.2 : d.y * 2.2 - 0.35);
     return { t: s.t, phase: s.phase, lvl: s.lvl, boss: s.boss ? s.boss.name : null, kills: s.kills };
