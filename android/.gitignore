@@ -99,3 +99,9 @@ app/src/main/assets/public
 app/src/main/assets/capacitor.config.json
 app/src/main/assets/capacitor.plugins.json
 app/src/main/res/xml/config.xml
+
+# Ключ подписи релиза и его пароли — никогда не в git (см. README, «Публикация»)
+keystore/
+key.properties
+*.jks
+*.keystore

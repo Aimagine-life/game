@@ -48,7 +48,7 @@ const COLS = 5;
 const GAP = 6;
 /** цвет силуэта закрытого оружия на плитке */
 const LOCKED_INK = '#b3a283';
-/** ТЕСТОВАЯ ЛАЗЕЙКА (убрать перед релизом): столько быстрых тапов по монетам дают CHEAT_COINS монет */
+/** Тестовая лазейка, только на dev-сервере и в тестовой сборке (__DEV_HOOK__): столько быстрых тапов по монетам дают CHEAT_COINS монет */
 const CHEAT_TAPS = 7;
 const CHEAT_COINS = 5000;
 /** редкость примочки: «примочка» — она */
@@ -812,8 +812,8 @@ export function shopTap(g: Game, ui: UiRects, x: number, y: number): boolean {
     g.panel = null;
     return true;
   }
-  if (inside(ui.shopCoins, x, y)) {
-    // ТЕСТОВАЯ ЛАЗЕЙКА (убрать перед релизом): 7 быстрых тапов по монетам
+  if (__DEV_HOOK__ && inside(ui.shopCoins, x, y)) {
+    // тестовая лазейка: 7 быстрых тапов по монетам; в сборку для игроков не попадает
     st.taps = g.time - st.tapT < 0.6 ? st.taps + 1 : 1;
     st.tapT = g.time;
     if (st.taps >= CHEAT_TAPS) {

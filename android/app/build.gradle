@@ -25,6 +25,21 @@ android {
     buildFeatures {
         buildConfig = true
     }
+    // Ключ подписи релиза: android/keystore/release.jks и пароли в android/key.properties (оба вне git).
+    // Нет файла — релиз собирается неподписанным, а в магазин такой не загрузить.
+    def keyProps = new Properties()
+    def keyFile = rootProject.file('key.properties')
+    if (keyFile.exists()) keyFile.withInputStream { keyProps.load(it) }
+    signingConfigs {
+        release {
+            if (keyFile.exists()) {
+                storeFile file(keyProps['storeFile'])
+                storePassword keyProps['storePassword']
+                keyAlias keyProps['keyAlias']
+                keyPassword keyProps['keyPassword']
+            }
+        }
+    }
     buildTypes {
         // Блок рекламы за награду. Отладка — демо-блок Яндекса (тестовые ролики, денег нет).
         // Релиз — настоящий блок из кабинета РСЯ (приложение «Бережём природу», ID 20565898);
@@ -34,6 +49,7 @@ android {
         }
         release {
             buildConfigField "String", "YANDEX_REWARDED_ID", "\"${findProperty('yandexRewardedId') ?: 'R-M-20565898-1'}\""
+            if (keyFile.exists()) signingConfig signingConfigs.release
             minifyEnabled true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }
