@@ -6,6 +6,7 @@ import type { PerkId } from '../entities/perks';
 import { allyBody } from './characters';
 import type { WeaponId } from '../arsenal';
 import { WEAPON_ART, drawTrim, drawTrimBack, iconOutline } from './weapons';
+import { mix } from './util';
 
 const OUT = COLORS.outline;
 
@@ -384,24 +385,24 @@ export function perkLocal(ctx: CanvasRenderingContext2D, id: PerkId, pxPerUnit: 
     case 'waveRocks':
     case 'waveMeteor': {
       const col = WAVES[id].color;
-      // три дуги фронта, уходящие вправо: чем дальше, тем крупнее
-      for (let i = 0; i < 3; i++) {
-        const x = -14 + i * 11 + Math.sin(time * 6 + i) * 1.2;
-        const r = 9 + i * 5;
+      // Раскладка в поле ±23: слева знак волны (по нему её отличают) в своей зоне x ∈ [−22, 2],
+      // справа две дуги фронта, уходящие вправо, в зоне x ∈ [6, 21]. Зоны не пересекаются ни при каком знаке.
+      const drift = Math.sin(time * 5) * 0.8;
+      for (const [c, r, ink] of [[0, 11, col], [3, 16, mix(col, '#ffffff', 0.55)]] as [number, number, string][]) {
         ctx.beginPath();
-        ctx.arc(x - r * 0.7, 2, r, -1.05, 1.05);
-        ctx.lineWidth = lw * 3.2;
+        ctx.arc(c + drift, 0, r, -0.95, 0.95);
+        ctx.lineWidth = lw * 3.4;
         ctx.strokeStyle = OUT;
         ctx.stroke();
-        ctx.lineWidth = lw * 1.7;
-        ctx.strokeStyle = i === 2 ? '#ffffff' : col;
+        ctx.lineWidth = lw * 1.9;
+        ctx.strokeStyle = ink;
         ctx.stroke();
       }
       ctx.lineWidth = lw;
       ctx.strokeStyle = OUT;
-      // знак волны слева: по нему её и отличают
       ctx.save();
-      ctx.translate(-13, 3);
+      ctx.translate(-10, 1);
+      ctx.scale(1.15, 1.15);
       if (id === 'waveFire') {
         ctx.beginPath();
         ctx.moveTo(-6, 8);
@@ -465,9 +466,14 @@ export function perkLocal(ctx: CanvasRenderingContext2D, id: PerkId, pxPerUnit: 
         ctx.closePath();
         ctx.fillStyle = '#ffb347';
         ctx.fill();
+        // метеорит светлее, чем раньше: на тёмной кнопке тёмно-бордовый пропадал
         ctx.beginPath();
-        ctx.arc(2, 4, 6, 0, Math.PI * 2);
-        fs(ctx, '#7a2a3a');
+        ctx.arc(2, 4, 6.5, 0, Math.PI * 2);
+        fs(ctx, '#c4485e');
+        ctx.beginPath();
+        ctx.arc(0, 2, 2.2, 0, Math.PI * 2);
+        ctx.fillStyle = '#ffb3a8';
+        ctx.fill();
       }
       ctx.restore();
       break;

@@ -64,8 +64,10 @@ export function drawWaveButton(
     ctx.strokeStyle = col;
     ctx.stroke();
   }
-  if (ready > 0) drawPerkIcon(ctx, kind, cx, cy + 1, r * 1.2, dpr, t);
-  else drawFlat(ctx, dpr, { x: cx - r, y: cy - r, w: r * 2, h: r * 2 }, 0.45, (c, ox, oy) => drawPerkIcon(c, kind, cx - ox, cy + 1 - oy, r * 1.2, dpr, t));
+  // иконка во всё окно внутри дорожки заряда (поле иконки ±23 при размере 46 — радиус r − 11)
+  const isz = ((r - 11) / 23) * 46;
+  if (ready > 0) drawPerkIcon(ctx, kind, cx, cy, isz, dpr, t);
+  else drawFlat(ctx, dpr, { x: cx - r, y: cy - r, w: r * 2, h: r * 2 }, 0.45, (c, ox, oy) => drawPerkIcon(c, kind, cx - ox, cy - oy, isz, dpr, t));
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   if (ready > 0) {
     const bx = cx + r * 0.74;
