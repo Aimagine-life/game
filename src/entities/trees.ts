@@ -109,7 +109,20 @@ export function lowerBound(trees: Tree[], x: number): number {
   return lo;
 }
 
-/** Ближайшая живая цель (дерево или пень-бегун) в радиусе. */
+/**
+ * Цель видна игроку: её основание на экране. Бобёр и еноты стреляют только по видимому, какой бы ни была
+ * дальность оружия: иначе дальнобойное оружие рубит лес за краем экрана, игрок не понимает, куда уходят
+ * выстрелы, а енотам не остаётся целей. Рекламное демо не меняется.
+ */
+export function onScreen(g: Game, u: number, v: number): boolean {
+  if (!__GAME__) return true;
+  const c = g.cam;
+  const x = c.sx(u, v);
+  const y = c.sy(u, v);
+  return x > 4 && x < c.W - 4 && y > 24 && y < c.H + 10;
+}
+
+/** Ближайшая живая цель (дерево или пень-бегун) в радиусе, видимая на экране. */
 export function nearestTree(g: Game, u: number, v: number, range: number): Tree | null {
   const trees = g.trees;
   let best: Tree | null = null;
@@ -117,7 +130,7 @@ export function nearestTree(g: Game, u: number, v: number, range: number): Tree 
   for (let i = lowerBound(trees, u - range); i < trees.length; i++) {
     const t = trees[i];
     if (t.u > u + range) break;
-    if (t.state !== ALIVE) continue;
+    if (t.state !== ALIVE || !onScreen(g, t.u, t.v)) continue;
     const du = t.u - u;
     const dv = t.v - v;
     const d = du * du + dv * dv;
@@ -127,7 +140,7 @@ export function nearestTree(g: Game, u: number, v: number, range: number): Tree 
     }
   }
   for (const t of g.stumps) {
-    if (t.state !== ALIVE) continue;
+    if (t.state !== ALIVE || !onScreen(g, t.u, t.v)) continue;
     const du = t.u - u;
     const dv = t.v - v;
     const d = du * du + dv * dv;
@@ -148,7 +161,7 @@ export function pickTarget(g: Game, u: number, v: number, range: number): Tree |
   let best: Tree | null = null;
   let bd = R * R;
   for (const t of g.stumps) {
-    if (t.state !== ALIVE) continue;
+    if (t.state !== ALIVE || !onScreen(g, t.u, t.v)) continue;
     const d = (t.u - u) * (t.u - u) + (t.v - v) * (t.v - v);
     if (d < bd) {
       bd = d;
@@ -158,7 +171,7 @@ export function pickTarget(g: Game, u: number, v: number, range: number): Tree |
   if (best) return best;
   // босс на поляне важнее обычных деревьев
   const b = g.boss;
-  if (b && b.state === ALIVE && b.active && Math.hypot(b.u - u, b.v - v) - 50 < range) return b;
+  if (b && b.state === ALIVE && b.active && onScreen(g, b.u, b.v) && Math.hypot(b.u - u, b.v - v) - 50 < range) return b;
   return nearestTree(g, u, v, range);
 }
 

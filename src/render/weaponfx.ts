@@ -204,6 +204,7 @@ export function drawWeaponGround(ctx: CanvasRenderingContext2D, g: Game, dpr: nu
   M = cam.worldMatrix(dpr);
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
+  drawRangeRing(ctx, g, dpr);
   drawSawRing(ctx, g, dpr);
   for (const f of g.fields) {
     if (!fieldOnScreen(cam, f)) continue;
@@ -266,6 +267,27 @@ function drawLobShadows(ctx: Ctx, g: Game, dpr: number): void {
 }
 
 // ---------- 4. Бензопила: кольцо зубьев вокруг бобра ----------
+/**
+ * Дальность оружия — тонкий пунктирный круг на земле вокруг бобра: видно, докуда он достаёт. За краем экрана
+ * он не стреляет (onScreen в src/entities/trees.ts), поэтому круг, вышедший за экран, честно говорит «весь экран».
+ * У пилы свой круг — цепь (drawSawRing).
+ */
+function drawRangeRing(ctx: Ctx, g: Game, dpr: number): void {
+  const h = g.hero;
+  if (h.weapon === 'saw' || h.dead || g.phase === 'menu' || g.phase === 'intro' || g.phase === 'won' || g.phase === 'lost') return;
+  const R = weaponRange(g, WEAPONS[h.weapon]);
+  world(ctx, g.cam.S, dpr);
+  ctx.translate(h.u, h.v);
+  ctx.beginPath();
+  ctx.arc(0, 0, R, 0, TAU);
+  ctx.setLineDash([14, 12]);
+  ctx.lineDashOffset = -g.time * 10;
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = 'rgba(255,255,255,0.32)';
+  ctx.stroke();
+  ctx.setLineDash([]);
+}
+
 function drawSawRing(ctx: Ctx, g: Game, dpr: number): void {
   const h = g.hero;
   if (h.weapon !== 'saw' || h.dead || g.phase === 'menu' || g.phase === 'intro') return;
