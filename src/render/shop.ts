@@ -275,13 +275,13 @@ function drawArsenal(ctx: CanvasRenderingContext2D, g: Game, ui: UiRects, x0: nu
   // характеристики: у закрытого — какими будут сразу после покупки (это и зовёт его открыть),
   // у открытого — «было → станет» после следующего улучшения
   statRow(ctx, px, yb + (owned ? 26 : 20), inner, def, Math.max(1, lvl), RARITY_COLORS[def.rarity], owned && lvl < WEAPON_MAX_LEVEL ? lvl + 1 : 0);
-  yb += owned ? 56 : 50;
-  // чертежи: сколько есть из нужных на улучшение (у закрытого — на сборку)
+  // высота блока одна при любом оружии: иначе коллекция ниже прыгает и плитки меняют размер
+  yb += 56;
+  // чертежи: сколько есть из нужных на улучшение (у закрытого — на сборку); на высшем уровне они не нужны
   const bpN = bpNeed(sv, st.sel);
-  if (bpN > 0) {
-    bpBar(ctx, dpr, px, yb - 4, inner, st.sel, bpHave(sv, st.sel), bpN, owned ? 'на улучшение' : 'соберёшь бесплатно', t);
-    yb += 26;
-  }
+  if (bpN > 0) bpBar(ctx, dpr, px, yb - 4, inner, st.sel, bpHave(sv, st.sel), bpN, owned ? 'на улучшение' : 'соберёшь бесплатно', t);
+  else text(ctx, 'Высший уровень — чертежи больше не нужны', px + inner / 2, yb + 7, 11.5, '#8a7a62', { stroke: null, weight: 800, maxW: inner });
+  yb += 26;
   const bh = 50;
   const pulse = ctaPulse(t);
   if (owned) {
