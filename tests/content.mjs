@@ -323,13 +323,11 @@ console.log('Реестры меты');
     };
     const gadgetIds = new Set(G.GADGETS.map((d) => d.id));
     // награда ссылается только на существующее и не бывает пустой
-    const given = new Set();
     const reward = (r, where) => {
       if (!r || !E.wallet.rewardText(r)) bad.rewards.push(`${where}: пустая награда`);
       if (r?.weapon && !G.WEAPONS[r.weapon]) bad.rewards.push(`${where}: нет оружия ${r.weapon}`);
       for (const id of r?.gadgets ?? []) {
         if (!gadgetIds.has(id)) bad.rewards.push(`${where}: нет примочки ${id}`);
-        given.add(id);
       }
       for (const k of ['coins', 'amber', 'xp']) if (r?.[k] !== undefined && !(r[k] > 0)) bad.rewards.push(`${where}: ${k} не положительное`);
     };
@@ -340,7 +338,7 @@ console.log('Реестры меты');
       if (!d.name || !d.joke || !d.how) bad.gadgets.push(`${d.id}: нет названия, шутки или описания`);
       if (!Object.values(d.fx ?? {}).some((v) => v > 0)) bad.gadgets.push(`${d.id}: нет эффекта`);
       if (!G.hasGadgetArt(d.id)) bad.gadgets.push(`${d.id}: нет рисунка`);
-      if (d.cost && !((d.cost.coins ?? 0) > 0 || (d.cost.amber ?? 0) > 0)) bad.gadgets.push(`${d.id}: цена нулевая`);
+      if (!((d.cost?.coins ?? 0) > 0) === !((d.cost?.amber ?? 0) > 0)) bad.gadgets.push(`${d.id}: цена должна быть одной валютой и больше нуля`);
     }
 
     dup(E.store.PRODUCTS, 'products');
@@ -389,15 +387,13 @@ console.log('Реестры меты');
     for (const [id, p] of Object.entries(G.PANELS)) {
       if (p.id !== id || typeof p.draw !== 'function' || typeof p.badge !== 'function') bad.panels.push(`${id}: нет отрисовки или значка`);
     }
-    // примочку без цены нужно где-то выдавать, иначе её не получить
-    for (const d of G.GADGETS) if (!d.cost && !given.has(d.id)) bad.gadgets.push(`${d.id}: не продаётся и нигде не выдаётся`);
     return {
       bad,
       n: { gadgets: G.GADGETS.length, products: E.store.PRODUCTS.length, quests: E.quests.QUESTS.length, ach: E.achievements.ACHIEVEMENTS.length, events: E.events.EVENTS.length, ads: Object.keys(E.ads.PLACEMENTS).length, panels: Object.keys(G.PANELS).length },
     };
   });
   const { bad, n } = meta;
-  checkList(`примочки: слот, тексты, эффект, рисунок, цена или выдача (${n.gadgets})`, bad.gadgets);
+  checkList(`примочки: слот, тексты, эффект, рисунок, цена (${n.gadgets})`, bad.gadgets);
   checkList('награды календаря, заданий, событий и товаров непустые и ссылаются на существующее', bad.rewards);
   checkList(`товары лавки (${n.products})`, bad.products);
   checkList(`задания дня (${n.quests})`, bad.quests);

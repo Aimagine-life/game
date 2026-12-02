@@ -28,11 +28,6 @@ export function weekIndex(t = now()): number {
   return Math.floor((dayIndex(t) + 3) / 7);
 }
 
-/** Сколько осталось до местной полночи, мс. */
-export function msToMidnight(t = now()): number {
-  return (dayIndex(t) + 1) * DAY + new Date(t).getTimezoneOffset() * 60 * SEC - t;
-}
-
 /** «2 ч 15 мин», «45 с» — для таймеров на кнопках. */
 export function fmtLeft(ms: number): string {
   const s = Math.max(0, Math.ceil(ms / SEC));
@@ -43,13 +38,35 @@ export function fmtLeft(ms: number): string {
 }
 
 /**
- * Защита от перевода часов назад. Сохранение помнит последнее увиденное время; если сейчас заметно раньше —
- * часы откатили, и ежедневные награды не выдаются, пока время не догонит. Перевод вперёд офлайн не ловится —
- * в одиночной игре это вредит только самому игроку.
+ * Правило для всего, что привязано к суткам или неделе (награда дня, задания, событие, счётчики рекламы):
+ * время идёт только вперёд. Запись в сохранении обновляется, когда номер суток или недели стал больше.
+ * Часы перевели назад или сменили часовой пояс — ничего не сбрасывается и повторно не выдаётся.
+ * Исключение — запись больше чем на неделю в будущем: значит, часы тогда ошибались (опечатка в годе),
+ * и ждать той даты незачем. Перевод часов вперёд офлайн не ловится: в одиночной игре это вредит только самому игроку.
  */
-export function clockOk(save: { clock: number }): boolean {
-  const t = now();
-  if (t + 10 * 60 * SEC < save.clock) return false;
-  save.clock = t;
-  return true;
+const AHEAD_DAYS = 7;
+const AHEAD_WEEKS = 1;
+
+/** Наступили ли новые сутки после записанных. */
+export function dayPassed(saved: number, t = now()): boolean {
+  const d = dayIndex(t);
+  return d > saved || saved - d > AHEAD_DAYS;
+}
+
+/** Наступила ли новая неделя после записанной. */
+export function weekPassed(saved: number, t = now()): boolean {
+  const w = weekIndex(t);
+  return w > saved || saved - w > AHEAD_WEEKS;
+}
+
+/** Через сколько мс наступят сутки, следующие за записанными (для «следующая награда через…»). */
+export function msToDayAfter(saved: number, t = now()): number {
+  const day = Math.max(dayIndex(t), saved);
+  return (day + 1) * DAY + new Date(t).getTimezoneOffset() * 60 * SEC - t;
+}
+
+/** Через сколько мс кончится записанная неделя; shiftDays сдвигает срок (событие закрывается раньше конца недели). */
+export function msToWeekEnd(saved: number, shiftDays = 0, t = now()): number {
+  const week = Math.max(weekIndex(t), saved);
+  return ((week + 1) * 7 - 3 + shiftDays) * DAY + new Date(t).getTimezoneOffset() * 60 * SEC - t;
 }

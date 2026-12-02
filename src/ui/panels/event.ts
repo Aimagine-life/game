@@ -102,7 +102,7 @@ export function drawEvent(f: Frame, g: Game): void {
   y += paragraph(ctx, ev.desc, s.px + 6, y, tw, 12.5, '#6b4a2b', 3);
   y += 2;
   y += paragraph(ctx, ev.rule, s.px + 6, y, tw, 12.5, '#a05a3a', 2);
-  text(ctx, `Осталось ${fmtLeft(eventLeft())}`, s.px + 6, y + 9, 12.5, '#8a6a3b', { align: 'left', stroke: null, maxW: tw });
+  text(ctx, `Осталось ${fmtLeft(eventLeft(g.save))}`, s.px + 6, y + 9, 12.5, '#8a6a3b', { align: 'left', stroke: null, maxW: tw });
   y += 22;
 
   if (trial) {
@@ -125,6 +125,6 @@ export function drawEvent(f: Frame, g: Game): void {
 
   if (all) {
     plate(ctx, s.px, y + 2, s.inner, 34, 12, '#e1efcb');
-    paragraph(ctx, `Неделя закрыта, лес выдохнул. Новая начнётся через ${fmtLeft(eventLeft())}.`, cx, y + 6, s.inner - 20, 12.5, '#3f7a32', 2, 800, 'center');
+    paragraph(ctx, `Неделя закрыта, лес выдохнул. Новая начнётся через ${fmtLeft(eventLeft(g.save))}.`, cx, y + 6, s.inner - 20, 12.5, '#3f7a32', 2, 800, 'center');
   }
 }

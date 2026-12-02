@@ -4,7 +4,7 @@
 import { WEAPONS, WEAPON_IDS, type WeaponId } from '../arsenal';
 import { on, type GameEvent } from '../bus';
 import { writeSave, type Save } from '../meta';
-import { DAY, now, weekIndex } from '../time';
+import { msToWeekEnd, weekIndex, weekPassed } from '../time';
 import { grant, type Reward } from './wallet';
 
 export interface EventDef {
@@ -86,10 +86,9 @@ export function currentEvent(): EventDef {
   return EVENTS[((weekIndex() % EVENTS.length) + EVENTS.length) % EVENTS.length];
 }
 
-/** Сколько осталось до конца события, мс. */
-export function eventLeft(): number {
-  const endDay = (weekIndex() + 1) * 7 - 3;
-  return endDay * DAY + new Date(now()).getTimezoneOffset() * 60000 - now();
+/** Сколько осталось до конца события из сохранения, мс. */
+export function eventLeft(s: Save): number {
+  return msToWeekEnd(savedWeek(s));
 }
 
 /** Номер недели, к которой привязано сохранение (нет записи — раньше любой недели). */
@@ -112,7 +111,8 @@ export function eventOf(s: Save): EventDef {
  * Неделя идёт только вперёд: перевод часов назад или смена часового пояса событие не сбрасывают.
  */
 export function syncEvent(s: Save): void {
-  if (weekIndex() > savedWeek(s)) {
+  // событие, которого больше нет в реестре (убрали в обновлении), — тоже повод начать с нуля
+  if (weekPassed(savedWeek(s)) || !EVENTS.some((e) => e.id === s.event.id.split('@')[0])) {
     s.event = { id: `${currentEvent().id}@${weekIndex()}`, pts: 0, claimed: 0 };
     writeSave(s);
   }

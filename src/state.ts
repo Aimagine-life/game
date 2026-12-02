@@ -11,7 +11,7 @@ import { updateWeapons, type Field, type Shot, type Zap } from './entities/weapo
 import { TIERS, trimRank } from './arsenal';
 import { flushLog, logEvent } from './log';
 import { emit } from './bus';
-import { heldWeapon } from './economy/events';
+import { syncMeta } from './economy/session';
 import { grant } from './economy/wallet';
 import type { ShopState } from './render/shop';
 import { updateAllies, type Ally } from './entities/allies';
@@ -208,8 +208,11 @@ export function createGame(seed: number, W: number, H: number, base: LevelDef, o
   g.boss = createBoss(g);
   // бонусы мастерской — только в уровнях с угрозой (не в рекламном демо)
   if (__GAME__ && level.heroHp !== null) {
+    // сутки или неделя могли смениться, пока игрок шёл по уровням подряд: задания, событие и оружие недели
+    // сверяем на том сохранении, с которым пойдёт этот забег
+    syncMeta(g.save);
     g.bonus = metaBonus(g.save);
-    g.hero.weapon = heldWeapon(g.save);
+    g.hero.weapon = g.save.weapon;
     g.hero.trim = trimRank(g.save.wlv[g.hero.weapon]);
     g.hero.gear = { ...g.save.gear };
     g.hero.maxHp += g.bonus.hp;

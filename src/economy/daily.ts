@@ -1,7 +1,7 @@
 // Ежедневное: календарь входа и сундук янтаря по таймеру. Всё по часам устройства, без сети.
 // Календарь не наказывает за пропуск: награды идут по кругу из семи, пропущенный день просто не выдаётся.
 import { writeSave, type Save } from '../meta';
-import { clockOk, dayIndex } from '../time';
+import { dayIndex, dayPassed } from '../time';
 import { addRewards, grant, type Reward } from './wallet';
 
 /** Семь наград по кругу; седьмая — главная. */
@@ -23,13 +23,10 @@ export interface DailyState {
   index: number;
   /** сегодня ещё не забирали */
   ready: boolean;
-  /** часы устройства перевели назад — выдача приостановлена */
-  blocked: boolean;
 }
 
 export function dailyState(s: Save): DailyState {
-  const blocked = !clockOk(s);
-  return { index: s.daily.count % CALENDAR.length, ready: !blocked && dayIndex() > s.daily.day, blocked };
+  return { index: s.daily.count % CALENDAR.length, ready: dayPassed(s.daily.day) };
 }
 
 /** Забрать награду дня. doubled — игрок удвоил её (реклама или премиум). */

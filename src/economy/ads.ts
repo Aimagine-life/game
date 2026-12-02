@@ -5,7 +5,7 @@
 import { emit } from '../bus';
 import { logEvent } from '../log';
 import { writeSave, type Save } from '../meta';
-import { SEC, dayIndex, now } from '../time';
+import { SEC, dayIndex, dayPassed, now } from '../time';
 import { pay } from './wallet';
 
 /**
@@ -88,8 +88,7 @@ export function adProviderName(): string {
 }
 
 function today(s: Save): void {
-  const d = dayIndex();
-  if (s.ads.day !== d) s.ads = { day: d, n: {}, last: s.ads.last };
+  if (dayPassed(s.ads.day)) s.ads = { day: dayIndex(), n: {}, last: s.ads.last };
 }
 
 /** Можно ли предложить это размещение сейчас. wait — сколько мс ждать (для таймера на кнопке). */
@@ -97,7 +96,8 @@ export function adOffer(s: Save, id: PlacementId): { ok: boolean; reason: 'limit
   today(s);
   const p = PLACEMENTS[id];
   if ((s.ads.n[id] ?? 0) >= p.perDay) return { ok: false, reason: 'limit', wait: 0 };
-  const wait = (s.ads.last[id] ?? 0) + p.cooldown * SEC - now();
+  // показ «из будущего» (часы тогда спешили) не держит паузу дольше её самой
+  const wait = Math.min(p.cooldown * SEC, (s.ads.last[id] ?? 0) + p.cooldown * SEC - now());
   if (wait > 0) return { ok: false, reason: 'cooldown', wait };
   return { ok: true, reason: null, wait: 0 };
 }

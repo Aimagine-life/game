@@ -3,7 +3,7 @@
 import { on, type GameEvent } from '../bus';
 import { writeSave, type Save } from '../meta';
 import { mulberry32 } from '../rng';
-import { dayIndex } from '../time';
+import { dayIndex, dayPassed } from '../time';
 import { fmt, plural, byId } from '../util';
 import { grant, type Reward } from './wallet';
 
@@ -46,8 +46,8 @@ export function questText(q: QuestDef): string {
  * Сутки идут только вперёд (как у награды дня): перевод часов назад или смена часового пояса ничего не сбрасывают.
  */
 export function rollQuests(s: Save): void {
+  if (!dayPassed(s.quests.day) && s.quests.list.length) return;
   const day = dayIndex();
-  if (day <= s.quests.day && s.quests.list.length) return;
   const r = mulberry32((day * 2654435761) >>> 0);
   const pool = QUESTS.slice();
   const list: Save['quests']['list'] = [];

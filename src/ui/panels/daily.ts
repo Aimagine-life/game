@@ -6,7 +6,7 @@ import { adOffer, requestAd } from '../../economy/ads';
 import { grant } from '../../economy/wallet';
 import { text } from '../../render/util';
 import type { Game } from '../../state';
-import { fmtLeft, msToMidnight } from '../../time';
+import { fmtLeft, msToDayAfter } from '../../time';
 import { amberIcon, paragraph, rewardRow, sheet, uiBtn, type Frame, type Rect } from '../kit';
 import { closePanel, showReward } from '../panels';
 
@@ -143,10 +143,7 @@ export function drawDaily(f: Frame, g: Game): void {
 
   // что можно сделать с наградой дня
   const cx = s.x + s.w / 2;
-  if (st.blocked) {
-    paragraph(ctx, 'Часы на устройстве убежали назад, и календарь подождёт, пока время их догонит. Награды никуда не денутся.', cx, y, s.inner - 8, 13.5, '#a05a3a', 3, 700, 'center');
-    y += 62;
-  } else if (st.ready) {
+  if (st.ready) {
     const half = (s.inner - 8) / 2;
     const claim = (doubled: boolean): void => showReward('Награда дня', claimDaily(g.save, doubled));
     uiBtn(f, 'daily.claim', { x: s.px, y, w: half, h: 52 }, 'Забрать', 'go', () => claim(false));
@@ -154,7 +151,7 @@ export function drawDaily(f: Frame, g: Game): void {
     uiBtn(f, 'daily.double', { x: s.px + half + 8, y, w: half, h: 52 }, '×2', offer.ok ? 'ad' : 'off', () => requestAd(g.save, 'daily', () => claim(true)), g.save.premium ? { note: 'бесплатно' } : { ad: 'за рекламу' });
     y += 62;
   } else {
-    text(ctx, `Следующая награда через ${fmtLeft(msToMidnight())}`, cx, y + 16, 15, '#6b4a2b', { stroke: null, weight: 800, maxW: s.inner });
+    text(ctx, `Следующая награда через ${fmtLeft(msToDayAfter(g.save.daily.day))}`, cx, y + 16, 15, '#6b4a2b', { stroke: null, weight: 800, maxW: s.inner });
     y += 40;
   }
 

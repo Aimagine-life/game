@@ -82,7 +82,7 @@ console.log('Календарь входа');
     G.shiftClock(-3 * DAY);
     return { st: G.eco.daily.dailyState(G.g.save), r: G.eco.daily.claimDaily(G.g.save, false) };
   }, DAY);
-  check('часы перевели назад — награда не выдаётся повторно', back.st.blocked && !back.st.ready && back.r === null);
+  check('часы перевели назад — награда не выдаётся повторно', !back.st.ready && back.r === null);
   const cycle = await page.evaluate((DAY) => {
     const G = window.__game;
     G.shiftClock(3 * DAY);
@@ -339,14 +339,27 @@ console.log('Задания, достижения, событие');
     const a = snap();
     const again = () => s.quests.list.map((_, i) => Q.claimQuest(s, i)).filter(Boolean).length + (Q.claimQuestChest(s) ? 1 : 0) + (E.claimEvent(s) ? 1 : 0);
     let extra = 0;
-    for (const shift of [-4 * 60000, -DAY, -8 * DAY, 8 * DAY + 4 * 60000 + DAY]) {
-      // сдвиги по очереди: на 4 минуты через полночь не гарантируем, но назад на сутки и на неделю — точно другие сутки и неделя
+    for (const shift of [-4 * 60000, -DAY, -5 * DAY, 6 * DAY + 4 * 60000]) {
+      // сдвиги копятся: −4 минуты, −сутки, −6 суток (другие сутки и, возможно, другая неделя), затем обратно
       G.shiftClock(shift);
       G.newDay();
       extra += again();
     }
     return { a, b: snap(), extra };
   }, DAY);
+  const typo = await page.evaluate((DAY) => {
+    const G = window.__game;
+    const s = G.g.save;
+    // часы когда-то стояли на годы вперёд (опечатка в годе), потом их исправили
+    G.shiftClock(900 * DAY);
+    G.newDay();
+    G.eco.daily.claimDaily(s, false);
+    const far = { day: s.quests.day, week: s.event.id };
+    G.shiftClock(-900 * DAY);
+    G.newDay();
+    return { far, day: s.quests.day, today: G.eco.time.dayIndex(), week: s.event.id, daily: G.eco.daily.dailyState(s).ready, chestWait: G.eco.ads.adOffer(s, 'chest').wait };
+  }, DAY);
+  check('сохранение из далёкого будущего (опечатка в годе) не замораживает задания, событие и награду дня', typo.day === typo.today && typo.week !== typo.far.week && typo.daily && typo.chestWait <= 3 * 3600 * 1000, JSON.stringify(typo));
   check('часы назад и обратно: задания, сундук и вехи события второй раз не выдаются', back.extra === 0 && back.a.day === back.b.day && back.a.event === back.b.event && back.a.coins === back.b.coins && back.a.amber === back.b.amber, JSON.stringify(back));
   await page.close();
 }

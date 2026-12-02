@@ -14,16 +14,16 @@ export function wearsGadget(s: Save, id: string): boolean {
   return !!def && s.gear[def.slot] === id;
 }
 
-/** Продаётся ли примочка (у вещей «только из набора» цены нет), ещё не куплена и хватает ли на неё. */
+/** Примочка ещё не куплена, и на неё хватает. */
 export function canBuyGadget(s: Save, id: string): boolean {
-  const cost = GADGET_BY_ID[id]?.cost;
-  return !!cost && !ownsGadget(s, id) && canPay(s, cost);
+  const def = GADGET_BY_ID[id];
+  return !!def && !ownsGadget(s, id) && canPay(s, def.cost);
 }
 
 /** Купить примочку за её цену и сразу надеть; true — куплено. */
 export function buyGadget(s: Save, id: string): boolean {
   const def = GADGET_BY_ID[id];
-  if (!def?.cost || ownsGadget(s, id)) return false;
+  if (!def || ownsGadget(s, id)) return false;
   if (!pay(s, def.cost, `gadget:${id}`)) return false;
   s.gadgets[id] = 1;
   s.gear[def.slot] = id;

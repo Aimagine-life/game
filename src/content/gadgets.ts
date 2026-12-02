@@ -41,8 +41,8 @@ export interface GadgetDef {
   /** что даёт, одной строкой — должно совпадать с fx */
   how: string;
   rarity: 0 | 1 | 2 | 3;
-  /** цена; null — только из наборов и событий */
-  cost: { coins?: number; amber?: number } | null;
+  /** цена одной валютой: монеты или янтарь (вещей «только за деньги» нет — см. docs/architecture.md, экономика) */
+  cost: { coins?: number; amber?: number };
   fx: GadgetFx;
 }
 
@@ -64,7 +64,7 @@ export const GADGETS: GadgetDef[] = [
   G({ id: 'charm_ticket', slot: 'charm', name: 'Билет на трамвай', joke: 'Трамвай №7 больше не ходит. Билет действителен вечно.', how: '+200 купюр на старте уровня', rarity: 0, cost: { coins: 800 }, fx: { cash: 200 } }),
   G({ id: 'charm_horseshoe', slot: 'charm', name: 'Подкова', joke: 'Найдена в лесу. Лошадь не найдена, вопросов больше, чем ответов.', how: '+8% к шансу крита', rarity: 1, cost: { coins: 1800 }, fx: { crit: 0.08 } }),
   G({ id: 'charm_clover', slot: 'charm', name: 'Четырёхлистный кактус', joke: 'Редкость. Приносит удачу и занозы в равных долях.', how: '+10% скорострельности', rarity: 2, cost: { amber: 100 }, fx: { rate: 0.1 } }),
-  // --- только из наборов ---
+  // --- лежит в стартовом наборе, но продаётся и за янтарь ---
   G({ id: 'hat_gold', slot: 'head', name: 'Золотая каска', joke: 'Выдаётся бобрам, которые поддержали стройку. Блестит даже ночью.', how: '+25 здоровья и +10% монет за уровень', rarity: 3, cost: { amber: 250 }, fx: { hp: 25, coinK: 0.1 } }),
 ];
 

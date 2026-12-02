@@ -5,7 +5,7 @@ import { ACHIEVEMENTS, achievementState, achievementText, achievementsBadge, cla
 import { QUEST_BY_ID, QUEST_CHEST, claimQuest, claimQuestChest, questChestReady, questReady, questText, questsBadge } from '../../economy/quests';
 import { PRESS_SINK, isPressed, pressTint, text } from '../../render/util';
 import type { Game } from '../../state';
-import { fmtLeft, msToMidnight } from '../../time';
+import { fmtLeft, msToDayAfter } from '../../time';
 import { fmt } from '../../util';
 import { paragraph, progressBar, redBadge, rewardRow, sheet, uiBtn, zone, type Frame, type Rect } from '../kit';
 import { closePanel, showReward } from '../panels';
@@ -128,7 +128,7 @@ function drawToday(f: Frame, g: Game, x: number, y0: number, w: number, bottom: 
   }
 
   // когда сменятся задания
-  text(ctx, `Новые задания через ${fmtLeft(msToMidnight())}`, x + w / 2, Math.min(bottom - 8, y + 20), 12.5, '#8a6a3b', { stroke: null, weight: 700, maxW: w });
+  text(ctx, `Новые задания через ${fmtLeft(msToDayAfter(g.save.quests.day))}`, x + w / 2, Math.min(bottom - 8, y + 20), 12.5, '#8a6a3b', { stroke: null, weight: 700, maxW: w });
 }
 
 // ---------- достижения ----------

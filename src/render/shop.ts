@@ -249,7 +249,7 @@ function drawArsenal(ctx: CanvasRenderingContext2D, g: Game, ui: UiRects, x0: nu
     text(ctx, `Ур. ${lvl}: +${Math.round(WLV_DMG * 100 * (lvl - 1))}% урона, +${Math.round(WLV_RATE * 100 * (lvl - 1))}% темпа`, px + 136, yb + 6, 11.5, '#6b4a2b', { align: 'left', stroke: null, weight: 800, maxW: inner - 136 });
   } else {
     const need = sv.level < def.needLevel;
-    const note = trial ? `Оружие недели: дают подержать ещё ${fmtLeft(eventLeft())}` : need ? `С ${def.needLevel} уровня бобра (сейчас ${sv.level}) или досрочно за янтарь` : 'Можно открыть — и сразу в бой';
+    const note = trial ? `Оружие недели: дают подержать ещё ${fmtLeft(eventLeft(sv))}` : need ? `С ${def.needLevel} уровня бобра (сейчас ${sv.level}) или досрочно за янтарь` : 'Можно открыть — и сразу в бой';
     text(ctx, note, px, yb + 6, 11.5, trial ? '#7a3fb0' : need ? '#a05a3a' : '#2f6a32', { align: 'left', stroke: null, weight: 800, maxW: inner });
   }
   yb += 18;
@@ -561,7 +561,7 @@ function drawGearTab(f: Frame, g: Game, x0: number, top: number, cw: number, ava
   };
   if (worn) uiBtn(f, 'gear.unequip', r, 'Снять', 'pick', () => swap(unequipGadget(sv, def.id)));
   else if (owned) uiBtn(f, 'gear.equip', r, 'Надеть', 'go', () => swap(equipGadget(sv, def.id)), null, pulse);
-  else if (def.cost) {
+  else {
     const can = canBuyGadget(sv, def.id);
     // в реестре цена одной валютой: янтарь или монеты
     const amber = !!def.cost.amber;
@@ -572,7 +572,7 @@ function drawGearTab(f: Frame, g: Game, x0: number, top: number, cw: number, ava
       sfx.purchase();
     };
     uiBtn(f, 'gear.buy', r, 'Купить', can ? (amber ? 'amber' : 'go') : 'poor', buy, sub, can ? pulse : 1);
-  } else uiBtn(f, 'gear.set', r, 'Не продаётся', 'off', () => {}, { note: 'выдают в наградах' });
+  }
 
   // --- плитки по слотам ---
   let y = yb + bh + 12;
@@ -609,7 +609,7 @@ function gadgetTile(f: Frame, g: Game, d: GadgetDef, r: Rect, sel: boolean): voi
   ctx.strokeStyle = sel ? '#f0a020' : RARITY_COLORS[d.rarity];
   ctx.stroke();
   // у некупленной внизу ценник: иконка чуть выше
-  const chip = !owned && !!d.cost;
+  const chip = !owned;
   const isz = gadgetIconSize(d.id, r.w - 10, r.h - (chip ? 20 : 10));
   ctx.save();
   ctx.beginPath();
@@ -619,8 +619,7 @@ function gadgetTile(f: Frame, g: Game, d: GadgetDef, r: Rect, sel: boolean): voi
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.restore();
   if (wearsGadget(sv, d.id)) checkMark(ctx, r.x + 10, r.y + 10);
-  if (chip && d.cost) priceChip(ctx, d.cost, r, canBuyGadget(sv, d.id));
-  else if (!owned) lock(ctx, r.x + r.w - 12, r.y + r.h - 11, 0.8);
+  if (chip) priceChip(ctx, d.cost, r, canBuyGadget(sv, d.id));
   pressTint(ctx, r.x, r.y, r.w, r.h, 11);
   zone(`gear.tile.${d.id}`, r, () => {
     if (gearSel(g).id !== d.id) sfx.card();
