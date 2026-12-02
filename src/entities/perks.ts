@@ -108,6 +108,8 @@ export interface Choice {
   station: number;
   /** станция только что улучшила оружие (для заголовка окна) */
   upgraded: boolean;
+  /** бонусы уже перевыбирали (за рекламу) — второй раз нельзя */
+  rerolled: boolean;
   t: number;
 }
 
@@ -157,7 +159,7 @@ export function rollCacheCards(g: Game): CardId[] {
 }
 
 export function openChoice(g: Game, cards: CardId[], source: 'station' | 'cache', station: number, upgraded = false): void {
-  g.choice = { cards, source, station, upgraded, t: 0 };
+  g.choice = { cards, source, station, upgraded, rerolled: false, t: 0 };
   g.phase = 'cards';
   sfx.card();
 }

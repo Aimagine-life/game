@@ -29,3 +29,21 @@ export function segCircle(x0: number, y0: number, x1: number, y1: number, cx: nu
   const t = (-b - Math.sqrt(disc)) / (2 * a);
   return t >= 0 && t <= 1 ? t : -1;
 }
+
+/** Русское склонение по числу: plural(1, 'босс', 'босса', 'боссов') → «босс», 3 → «босса», 5 → «боссов». */
+export function plural(n: number, one: string, few: string, many: string): string {
+  const a = Math.abs(Math.floor(n)) % 100;
+  const b = a % 10;
+  if (a > 10 && a < 20) return many;
+  if (b === 1) return one;
+  if (b >= 2 && b <= 4) return few;
+  return many;
+}
+
+// Словарь «id → запись» для реестра. На уровне модуля вызывать с пометкой чистой функции (#__PURE__ в комментарии
+// перед вызовом): иначе сборщик считает вызов побочным эффектом и тащит реестр в сборку, где он не нужен.
+export function byId<T extends { id: string }>(list: readonly T[]): Record<string, T> {
+  const out: Record<string, T> = {};
+  for (const x of list) out[x.id] = x;
+  return out;
+}

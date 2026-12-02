@@ -1,25 +1,38 @@
-// Мастерская бобра: «Арсенал» (20 оружий — коллекция, открытие, прокачка, выбор) и «Бобёр» (здоровье, бег, заначка).
+// Мастерская бобра: «Арсенал» (20 оружий — коллекция, открытие, прокачка, выбор), «Бобёр» (здоровье, бег, заначка)
+// и «Примочки» (13 вещей по трём слотам — купить, примерить, надеть).
 // Весь текст идёт через text() с maxW — правило «текст не выходит за края» (CLAUDE.md).
+// Вкладка «Примочки» ставит зоны нажатия через zone()/uiBtn() (src/ui/kit.ts); старые вкладки — через UiRects.
 import { COLORS, FONT } from '../config';
 import type { Game } from '../state';
 import { RARITY_COLORS, RARITY_NAMES, TIERS, WEAPONS, WEAPON_IDS, WEAPON_MAX_LEVEL, WLV_DMG, WLV_RATE, tierName, trimRank, weaponUpCost, type WeaponId } from '../arsenal';
-import { LEVEL_DMG, LEVEL_HP, UPGRADES, buyUpgrade, canUnlock, canUpgradeWeapon, equipWeapon, unlockWeapon, upgCost, upgradeWeapon, writeSave, xpNeed, type UpgId } from '../meta';
+import { LEVEL_DMG, LEVEL_HP, UPGRADES, buyUpgrade, canUnlock, canUnlockEarly, canUpgradeWeapon, earlyPrice, equipWeapon, unlockEarly, unlockWeapon, upgCost, upgradeWeapon, xpNeed, type UpgId } from '../meta';
 import { createHero } from '../entities/hero';
+import { eventLeft, trialWeapon, weaponUsable } from '../economy/events';
+import { fmtLeft } from '../time';
+import { GADGETS, GADGET_BY_ID, GADGET_SLOTS, SLOT_NAMES, type GadgetDef } from '../content/gadgets';
+import { buyGadget, canBuyGadget, equipGadget, ownsGadget, unequipGadget, wearsGadget } from '../economy/gear';
+import { actBtn, amberIcon, currencyPlate, uiBtn, zone, type Frame } from '../ui/kit';
+import { grant } from '../economy/wallet';
+import { openPanel } from '../ui/panels';
 import { sfx } from '../audio';
 import { fmt } from '../util';
 import { drawHero } from './characters';
+import { drawGadgetIcon, gadgetIconSize } from './gadgets';
 import { drawPerkIcon, drawWeaponIcon } from './icons';
-import { PRESS_SINK, coin, drawFlat, groundEllipse, isPressed, plate, pressTint, text } from './util';
+import { coin, drawFlat, groundEllipse, plate, pressTint, text } from './util';
 import type { Rect, UiRects } from './hud';
 
-export type ShopTab = 'arsenal' | 'beaver';
-export type ShopAct = 'unlock' | 'upgrade' | 'equip';
+export type ShopTab = 'arsenal' | 'beaver' | 'gear';
+const TAB_NAMES: Record<ShopTab, string> = { arsenal: 'Арсенал', beaver: 'Бобёр', gear: 'Примочки' };
+export type ShopAct = 'unlock' | 'early' | 'store' | 'upgrade' | 'equip';
 
 /** Состояние открытой мастерской (живёт в Game.shop). */
 export interface ShopState {
   tab: ShopTab;
   /** оружие, выбранное в коллекции */
   sel: WeaponId;
+  /** примочка, выбранная на вкладке «Примочки» (пока не выбрана — первая надетая) */
+  gsel?: string;
   /** когда последний раз что-то купили (g.time) — для вспышки */
   boughtT: number;
   /** тестовая лазейка: быстрые тапы по счётчику монет */
@@ -36,6 +49,8 @@ const LOCKED_INK = '#b3a283';
 /** ТЕСТОВАЯ ЛАЗЕЙКА (убрать перед релизом): столько быстрых тапов по монетам дают CHEAT_COINS монет */
 const CHEAT_TAPS = 7;
 const CHEAT_COINS = 5000;
+/** редкость примочки: «примочка» — она */
+const GADGET_RARITY = ['Обычная', 'Редкая', 'Эпическая', 'Легендарная'] as const;
 
 const inside = (r: Rect | null, x: number, y: number): boolean => !!r && x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h;
 
@@ -52,52 +67,6 @@ function wrap(ctx: CanvasRenderingContext2D, s: string, maxW: number, size: numb
   }
   if (cur) lines.push(cur);
   return lines;
-}
-
-type BtnMode = 'go' | 'poor' | 'off' | 'on' | 'pick';
-const BTN: Record<BtnMode, { fill: string; shade: string; ink: string; stroke: boolean }> = {
-  go: { fill: '#58c25a', shade: '#2f7a32', ink: '#ffffff', stroke: true },
-  pick: { fill: '#f0a03a', shade: '#a8661c', ink: '#ffffff', stroke: true },
-  poor: { fill: '#e0d2b2', shade: '#b9a885', ink: '#8a7a62', stroke: false },
-  off: { fill: '#d3ccbb', shade: '#aaa290', ink: '#8a8272', stroke: false },
-  on: { fill: '#cfe8b8', shade: '#9cc082', ink: '#3f7a32', stroke: false },
-};
-
-/** Кнопка действия: подпись и (если есть) цена с монеткой. */
-function actBtn(ctx: CanvasRenderingContext2D, r: Rect, label: string, cost: number | null, mode: BtnMode, pulse: number): void {
-  const c = BTN[mode];
-  // неактивные кнопки («Максимум», «В лапах») не нажимаются
-  const down = mode !== 'off' && mode !== 'on' && isPressed(ctx, r.x, r.y, r.w, r.h + 4);
-  ctx.save();
-  ctx.translate(r.x + r.w / 2, r.y + r.h / 2);
-  if (down) ctx.translate(0, PRESS_SINK);
-  else ctx.scale(pulse, pulse);
-  ctx.beginPath();
-  ctx.roundRect(-r.w / 2, -r.h / 2 + (down ? 4 - PRESS_SINK : 4), r.w, r.h, 14);
-  ctx.fillStyle = c.shade;
-  ctx.fill();
-  ctx.beginPath();
-  ctx.roundRect(-r.w / 2, -r.h / 2, r.w, r.h, 14);
-  ctx.fillStyle = c.fill;
-  ctx.fill();
-  if (down) {
-    ctx.fillStyle = 'rgba(20,12,4,0.16)';
-    ctx.fill();
-  }
-  ctx.lineWidth = 3;
-  ctx.strokeStyle = COLORS.outline;
-  ctx.stroke();
-  const o = c.stroke ? { lw: 4, maxW: r.w - 16 } : { stroke: null, maxW: r.w - 16 };
-  if (cost === null) text(ctx, label, 0, 1, 17, c.ink, o);
-  else {
-    text(ctx, label, 0, -9, 14, c.ink, o);
-    const s = fmt(cost);
-    ctx.font = `900 16px ${FONT}`;
-    const tw = Math.min(r.w - 44, ctx.measureText(s).width);
-    coin(ctx, -tw / 2 - 6, 11, 8);
-    text(ctx, s, -tw / 2 + 8, 12, 16, c.ink, { ...o, align: 'left', maxW: r.w - 44 });
-  }
-  ctx.restore();
 }
 
 function lock(ctx: CanvasRenderingContext2D, x: number, y: number, s: number): void {
@@ -138,19 +107,19 @@ export function drawShop(ctx: CanvasRenderingContext2D, g: Game, ui: UiRects, W:
   ctx.strokeStyle = COLORS.outline;
   ctx.stroke();
 
-  // шапка: название и монеты
-  const coinsW = 112;
-  text(ctx, 'Мастерская бобра', x0 + 16, y0 + 28, 21, COLORS.outline, { align: 'left', stroke: null, maxW: cw - coinsW - 40 });
-  const cr: Rect = { x: x0 + cw - coinsW - 12, y: y0 + 11, w: coinsW, h: 34 };
-  plate(ctx, cr.x, cr.y, cr.w, cr.h, 17, 'rgba(30,22,14,0.88)');
-  coin(ctx, cr.x + 18, cr.y + 17, 11);
-  text(ctx, fmt(sv.coins), cr.x + 34, cr.y + 18, 18, '#ffe14a', { align: 'left', lw: 4, maxW: coinsW - 42 });
+  // шапка: название, монеты и янтарь (часть примочек продаётся за янтарь); плашки по ширине числа
+  ctx.font = `900 16px ${FONT}`;
+  const plateW = (n: number): number => Math.max(64, 42 + ctx.measureText(fmt(n)).width);
+  const ar = currencyPlate(ctx, 'amber', sv.amber, x0 + cw - 12, y0 + 13, plateW(sv.amber));
+  const cr = currencyPlate(ctx, 'coins', sv.coins, ar.x - 6, y0 + 13, plateW(sv.coins));
   ui.shopCoins = cr;
+  text(ctx, 'Мастерская бобра', x0 + 16, y0 + 28, 21, COLORS.outline, { align: 'left', stroke: null, maxW: cr.x - x0 - 24 });
 
   // вкладки
   const tabY = y0 + 54;
-  const tabW = (cw - 24 - GAP) / 2;
-  (['arsenal', 'beaver'] as ShopTab[]).forEach((id, i) => {
+  const tabs = Object.keys(TAB_NAMES) as ShopTab[];
+  const tabW = (cw - 24 - GAP * (tabs.length - 1)) / tabs.length;
+  tabs.forEach((id, i) => {
     const r: Rect = { x: x0 + 12 + i * (tabW + GAP), y: tabY, w: tabW, h: 34 };
     const on = st.tab === id;
     ctx.beginPath();
@@ -162,7 +131,7 @@ export function drawShop(ctx: CanvasRenderingContext2D, g: Game, ui: UiRects, W:
       ctx.strokeStyle = COLORS.outline;
       ctx.stroke();
     }
-    text(ctx, id === 'arsenal' ? 'Арсенал' : 'Бобёр', r.x + r.w / 2, r.y + r.h / 2 + 1, 16, on ? '#ffffff' : '#8a6a3b', on ? { lw: 4, maxW: r.w - 16 } : { stroke: null, maxW: r.w - 16 });
+    text(ctx, TAB_NAMES[id], r.x + r.w / 2, r.y + r.h / 2 + 1, 16, on ? '#ffffff' : '#8a6a3b', on ? { lw: 4, maxW: r.w - 16 } : { stroke: null, maxW: r.w - 16 });
     pressTint(ctx, r.x, r.y, r.w, r.h, 12);
     ui.shopTabs.push({ r, id });
   });
@@ -171,6 +140,7 @@ export function drawShop(ctx: CanvasRenderingContext2D, g: Game, ui: UiRects, W:
   const closeH = 48;
   const bottom = y0 + ch - closeH - 14;
   if (st.tab === 'arsenal') drawArsenal(ctx, g, ui, x0, top, cw, bottom - top, dpr);
+  else if (st.tab === 'gear') drawGearTab({ ctx, W, H, dpr, t }, g, x0, top, cw, bottom - top);
   else drawBeaver(ctx, g, ui, x0, top, cw, dpr);
 
   const bw = cw - 60;
@@ -195,6 +165,8 @@ function drawArsenal(ctx: CanvasRenderingContext2D, g: Game, ui: UiRects, x0: nu
   const def = WEAPONS[st.sel];
   const lvl = sv.wlv[st.sel];
   const owned = lvl > 0;
+  // оружие недели: не открыто, но его дают подержать — вид показываем, в бой пускаем
+  const trial = !owned && trialWeapon() === st.sel;
   const inner = cw - 24;
   const px = x0 + 12;
 
@@ -214,8 +186,9 @@ function drawArsenal(ctx: CanvasRenderingContext2D, g: Game, ui: UiRects, x0: nu
   // самое длинное оружие на старшей ступени дотягивается до TEXT_X — название начинается правее
   const TEXT_X = 196;
   const tier = Math.floor(t / 1.5) % TIERS;
-  if (owned) {
+  if (owned || trial) {
     const h = createHero(g.level, st.sel, trimRank(lvl));
+    h.gear = { ...sv.gear };
     h.level = tier;
     h.aimX = 1;
     h.aimY = -0.1;
@@ -256,36 +229,13 @@ function drawArsenal(ctx: CanvasRenderingContext2D, g: Game, ui: UiRects, x0: nu
 
   const tx = px + TEXT_X;
   const tw = inner - TEXT_X - 10;
-  // редкость
-  ctx.font = `800 11px ${FONT}`;
-  const rn = RARITY_NAMES[def.rarity];
-  const rw = Math.min(tw, ctx.measureText(rn).width + 16);
-  plate(ctx, tx, top + 12, rw, 18, 9, RARITY_COLORS[def.rarity]);
-  text(ctx, rn, tx + rw / 2, top + 21.5, 11, '#ffffff', { stroke: null, weight: 800, maxW: rw - 8 });
-  // название — до двух строк
-  const nameLines = wrap(ctx, def.name, tw, 15.5, 900).slice(0, 2);
-  nameLines.forEach((ln, i) => text(ctx, ln, tx, top + 46 + i * 18, 15.5, COLORS.outline, { align: 'left', stroke: null, maxW: tw }));
-  if (owned) {
+  const nameLines = stageTitle(ctx, RARITY_NAMES[def.rarity], RARITY_COLORS[def.rarity], def.name, tx, top, tw);
+  if (owned || trial) {
     text(ctx, tierName(def, tier), tx, top + 46 + nameLines.length * 18, 11.5, '#8a6a3b', { align: 'left', stroke: null, weight: 800, maxW: tw });
     text(ctx, 'так растёт на уровне', tx, top + 60 + nameLines.length * 18, 10, '#9aa888', { align: 'left', stroke: null, weight: 700, maxW: tw });
   } else text(ctx, 'вид откроется после покупки', tx, top + 46 + nameLines.length * 18, 10.5, '#9aa888', { align: 'left', stroke: null, weight: 700, maxW: tw });
 
-  // шутка и «что делает» делят низ сцены: описание действия всегда помещается целиком
-  const fx = px + 12;
-  const fw = inner - 24;
-  const how = wrap(ctx, def.how, fw, 11.5, 900).slice(0, 2);
-  const howY = top + stageH - 7 - 13 * how.length;
-  // шутку не обрезаем: если не влезает по высоте — уменьшаем шрифт
-  const jokeTop = top + bandH + 12;
-  const room = howY - jokeTop;
-  let js = 11.5;
-  let joke = wrap(ctx, def.joke, fw, js, 700);
-  while (joke.length * (js + 2.5) > room && js > 8) {
-    js -= 0.5;
-    joke = wrap(ctx, def.joke, fw, js, 700);
-  }
-  joke.forEach((ln, i) => text(ctx, ln, fx, jokeTop + 6 + i * (js + 2.5), js, '#6b4a2b', { align: 'left', stroke: null, weight: 700, maxW: fw }));
-  how.forEach((ln, i) => text(ctx, ln, fx, howY + 6 + i * 13, 11.5, '#2f6a32', { align: 'left', stroke: null, maxW: fw }));
+  stageJoke(ctx, def.joke, def.how, px, inner, top + bandH, top + stageH);
 
   // --- прокачка и кнопки ---
   let yb = top + stageH + 8;
@@ -299,7 +249,8 @@ function drawArsenal(ctx: CanvasRenderingContext2D, g: Game, ui: UiRects, x0: nu
     text(ctx, `Ур. ${lvl}: +${Math.round(WLV_DMG * 100 * (lvl - 1))}% урона, +${Math.round(WLV_RATE * 100 * (lvl - 1))}% темпа`, px + 136, yb + 6, 11.5, '#6b4a2b', { align: 'left', stroke: null, weight: 800, maxW: inner - 136 });
   } else {
     const need = sv.level < def.needLevel;
-    text(ctx, need ? `Откроется с ${def.needLevel} уровня бобра (сейчас ${sv.level})` : 'Можно открыть — и сразу в бой', px, yb + 6, 11.5, need ? '#a05a3a' : '#2f6a32', { align: 'left', stroke: null, weight: 800, maxW: inner });
+    const note = trial ? `Оружие недели: дают подержать ещё ${fmtLeft(eventLeft())}` : need ? `С ${def.needLevel} уровня бобра (сейчас ${sv.level}) или досрочно за янтарь` : 'Можно открыть — и сразу в бой';
+    text(ctx, note, px, yb + 6, 11.5, trial ? '#7a3fb0' : need ? '#a05a3a' : '#2f6a32', { align: 'left', stroke: null, weight: 800, maxW: inner });
   }
   yb += 18;
   const bh = 50;
@@ -311,7 +262,7 @@ function drawArsenal(ctx: CanvasRenderingContext2D, g: Game, ui: UiRects, x0: nu
     if (lvl >= WEAPON_MAX_LEVEL) actBtn(ctx, r1, 'Максимум', null, 'off', 1);
     else {
       const can = canUpgradeWeapon(sv, st.sel);
-      actBtn(ctx, r1, 'Улучшить', weaponUpCost(def, lvl), can ? 'go' : 'poor', can ? pulse : 1);
+      actBtn(ctx, r1, 'Улучшить', { coins: weaponUpCost(def, lvl) }, can ? 'go' : 'poor', can ? pulse : 1);
       ui.shopActs.push({ r: r1, act: 'upgrade' });
     }
     if (sv.weapon === st.sel) actBtn(ctx, r2, 'В лапах', null, 'on', 1);
@@ -320,10 +271,28 @@ function drawArsenal(ctx: CanvasRenderingContext2D, g: Game, ui: UiRects, x0: nu
       ui.shopActs.push({ r: r2, act: 'equip' });
     }
   } else {
-    const r: Rect = { x: px, y: yb, w: inner, h: bh };
-    const can = canUnlock(sv, st.sel);
-    actBtn(ctx, r, sv.level < def.needLevel ? 'Рано: подрасти, бобёр' : 'Открыть', def.price, can ? 'go' : sv.level < def.needLevel ? 'off' : 'poor', can ? pulse : 1);
-    if (can) ui.shopActs.push({ r, act: 'unlock' });
+    // у оружия недели рядом с покупкой — кнопка «взять на пробу»
+    const half = (inner - GAP) / 2;
+    const r: Rect = { x: px, y: yb, w: trial ? half : inner, h: bh };
+    if (trial) {
+      const r2: Rect = { x: px + half + GAP, y: yb, w: half, h: bh };
+      if (sv.weapon === st.sel) actBtn(ctx, r2, 'В лапах', null, 'on', 1);
+      else {
+        actBtn(ctx, r2, 'На пробу', null, 'pick', pulse);
+        ui.shopActs.push({ r: r2, act: 'equip' });
+      }
+    }
+    if (sv.level < def.needLevel) {
+      // бобёр не дорос: за монеты рано, но можно досрочно за янтарь
+      const can = canUnlockEarly(sv, st.sel);
+      actBtn(ctx, r, trial ? 'Досрочно' : 'Открыть досрочно', earlyPrice(st.sel), can ? 'amber' : 'poor', can ? pulse : 1);
+      // не хватает янтаря — кнопка ведёт в лавку
+      ui.shopActs.push({ r, act: can ? 'early' : 'store' });
+    } else {
+      const can = canUnlock(sv, st.sel);
+      actBtn(ctx, r, 'Открыть', { coins: def.price }, can ? 'go' : 'poor', can ? pulse : 1);
+      if (can) ui.shopActs.push({ r, act: 'unlock' });
+    }
   }
 
   // --- коллекция ---
@@ -335,12 +304,24 @@ function drawArsenal(ctx: CanvasRenderingContext2D, g: Game, ui: UiRects, x0: nu
   plate(ctx, barX, yg + 1, barW, 10, 5, '#dccba6');
   plate(ctx, barX, yg + 1, Math.max(8, (barW * have) / WEAPON_IDS.length), 10, 5, '#58ad5a');
   yg += 20;
-  const rows = Math.ceil(WEAPON_IDS.length / COLS);
-  const tileW = (inner - GAP * (COLS - 1)) / COLS;
-  const tileH = Math.max(40, Math.min(tileW, (top + availH - yg - GAP * (rows - 1)) / rows));
+  // сетка сама выбирает число колонок: берём то, при котором плитки крупнее всего и все ряды помещаются
+  // над кнопкой «Готово» (на низком экране колонок больше, рядов меньше)
+  let cols = COLS;
+  let tileW = 0;
+  let tileH = 0;
+  for (let c = COLS; c <= COLS + 3; c++) {
+    const rows = Math.ceil(WEAPON_IDS.length / c);
+    const w = (inner - GAP * (c - 1)) / c;
+    const h = Math.min(w, (top + availH - yg - GAP * (rows - 1)) / rows);
+    if (Math.min(w, h) > Math.min(tileW, tileH)) {
+      cols = c;
+      tileW = w;
+      tileH = h;
+    }
+  }
   WEAPON_IDS.forEach((id, i) => {
     const w = WEAPONS[id];
-    const r: Rect = { x: px + (i % COLS) * (tileW + GAP), y: yg + Math.floor(i / COLS) * (tileH + GAP), w: tileW, h: tileH };
+    const r: Rect = { x: px + (i % cols) * (tileW + GAP), y: yg + Math.floor(i / cols) * (tileH + GAP), w: tileW, h: tileH };
     const wl = sv.wlv[id];
     const sel = id === st.sel;
     ctx.beginPath();
@@ -355,7 +336,7 @@ function drawArsenal(ctx: CanvasRenderingContext2D, g: Game, ui: UiRects, x0: nu
     ctx.roundRect(r.x + 2, r.y + 2, r.w - 4, r.h - 4, 9);
     ctx.clip();
     const isz = Math.min(r.w, r.h * 1.25) - 8;
-    if (wl > 0) drawWeaponIcon(ctx, id, TILE_TIER, r.x + r.w / 2, r.y + r.h / 2 + 1, isz, dpr, t, trimRank(wl));
+    if (wl > 0 || trialWeapon() === id) drawWeaponIcon(ctx, id, TILE_TIER, r.x + r.w / 2, r.y + r.h / 2 + 1, isz, dpr, t, trimRank(wl));
     else {
       // закрытое оружие — ровный силуэт (рисунок сведён в один слой и залит цветом)
       drawFlat(ctx, dpr, { x: r.x + 2, y: r.y + 2, w: r.w - 4, h: r.h - 4 }, 1, (c, ox, oy) => drawWeaponIcon(c, id, TILE_TIER, r.x + r.w / 2 - ox, r.y + r.h / 2 + 1 - oy, isz, dpr, 0, 0), LOCKED_INK);
@@ -372,22 +353,7 @@ function drawArsenal(ctx: CanvasRenderingContext2D, g: Game, ui: UiRects, x0: nu
       ctx.strokeStyle = '#f4c430';
       ctx.stroke();
       text(ctx, String(wl), r.x + r.w - 10, r.y + r.h - 9.5, 10.5, '#ffffff', { lw: 2.5, maxW: 13 });
-      if (sv.weapon === id) {
-        ctx.beginPath();
-        ctx.arc(r.x + 10, r.y + 10, 7, 0, Math.PI * 2);
-        ctx.fillStyle = '#58c25a';
-        ctx.fill();
-        ctx.lineWidth = 2;
-        ctx.strokeStyle = COLORS.outline;
-        ctx.stroke();
-        ctx.beginPath();
-        ctx.moveTo(r.x + 6.5, r.y + 10);
-        ctx.lineTo(r.x + 9.2, r.y + 12.8);
-        ctx.lineTo(r.x + 13.6, r.y + 7.4);
-        ctx.lineWidth = 2.2;
-        ctx.strokeStyle = '#ffffff';
-        ctx.stroke();
-      }
+      if (sv.weapon === id) checkMark(ctx, r.x + 10, r.y + 10);
     } else {
       lock(ctx, r.x + r.w - 12, r.y + r.h - 11, 0.8);
       if (canUnlock(sv, id)) badge(ctx, r.x + r.w - 9, r.y + 9, t);
@@ -408,6 +374,56 @@ function badge(ctx: CanvasRenderingContext2D, x: number, y: number, t: number): 
   ctx.strokeStyle = COLORS.outline;
   ctx.stroke();
   text(ctx, '!', x, y + 0.5, 11, '#ffffff', { stroke: null, maxW: 10 });
+}
+
+/** Зелёная галочка «в лапах» / «надето» с центром (x, y). */
+function checkMark(ctx: CanvasRenderingContext2D, x: number, y: number): void {
+  ctx.beginPath();
+  ctx.arc(x, y, 7, 0, Math.PI * 2);
+  ctx.fillStyle = '#58c25a';
+  ctx.fill();
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = COLORS.outline;
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(x - 3.5, y);
+  ctx.lineTo(x - 0.8, y + 2.8);
+  ctx.lineTo(x + 3.6, y - 2.6);
+  ctx.lineWidth = 2.2;
+  ctx.strokeStyle = '#ffffff';
+  ctx.stroke();
+}
+
+/** Правая колонка сцены: плашка редкости и название до двух строк. Возвращает строки названия. */
+function stageTitle(ctx: CanvasRenderingContext2D, rarity: string, color: string, name: string, tx: number, top: number, tw: number): string[] {
+  ctx.font = `800 11px ${FONT}`;
+  const rw = Math.min(tw, ctx.measureText(rarity).width + 16);
+  plate(ctx, tx, top + 12, rw, 18, 9, color);
+  text(ctx, rarity, tx + rw / 2, top + 21.5, 11, '#ffffff', { stroke: null, weight: 800, maxW: rw - 8 });
+  const lines = wrap(ctx, name, tw, 15.5, 900).slice(0, 2);
+  lines.forEach((ln, i) => text(ctx, ln, tx, top + 46 + i * 18, 15.5, COLORS.outline, { align: 'left', stroke: null, maxW: tw }));
+  return lines;
+}
+
+/**
+ * Низ сцены во всю ширину между y0 и y1: шутка и «что делает». Описание действия всегда помещается целиком;
+ * шутку не обрезаем: если не влезает по высоте — уменьшаем шрифт.
+ */
+function stageJoke(ctx: CanvasRenderingContext2D, jokeS: string, howS: string, px: number, inner: number, y0: number, y1: number): void {
+  const fx = px + 12;
+  const fw = inner - 24;
+  const how = wrap(ctx, howS, fw, 11.5, 900).slice(0, 2);
+  const howY = y1 - 7 - 13 * how.length;
+  const jokeTop = y0 + 12;
+  const room = howY - jokeTop;
+  let js = 11.5;
+  let joke = wrap(ctx, jokeS, fw, js, 700);
+  while (joke.length * (js + 2.5) > room && js > 8) {
+    js -= 0.5;
+    joke = wrap(ctx, jokeS, fw, js, 700);
+  }
+  joke.forEach((ln, i) => text(ctx, ln, fx, jokeTop + 6 + i * (js + 2.5), js, '#6b4a2b', { align: 'left', stroke: null, weight: 700, maxW: fw }));
+  how.forEach((ln, i) => text(ctx, ln, fx, howY + 6 + i * 13, 11.5, '#2f6a32', { align: 'left', stroke: null, maxW: fw }));
 }
 
 function drawBeaver(ctx: CanvasRenderingContext2D, g: Game, ui: UiRects, x0: number, top: number, cw: number, dpr: number): void {
@@ -465,10 +481,165 @@ function drawBeaver(ctx: CanvasRenderingContext2D, g: Game, ui: UiRects, x0: num
     const r: Rect = { x: px + inner - bw - 8, y: y + (rowH - 8 - 46) / 2 - 2, w: bw, h: 46 };
     if (maxed) actBtn(ctx, r, 'Максимум', null, 'off', 1);
     else {
-      actBtn(ctx, r, 'Купить', cost, can ? 'go' : 'poor', 1);
+      actBtn(ctx, r, 'Купить', { coins: cost }, can ? 'go' : 'poor', 1);
       ui.shopRows.push({ r, id: u.id });
     }
   });
+}
+
+/** Выбранная примочка: что выбрал игрок, иначе первая надетая, иначе первая в реестре. */
+function gearSel(g: Game): GadgetDef {
+  const sv = g.save;
+  const id = g.shop.gsel ?? sv.gear.head ?? sv.gear.back ?? sv.gear.charm ?? GADGETS[0].id;
+  return GADGET_BY_ID[id] ?? GADGETS[0];
+}
+
+/**
+ * Вкладка «Примочки»: сверху бобёр во всём надетом (некупленную выбранную вещь он примеряет) и описание вещи,
+ * ниже кнопка, ещё ниже плитки всех вещей по слотам. Вид вещи виден до покупки: примерка и есть реклама.
+ */
+function drawGearTab(f: Frame, g: Game, x0: number, top: number, cw: number, availH: number): void {
+  const { ctx, dpr, t } = f;
+  const sv = g.save;
+  const def = gearSel(g);
+  const owned = ownsGadget(sv, def.id);
+  const worn = wearsGadget(sv, def.id);
+  const inner = cw - 24;
+  const px = x0 + 12;
+  // на низких экранах сцена ниже, чтобы все плитки поместились
+  const low = availH < 480;
+  const stageH = low ? 146 : 206;
+  const bandH = low ? 100 : 132;
+  ctx.beginPath();
+  ctx.roundRect(px, top, inner, stageH, 16);
+  ctx.fillStyle = '#e3f0cf';
+  ctx.fill();
+
+  // бобёр: слева место под рюкзак со шлангом, справа — под оружие до колонки с названием
+  const TEXT_X = 170;
+  const bx = px + 76;
+  const by = top + bandH - 8;
+  groundEllipse(ctx, bx, by, 46);
+  ctx.fillStyle = '#b6d896';
+  ctx.fill();
+  const h = createHero(g.level, sv.weapon, trimRank(sv.wlv[sv.weapon]));
+  h.gear = { ...sv.gear };
+  if (!owned) h.gear[def.slot] = def.id;
+  // пробежка на месте: видно, как развеваются уши, качается талисман и дымит ранец
+  h.moving = t % 4 < 2.4;
+  h.walk = t * 9;
+  h.aimX = 1;
+  h.aimY = -0.3;
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(px, top, TEXT_X - 6, bandH + 6);
+  ctx.clip();
+  drawHero(ctx, h, bx, by, low ? 1.15 : 1.5, dpr, t);
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.restore();
+
+  // справа: редкость, название, слот и что в нём сейчас
+  const tx = px + TEXT_X;
+  const tw = inner - TEXT_X - 10;
+  const nameLines = stageTitle(ctx, GADGET_RARITY[def.rarity], RARITY_COLORS[def.rarity], def.name, tx, top, tw);
+  const ly = top + 46 + nameLines.length * 18;
+  const status = worn ? 'надето' : owned ? 'куплено' : 'примерка';
+  text(ctx, `${SLOT_NAMES[def.slot]} · ${status}`, tx, ly, 11.5, worn ? '#2f6a32' : '#8a6a3b', { align: 'left', stroke: null, weight: 800, maxW: tw });
+  if (!worn) {
+    const cur = sv.gear[def.slot];
+    text(ctx, `сейчас: ${cur ? (GADGET_BY_ID[cur]?.name ?? cur) : 'ничего'}`, tx, ly + 14, 10, '#9aa888', { align: 'left', stroke: null, weight: 700, maxW: tw });
+  }
+  stageJoke(ctx, def.joke, def.how, px, inner, top + bandH, top + stageH);
+
+  // --- кнопка ---
+  const yb = top + stageH + 8;
+  const bh = low ? 46 : 50;
+  const r: Rect = { x: px, y: yb, w: inner, h: bh };
+  const pulse = 1 + Math.sin(t * 6) * 0.02;
+  const swap = (ok: boolean): void => {
+    if (ok) sfx.card();
+  };
+  if (worn) uiBtn(f, 'gear.unequip', r, 'Снять', 'pick', () => swap(unequipGadget(sv, def.id)));
+  else if (owned) uiBtn(f, 'gear.equip', r, 'Надеть', 'go', () => swap(equipGadget(sv, def.id)), null, pulse);
+  else if (def.cost) {
+    const can = canBuyGadget(sv, def.id);
+    // в реестре цена одной валютой: янтарь или монеты
+    const amber = !!def.cost.amber;
+    const sub = amber ? { amber: def.cost.amber ?? 0 } : { coins: def.cost.coins ?? 0 };
+    const buy = (): void => {
+      if (!buyGadget(sv, def.id)) return;
+      g.shop.boughtT = g.time;
+      sfx.purchase();
+    };
+    uiBtn(f, 'gear.buy', r, 'Купить', can ? (amber ? 'amber' : 'go') : 'poor', buy, sub, can ? pulse : 1);
+  } else uiBtn(f, 'gear.set', r, 'Только из набора', 'off', () => {}, { note: 'загляни в Лавку' });
+
+  // --- плитки по слотам ---
+  let y = yb + bh + 12;
+  const labelH = low ? 15 : 18;
+  const groupGap = 6;
+  const groups = GADGET_SLOTS.map((slot) => ({ slot, list: GADGETS.filter((d) => d.slot === slot) }));
+  const rows = groups.reduce((n, gr) => n + Math.ceil(gr.list.length / COLS), 0);
+  const tileW = (inner - GAP * (COLS - 1)) / COLS;
+  const room = top + availH - y - groups.length * labelH - (groups.length - 1) * groupGap - (rows - groups.length) * GAP;
+  const tileH = Math.max(40, Math.min(tileW, room / rows));
+  for (const { slot, list } of groups) {
+    const have = list.filter((d) => ownsGadget(sv, d.id)).length;
+    text(ctx, SLOT_NAMES[slot], px, y + labelH / 2 - 1, 12.5, COLORS.outline, { align: 'left', stroke: null, maxW: inner - 70 });
+    text(ctx, `есть ${have} из ${list.length}`, px + inner, y + labelH / 2 - 1, 10.5, '#9a8a6a', { align: 'right', stroke: null, weight: 700, maxW: 66 });
+    y += labelH;
+    list.forEach((d, i) => {
+      const tr: Rect = { x: px + (i % COLS) * (tileW + GAP), y: y + Math.floor(i / COLS) * (tileH + GAP), w: tileW, h: tileH };
+      gadgetTile(f, g, d, tr, d.id === def.id);
+    });
+    y += Math.ceil(list.length / COLS) * (tileH + GAP) - GAP + groupGap;
+  }
+}
+
+/** Плитка примочки: иконка, «надето», цена или замок у некупленных. */
+function gadgetTile(f: Frame, g: Game, d: GadgetDef, r: Rect, sel: boolean): void {
+  const { ctx, dpr, t } = f;
+  const sv = g.save;
+  const owned = ownsGadget(sv, d.id);
+  ctx.beginPath();
+  ctx.roundRect(r.x, r.y, r.w, r.h, 11);
+  ctx.fillStyle = owned ? '#f6e8c8' : '#e6d9bc';
+  ctx.fill();
+  ctx.lineWidth = sel ? 4 : 2.5;
+  ctx.strokeStyle = sel ? '#f0a020' : RARITY_COLORS[d.rarity];
+  ctx.stroke();
+  // у некупленной внизу ценник: иконка чуть выше
+  const chip = !owned && !!d.cost;
+  const isz = gadgetIconSize(d.id, r.w - 10, r.h - (chip ? 20 : 10));
+  ctx.save();
+  ctx.beginPath();
+  ctx.roundRect(r.x + 2, r.y + 2, r.w - 4, r.h - 4, 9);
+  ctx.clip();
+  drawGadgetIcon(ctx, d.id, r.x + r.w / 2, chip ? r.y + (r.h - 15) / 2 + 1 : r.y + r.h / 2, isz, dpr, t);
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.restore();
+  if (wearsGadget(sv, d.id)) checkMark(ctx, r.x + 10, r.y + 10);
+  if (chip && d.cost) priceChip(ctx, d.cost, r, canBuyGadget(sv, d.id));
+  else if (!owned) lock(ctx, r.x + r.w - 12, r.y + r.h - 11, 0.8);
+  pressTint(ctx, r.x, r.y, r.w, r.h, 11);
+  zone(`gear.tile.${d.id}`, r, () => {
+    if (gearSel(g).id !== d.id) sfx.card();
+    g.shop.gsel = d.id;
+  });
+}
+
+/** Ценник внизу плитки: монета или янтарь и число; если не хватает — число тусклое. */
+function priceChip(ctx: CanvasRenderingContext2D, cost: { coins?: number; amber?: number }, r: Rect, can: boolean): void {
+  const amber = !!cost.amber;
+  const s = fmt((amber ? cost.amber : cost.coins) ?? 0);
+  ctx.font = `900 11px ${FONT}`;
+  const w = Math.min(r.w - 6, ctx.measureText(s).width + 23);
+  const x = r.x + r.w / 2 - w / 2;
+  const y = r.y + r.h - 16;
+  plate(ctx, x, y, w, 13, 6.5, 'rgba(30,22,14,0.82)');
+  if (amber) amberIcon(ctx, x + 7.5, y + 6.5, 4.8);
+  else coin(ctx, x + 7.5, y + 6.5, 4.6);
+  text(ctx, s, x + 14, y + 7, 11, !can ? '#a89a86' : amber ? '#ffb85a' : '#ffe14a', { align: 'left', stroke: null, maxW: w - 17 });
 }
 
 /** Тап по открытой мастерской. Возвращает true, если мастерскую закрыли. */
@@ -490,8 +661,7 @@ export function shopTap(g: Game, ui: UiRects, x: number, y: number): boolean {
     st.tapT = g.time;
     if (st.taps >= CHEAT_TAPS) {
       st.taps = 0;
-      sv.coins += CHEAT_COINS;
-      writeSave(sv);
+      grant(sv, { coins: CHEAT_COINS }, 'cheat');
       bought(true);
     }
     return false;
@@ -506,8 +676,10 @@ export function shopTap(g: Game, ui: UiRects, x: number, y: number): boolean {
   for (const a of ui.shopActs) {
     if (!inside(a.r, x, y)) continue;
     if (a.act === 'unlock') bought(unlockWeapon(sv, st.sel));
+    else if (a.act === 'early') bought(unlockEarly(sv, st.sel));
+    else if (a.act === 'store') openPanel('store');
     else if (a.act === 'upgrade') bought(upgradeWeapon(sv, st.sel));
-    else if (equipWeapon(sv, st.sel)) sfx.card();
+    else if (equipWeapon(sv, st.sel, weaponUsable(sv, st.sel))) sfx.card();
     return false;
   }
   for (const w of ui.shopWeapons) {

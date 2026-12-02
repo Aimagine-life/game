@@ -1,0 +1,85 @@
+// Реестр панелей интерфейса и окна поверх них (реклама, покупка, «получено»).
+// Панель — запись: id, функция отрисовки и, если нужно, условие значка «есть что забрать».
+// Открыта одна панель за раз; служебные окна рисуются поверх и перекрывают нажатия под собой.
+import { sfx } from '../audio';
+import type { Reward } from '../economy/wallet';
+import { rewardText } from '../economy/wallet';
+import { adState } from '../economy/ads';
+import { storeState } from '../economy/store';
+import { achievementsBadge } from '../economy/achievements';
+import { dailyState } from '../economy/daily';
+import { eventReady } from '../economy/events';
+import { questsBadge } from '../economy/quests';
+import { logEvent } from '../log';
+import type { Game } from '../state';
+import { blockZones, type Frame } from './kit';
+import { drawDaily } from './panels/daily';
+import { drawEvent } from './panels/event';
+import { drawOverlays } from './panels/overlays';
+import { drawQuests } from './panels/quests';
+import { drawStore } from './panels/store';
+
+export type PanelId = 'store' | 'daily' | 'quests' | 'event';
+
+export interface PanelDef {
+  id: PanelId;
+  draw(f: Frame, g: Game): void;
+  /** показать красный значок на кнопке панели */
+  badge(g: Game): boolean;
+}
+
+export const PANELS: Record<PanelId, PanelDef> = {
+  store: { id: 'store', draw: drawStore, badge: () => false },
+  daily: { id: 'daily', draw: drawDaily, badge: (g) => dailyState(g.save).ready },
+  quests: { id: 'quests', draw: drawQuests, badge: (g) => questsBadge(g.save) || achievementsBadge(g.save) },
+  event: { id: 'event', draw: drawEvent, badge: (g) => eventReady(g.save) >= 0 },
+};
+
+let open: PanelId | null = null;
+
+export function openPanel(id: PanelId): void {
+  open = id;
+  logEvent('panel', { id });
+  sfx.card();
+}
+
+export function closePanel(): void {
+  open = null;
+}
+
+export function currentPanel(): PanelId | null {
+  return open;
+}
+
+// ---------- окно «Получено» ----------
+/** Очередь наград к показу: игрок видит, что именно получил, и забирает кнопкой. */
+export const rewardQueue: { title: string; reward: Reward }[] = [];
+
+/** Показать окно «Получено». Пустая награда не показывается. */
+export function showReward(title: string, reward: Reward | null): void {
+  if (!reward || !rewardText(reward)) return;
+  rewardQueue.push({ title, reward });
+  sfx.purchase();
+}
+
+/** Очередь коротких сообщений игроку (заголовок, текст, кнопка «Понятно»). */
+export const noticeQueue: { title: string; text: string }[] = [];
+
+export function showNotice(title: string, text: string): void {
+  noticeQueue.push({ title, text });
+  sfx.card();
+}
+
+/** Открыта панель или служебное окно: карта и бой под ними нажатий не получают. */
+export function uiBusy(): boolean {
+  return open !== null || rewardQueue.length > 0 || noticeQueue.length > 0 || adState.phase !== 'idle' || storeState.pending !== null;
+}
+
+/** Нарисовать открытую панель и служебные окна поверх. Вызывается после остального интерфейса. */
+export function drawPanels(f: Frame, g: Game): void {
+  if (open) {
+    blockZones();
+    PANELS[open].draw(f, g);
+  }
+  drawOverlays(f, g);
+}

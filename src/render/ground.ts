@@ -2,7 +2,7 @@ import { CFG, COLORS, OUTLINE_PX } from '../config';
 import type { Game } from '../state';
 import { scrX, scrY, upU, upV } from '../proj';
 import { edgeAt, type World } from '../world';
-import type { Biome } from '../levels';
+import type { GroundPalette } from '../content/biomes';
 import { lowerBoundU } from './util';
 import { Camera } from './camera';
 
@@ -38,7 +38,7 @@ export class GroundCache {
       oc.cy = cam.cy + M;
       oc.u = cam.u;
       oc.v = cam.v;
-      drawGround(this.cx, g.world, g.level.biome, oc, dpr);
+      drawGround(this.cx, g.world, g.level.biome.ground, oc, dpr);
       dx = 0;
       dy = 0;
     }
@@ -48,7 +48,7 @@ export class GroundCache {
 }
 
 /** Земля в мировой трансформации: плато, скала, трава, обрыв, лианы, пучки. */
-export function drawGround(ctx: CanvasRenderingContext2D, w: World, B: Biome, cam: Camera, dpr: number): void {
+export function drawGround(ctx: CanvasRenderingContext2D, w: World, B: GroundPalette, cam: Camera, dpr: number): void {
   const P = CFG.path;
   const S = cam.S;
   const [vu0, vu1] = cam.visibleU();

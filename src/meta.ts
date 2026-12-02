@@ -1,6 +1,9 @@
 // Мета-прогресс: монеты, звёзды за уровни, арсенал и постоянная прокачка бобра в «Мастерской».
 // Сохраняется в этом браузере (localStorage); без хранилища игра работает, но не помнит прогресс.
 import type { LevelDef } from './levels';
+import { emit } from './bus';
+import { canPay, grant, pay } from './economy/wallet';
+import { GADGETS, GADGET_BY_ID, GADGET_SLOTS, gearFx, type GadgetSlot } from './content/gadgets';
 import { WEAPONS, WEAPON_IDS, WEAPON_MAX_LEVEL, WLV_DMG, WLV_RATE, weaponUpCost, type WeaponId } from './arsenal';
 
 export type UpgId = 'hp' | 'speed' | 'cash';
@@ -38,13 +41,63 @@ export interface Save {
   wlv: Record<WeaponId, number>;
   /** уже показанные окна-подсказки (враги, механики) */
   seen: string[];
+  // ---------- экономика и мета (src/economy/) ----------
+  /** янтарь — твёрдая валюта */
+  amber: number;
+  /** купленные примочки (id → 1) и что надето по слотам */
+  gadgets: Record<string, number>;
+  gear: Record<GadgetSlot, string | null>;
+  /** «Бобёр-премиум»: награды за рекламу без просмотра */
+  premium: boolean;
+  /** сколько раз куплен товар (id → число) */
+  bought: Record<string, number>;
+  /** первая сессия, мс, и число сессий — для стартового набора */
+  firstSeen: number;
+  sessions: number;
+  /** последнее увиденное время, мс — защита от перевода часов назад */
+  clock: number;
+  /** календарь входа: сутки последней выдачи и сколько наград уже выдано */
+  daily: { day: number; count: number };
+  /** задания дня: сутки, на которые они выданы, прогресс по каждому, забран ли сундук за все три */
+  quests: { day: number; list: { id: string; n: number; claimed: boolean }[]; chest: boolean };
+  /** достижения: id → сколько ступеней уже забрано */
+  ach: Record<string, number>;
+  /** счётчики за всё время (срублено, побед, боссов…) */
+  stat: Record<string, number>;
+  /** реклама: сутки счёта, показов за сутки и время последнего показа по размещениям */
+  ads: { day: number; n: Record<string, number>; last: Record<string, number> };
+  /** событие недели: какое, очки, сколько наград забрано */
+  event: { id: string; pts: number; claimed: number };
 }
 
 const KEY = 'lesoproryv.save.v1';
 
 function empty(): Save {
   const wlv = Object.fromEntries(WEAPON_IDS.map((id) => [id, id === 'cone' ? 1 : 0])) as Record<WeaponId, number>;
-  return { coins: 0, level: 1, xp: 0, stars: {}, upg: { hp: 0, speed: 0, cash: 0 }, weapon: 'cone', wlv, seen: [] };
+  return {
+    coins: 0,
+    level: 1,
+    xp: 0,
+    stars: {},
+    upg: { hp: 0, speed: 0, cash: 0 },
+    weapon: 'cone',
+    wlv,
+    seen: [],
+    amber: 0,
+    gadgets: {},
+    gear: { head: null, back: null, charm: null },
+    premium: false,
+    bought: {},
+    firstSeen: 0,
+    sessions: 0,
+    clock: 0,
+    daily: { day: -1, count: 0 },
+    quests: { day: -1, list: [], chest: false },
+    ach: {},
+    stat: {},
+    ads: { day: -1, n: {}, last: {} },
+    event: { id: '', pts: 0, claimed: 0 },
+  };
 }
 
 /**
@@ -86,12 +139,53 @@ export function loadSave(): Save {
       s.wlv.cone = legacyConeLevel(Math.max(0, Math.min(10, Number(old.dmg) || 0)), Math.max(0, Math.min(8, Number(old.rate) || 0)));
     }
     s.wlv.cone = Math.max(1, s.wlv.cone);
-    if (typeof d.weapon === 'string' && (WEAPON_IDS as readonly string[]).includes(d.weapon) && s.wlv[d.weapon as WeaponId] > 0) s.weapon = d.weapon as WeaponId;
+    if (typeof d.weapon === 'string' && (WEAPON_IDS as readonly string[]).includes(d.weapon)) s.weapon = d.weapon as WeaponId; // можно ли его держать, решает heldWeapon()
     if (Array.isArray(d.seen)) s.seen = d.seen.filter((x): x is string => typeof x === 'string').slice(0, 64);
+    loadMeta(s, d);
   } catch {
     /* хранилище недоступно */
   }
   return s;
+}
+
+const num = (v: unknown, min = 0): number | null => (typeof v === 'number' && Number.isFinite(v) && v >= min ? v : null);
+
+/** Словарь чисел из сохранения: чужие типы и отрицательные значения отбрасываются. */
+function numMap(v: unknown): Record<string, number> {
+  const out: Record<string, number> = {};
+  if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) if (num(x) !== null) out[k] = x as number;
+  return out;
+}
+
+/** Поля экономики и меты: всё проверяется, битое сохранение не ломает игру. */
+function loadMeta(s: Save, d: Partial<Save>): void {
+  s.amber = Math.floor(num(d.amber) ?? 0);
+  s.gadgets = Object.fromEntries(Object.entries(numMap(d.gadgets)).filter(([id, n]) => n > 0 && GADGET_BY_ID[id]));
+  const gear = (d.gear ?? {}) as Record<string, unknown>;
+  for (const slot of GADGET_SLOTS) {
+    const id = gear[slot];
+    s.gear[slot] = typeof id === 'string' && s.gadgets[id] && GADGET_BY_ID[id].slot === slot ? id : null;
+  }
+  s.premium = d.premium === true;
+  s.bought = numMap(d.bought);
+  s.firstSeen = num(d.firstSeen) ?? 0;
+  s.sessions = Math.floor(num(d.sessions) ?? 0);
+  s.clock = num(d.clock) ?? 0;
+  if (d.daily && typeof d.daily === 'object') s.daily = { day: num(d.daily.day, -1) ?? -1, count: Math.floor(num(d.daily.count) ?? 0) };
+  if (d.quests && typeof d.quests === 'object' && Array.isArray(d.quests.list)) {
+    s.quests = {
+      day: num(d.quests.day, -1) ?? -1,
+      list: d.quests.list
+        .filter((q) => q && typeof q.id === 'string')
+        .slice(0, 6)
+        .map((q) => ({ id: q.id, n: num(q.n) ?? 0, claimed: q.claimed === true })),
+      chest: d.quests.chest === true,
+    };
+  }
+  s.ach = numMap(d.ach);
+  s.stat = numMap(d.stat);
+  if (d.ads && typeof d.ads === 'object') s.ads = { day: num(d.ads.day, -1) ?? -1, n: numMap(d.ads.n), last: numMap(d.ads.last) };
+  if (d.event && typeof d.event === 'object' && typeof d.event.id === 'string') s.event = { id: d.event.id, pts: num(d.event.pts) ?? 0, claimed: Math.floor(num(d.event.claimed) ?? 0) };
 }
 
 export function writeSave(s: Save): void {
@@ -111,9 +205,7 @@ export function buyUpgrade(s: Save, id: UpgId): boolean {
   const u = UPGRADES.find((x) => x.id === id)!;
   const lvl = s.upg[id];
   if (lvl >= u.max) return false;
-  const cost = upgCost(u, lvl);
-  if (s.coins < cost) return false;
-  s.coins -= cost;
+  if (!pay(s, { coins: upgCost(u, lvl) }, `upgrade:${id}`)) return false;
   s.upg[id] = lvl + 1;
   writeSave(s);
   return true;
@@ -128,10 +220,30 @@ export function canUnlock(s: Save, id: WeaponId): boolean {
 
 /** Открыть оружие и сразу взять его в лапы; true — открыто. */
 export function unlockWeapon(s: Save, id: WeaponId): boolean {
-  if (!canUnlock(s, id)) return false;
-  s.coins -= WEAPONS[id].price;
+  if (!canUnlock(s, id) || !pay(s, { coins: WEAPONS[id].price }, `weapon:${id}`)) return false;
   s.wlv[id] = 1;
   s.weapon = id;
+  emit(s, 'weaponUnlock', 1, id);
+  writeSave(s);
+  return true;
+}
+
+/** Цена досрочного открытия оружия янтарём: бобёр ещё не дорос, но очень хочется. */
+export function earlyPrice(id: WeaponId): { amber: number } {
+  return { amber: Math.max(20, Math.round(WEAPONS[id].price / 250) * 10) };
+}
+
+/** Досрочно — только то, до чего бобёр не дорос: доросшему оружие продаётся за монеты. */
+export function canUnlockEarly(s: Save, id: WeaponId): boolean {
+  return s.wlv[id] === 0 && s.level < WEAPONS[id].needLevel && canPay(s, earlyPrice(id));
+}
+
+/** Открыть оружие досрочно за янтарь и сразу взять в лапы; true — открыто. */
+export function unlockEarly(s: Save, id: WeaponId): boolean {
+  if (!canUnlockEarly(s, id) || !pay(s, earlyPrice(id), `weaponEarly:${id}`)) return false;
+  s.wlv[id] = 1;
+  s.weapon = id;
+  emit(s, 'weaponUnlock', 1, id);
   writeSave(s);
   return true;
 }
@@ -143,16 +255,17 @@ export function canUpgradeWeapon(s: Save, id: WeaponId): boolean {
 
 /** Поднять уровень оружия; true — куплено. */
 export function upgradeWeapon(s: Save, id: WeaponId): boolean {
-  if (!canUpgradeWeapon(s, id)) return false;
-  s.coins -= weaponUpCost(WEAPONS[id], s.wlv[id]);
+  if (!canUpgradeWeapon(s, id) || !pay(s, { coins: weaponUpCost(WEAPONS[id], s.wlv[id]) }, `weaponUp:${id}`)) return false;
   s.wlv[id]++;
+  emit(s, 'weaponUp', 1, id);
   writeSave(s);
   return true;
 }
 
 /** Взять открытое оружие в лапы; true — взято. */
-export function equipWeapon(s: Save, id: WeaponId): boolean {
-  if (s.wlv[id] <= 0 || s.weapon === id) return false;
+/** Взять оружие в лапы. usable — можно ли его держать (открыто или это оружие недели). */
+export function equipWeapon(s: Save, id: WeaponId, usable = s.wlv[id] > 0): boolean {
+  if (!usable || s.weapon === id) return false;
   s.weapon = id;
   writeSave(s);
   return true;
@@ -161,7 +274,8 @@ export function equipWeapon(s: Save, id: WeaponId): boolean {
 /** Есть ли в мастерской что купить прямо сейчас (для значка на кнопке). */
 export function shopHasOffer(s: Save): boolean {
   if (UPGRADES.some((u) => s.upg[u.id] < u.max && s.coins >= upgCost(u, s.upg[u.id]))) return true;
-  return WEAPON_IDS.some((id) => canUnlock(s, id) || canUpgradeWeapon(s, id));
+  if (WEAPON_IDS.some((id) => canUnlock(s, id) || canUpgradeWeapon(s, id))) return true;
+  return GADGETS.some((d) => !!d.cost && !s.gadgets[d.id] && canPay(s, d.cost));
 }
 
 /** Множители и прибавки от мастерской для забега. */
@@ -171,18 +285,36 @@ export interface MetaBonus {
   rate: number;
   speed: number;
   cash: number;
+  /** множители: монеты за уровень, купюры с дерева, радиус сбора купюр, опыт */
+  coinK: number;
+  billK: number;
+  magnet: number;
+  xpK: number;
+  /** здоровья в секунду и прибавка к шансу крита */
+  regen: number;
+  crit: number;
 }
+
+/** Забег без меты (рекламное демо). */
+export const NO_BONUS: MetaBonus = { hp: 0, dmg: 1, rate: 1, speed: 1, cash: 0, coinK: 1, billK: 1, magnet: 1, xpK: 1, regen: 0, crit: 0 };
 
 export function metaBonus(s: Save): MetaBonus {
   const get = (id: UpgId): number => s.upg[id] * UPGRADES.find((u) => u.id === id)!.step;
   const lv = s.level - 1;
   const wl = Math.max(1, s.wlv[s.weapon]) - 1;
+  const fx = gearFx(s.gear);
   return {
-    hp: get('hp') + lv * LEVEL_HP,
-    dmg: (1 + WLV_DMG * wl) * (1 + lv * LEVEL_DMG),
-    rate: 1 + WLV_RATE * wl,
-    speed: 1 + get('speed'),
-    cash: get('cash'),
+    hp: get('hp') + lv * LEVEL_HP + fx.hp,
+    dmg: (1 + WLV_DMG * wl) * (1 + lv * LEVEL_DMG) * (1 + fx.dmg),
+    rate: (1 + WLV_RATE * wl) * (1 + fx.rate),
+    speed: (1 + get('speed')) * (1 + fx.speed),
+    cash: get('cash') + fx.cash,
+    coinK: 1 + fx.coinK,
+    billK: 1 + fx.billK,
+    magnet: 1 + fx.magnet,
+    xpK: 1 + fx.xpK,
+    regen: fx.regen,
+    crit: fx.crit,
   };
 }
 
@@ -207,7 +339,7 @@ export function addXp(s: Save, xp: number): number[] {
   while (s.xp >= xpNeed(s.level) && s.level < 99) {
     s.xp -= xpNeed(s.level);
     s.level++;
-    s.coins += levelReward(s.level);
+    grant(s, { coins: levelReward(s.level) }, 'levelup');
     ups.push(s.level);
   }
   return ups;

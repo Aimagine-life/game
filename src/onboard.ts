@@ -1,8 +1,10 @@
 // Онбординг: при первой встрече с новым врагом или механикой игра встаёт на паузу
 // и показывает окно с картинкой и коротким описанием. Что уже показано — хранится в сохранении.
+// Названия и тексты врагов и приёмов босса берутся из биома уровня (src/content/biomes/).
 import type { LevelDef } from './levels';
+import { ENEMY_ROLES, type EnemyRole } from './content/biomes';
 
-export type InfoKey = 'shooter' | 'slammer' | 'spawner' | 'boomer' | 'wall' | 'cache' | 'boss' | 'mines';
+export type InfoKey = EnemyRole | 'wall' | 'cache' | 'boss' | 'mines';
 
 export interface InfoView {
   /** надпись на ярлыке над заголовком */
@@ -15,33 +17,7 @@ export interface InfoView {
   short: string;
 }
 
-const ENEMY = { tag: 'Новый враг', tagColor: '#d9534a' };
-
-const INFO: Record<Exclude<InfoKey, 'boss'>, InfoView> = {
-  shooter: {
-    ...ENEMY,
-    title: 'Ель-шишкомёт',
-    text: 'Целится в бобра и бросает шишку. Красный круг на земле — туда она упадёт. Уйди с круга!',
-    short: 'Уйди с красного круга!',
-  },
-  slammer: {
-    ...ENEMY,
-    title: 'Дуб-корнелом',
-    text: 'Бьёт корнями вокруг себя. Земля вокруг краснеет и трескается — отбеги подальше.',
-    short: 'Дуб замахнулся — отбеги!',
-  },
-  spawner: {
-    ...ENEMY,
-    title: 'Дупло',
-    text: 'Выпускает пни-бегунов, которые кусают бобра. Бобёр и еноты бьют их первыми. Сруби дупло — пни кончатся.',
-    short: 'Сруби дупло — пни кончатся',
-  },
-  boomer: {
-    ...ENEMY,
-    title: 'Смоляк',
-    text: 'Подстреленный раздувается и взрывается, валя соседние деревья. Бобра тоже задевает — отойди от оранжевого круга.',
-    short: 'Смоляк взорвётся — отойди!',
-  },
+const INFO: Record<'wall' | 'cache' | 'mines', InfoView> = {
   wall: {
     tag: 'Опасность',
     tagColor: '#7a3d9a',
@@ -65,17 +41,17 @@ const INFO: Record<Exclude<InfoKey, 'boss'>, InfoView> = {
   },
 };
 
-const PATTERN_WORDS: Record<string, string> = {
-  ring: 'кольцо корней',
-  volley: 'залпы шишек',
-  spikes: 'дорожка шипов',
-  summon: 'пни-помощники',
-};
+const isRole = (key: InfoKey): key is EnemyRole => (ENEMY_ROLES as readonly string[]).includes(key);
 
 export function infoView(level: LevelDef, key: InfoKey): InfoView {
+  if (isRole(key)) {
+    const e = level.biome.enemies[key];
+    return { tag: 'Новый враг', tagColor: '#d9534a', title: e.name, text: e.text, short: e.short };
+  }
   if (key !== 'boss') return INFO[key];
   const b = level.boss;
-  const moves = (b?.patterns ?? []).map((p) => PATTERN_WORDS[p]).join(', ');
+  const words = level.biome.boss.moves;
+  const moves = (b?.patterns ?? []).map((p) => words[p]).join(', ');
   const rage = b && b.scale >= 1 ? ' На половине здоровья — ярость.' : '';
   return {
     tag: b && b.scale < 1 ? 'Мини-босс' : 'Босс',
@@ -86,7 +62,8 @@ export function infoView(level: LevelDef, key: InfoKey): InfoView {
   };
 }
 
-/** Ключ в сохранении: каждого босса представляем отдельно. */
+/** Ключ в сохранении: каждого босса и каждый облик врага представляем отдельно. */
 export function seenKey(level: LevelDef, key: InfoKey): string {
-  return key === 'boss' ? `boss:${level.boss?.name ?? ''}` : key;
+  if (key === 'boss') return `boss:${level.boss?.name ?? ''}`;
+  return isRole(key) ? level.biome.enemies[key].id : key;
 }

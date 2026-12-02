@@ -52,7 +52,7 @@ export function rollHeroDamage(g: Game, base: number): { dmg: number; crit: bool
   const P = CFG.perks;
   const pk = g.perks;
   let dmg = base * (1 + P.heavy * pk.heavy) * g.bonus.dmg * (1 + rr(g.rng, -D.spread, D.spread));
-  const crit = g.rng() < D.critChance + P.critChance * pk.eye;
+  const crit = g.rng() < D.critChance + P.critChance * pk.eye + g.bonus.crit;
   if (crit) dmg *= rr(g.rng, D.critMin, D.critMax) + P.critPower * pk.eye;
   return { dmg: Math.max(1, Math.round(dmg)), crit };
 }

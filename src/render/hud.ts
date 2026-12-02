@@ -1,13 +1,19 @@
 import { CFG, COLORS, FONT } from '../config';
-import { hintTarget, type Game } from '../state';
+import { hintTarget, revive, runMeters, type Game } from '../state';
 import { hasHp } from '../entities/hero';
-import { CARDS, cardView, type BoostPerk } from '../entities/perks';
+import { CARDS, cardView, rollCacheCards, rollStationCards, type BoostPerk } from '../entities/perks';
 import { drawAllyIcon, drawPerkIcon, drawWeaponIcon } from './icons';
-import { LEVELS, WORLD1 } from '../levels';
+import { LEVELS } from '../levels';
+import { WORLDS, worldUnlocked, type WorldDef } from '../content/worlds';
 import { LEVEL_DMG, LEVEL_HP, shopHasOffer, unlocked, xpNeed, type UpgId } from '../meta';
 import type { WeaponId } from '../arsenal';
 import { drawShop, type ShopAct, type ShopTab } from './shop';
 import { drawGear } from './settingsPanel';
+import { actBtn, currencyPlate, uiBtn, zone } from '../ui/kit';
+import { PLACEMENTS, adOffer, buyOut, requestAd } from '../economy/ads';
+import { grant } from '../economy/wallet';
+import { MAPBAR_H, drawMapBar, mapActions } from '../ui/mapbar';
+import { openPanel } from '../ui/panels';
 import type { VolumeKind } from '../settings';
 import type { Input } from '../input';
 import { sfx } from '../audio';
@@ -118,7 +124,7 @@ export function drawHud(ctx: CanvasRenderingContext2D, g: Game, input: Input, ui
   ui.volume = [];
   ui.settingsClose = null;
   if (__GAME__ && g.phase === 'menu') {
-    drawMap(ctx, g, ui, W, H);
+    drawMap(ctx, g, ui, W, H, dpr);
     if (g.panel === 'shop') drawShop(ctx, g, ui, W, H, dpr);
   }
 
@@ -227,7 +233,7 @@ export function drawHud(ctx: CanvasRenderingContext2D, g: Game, input: Input, ui
     ctx.globalAlpha = Math.max(0, k);
     const y = g.level.heroHp !== null ? 104 : 92;
     if (g.level.heroHp !== null) {
-      const title = g.level.boss ? `Босс · ${g.level.name}` : `Уровень 1-${g.level.number} · ${g.level.name}`;
+      const title = g.level.boss ? `Босс · ${g.level.name}` : g.level.endless ? g.level.name : `Уровень ${mapWorld(g).number}-${g.level.number} · ${g.level.name}`;
       text(ctx, title, W / 2, 66, Math.min(22, W / 17), '#ffffff', { lw: 5 });
     }
     const label = g.level.boss ? 'Цель: победить ' : 'Цель: открыть сундук за ';
@@ -267,6 +273,7 @@ export function drawHud(ctx: CanvasRenderingContext2D, g: Game, input: Input, ui
 
   // Прогресс по уровню: герой, стена, станции, тайники, сундук
   if (g.level.wall && g.phase !== 'intro' && g.phase !== 'menu' && !(g.boss && g.boss.active)) drawProgress(ctx, g, W);
+  if (g.level.endless && (g.phase === 'play' || g.phase === 'cards' || g.phase === 'info')) drawMeters(ctx, g, W);
   // Полоска здоровья босса
   if (g.boss && g.boss.active && g.phase !== 'menu') drawBossBar(ctx, g, W);
 
@@ -419,6 +426,8 @@ function coinsLine(ctx: CanvasRenderingContext2D, n: number, y: number, xp = 0):
  * слева значок уровня, тёмный текст.
  */
 const LEVELUP_H = 50;
+/** высота кнопки «без рекламы, за янтарь» на карточке поражения */
+const BUYOUT_H = 44;
 function levelUpBanner(ctx: CanvasRenderingContext2D, g: Game, y: number, cw: number): void {
   const ups = g.result?.levelUps ?? [];
   if (!ups.length) return;
@@ -488,7 +497,13 @@ function drawWinCard(ctx: CanvasRenderingContext2D, g: Game, ui: UiRects, dpr: n
   const game = hasHp(g);
   const res = g.result;
   const rows: [string, string, boolean][] = game
-    ? [
+    ? g.level.endless
+      ? [
+          ['Пройдено', `${fmt(runMeters(g))} м`, false],
+          ['Рекорд', `${fmt(g.save.stat.zenBest ?? 0)} м`, false],
+          ['Срублено деревьев', fmt(g.stats.trees), false],
+        ]
+      : [
         ['Время', fmtTime(g.stats.time), false],
         ['Получено урона', String(Math.round(g.stats.dmgTaken)), false],
         // купюры уровня превращаются в монеты: чем больше нарубил, тем больше получил
@@ -502,11 +517,15 @@ function drawWinCard(ctx: CanvasRenderingContext2D, g: Game, ui: UiRects, dpr: n
   const ups = game && res ? res.levelUps.length : 0;
   // по порядку сверху вниз: лента, сундук, звёзды, строки, монеты, уровень бобра, кнопки
   const BTN = 52;
-  const topRows = 166 + (game ? 44 : 0);
+  // в бесконечном забеге звёзд нет
+  const starred = game && !g.level.endless;
+  const topRows = 166 + (starred ? 44 : 0);
   const afterRows = topRows + rows.length * 32 + 8;
   const coinsY = afterRows + 4;
-  const lvlY = coinsY + 22 + LEVELUP_H / 2 + 6;
-  const btnTop = game ? (ups ? lvlY + LEVELUP_H / 2 + 18 : coinsY + 30) : 0;
+  // «×2 монеты за рекламу»: пока не удвоено и размещение доступно
+  const dbl = isGame(g) && res && res.coins > 0 && !g.doubled && adOffer(g.save, 'double').ok ? 46 : 0;
+  const lvlY = coinsY + 22 + dbl + LEVELUP_H / 2 + 6;
+  const btnTop = game ? (ups ? lvlY + LEVELUP_H / 2 + 18 : coinsY + 30 + dbl) : 0;
   const ch = game ? btnTop + BTN + 12 + (BTN - 4) + 22 : 300;
   const s = easeOutBack(k);
   const cx = W / 2;
@@ -533,10 +552,10 @@ function drawWinCard(ctx: CanvasRenderingContext2D, g: Game, ui: UiRects, dpr: n
   ctx.save();
   ctx.translate(cx, cy);
   ctx.scale(s, s);
-  const title = !game ? 'Сундук открыт!' : g.level.boss ? 'Босс повержен!' : 'Уровень пройден!';
+  const title = !game ? 'Сундук открыт!' : g.level.endless ? 'Дзен окончен' : g.level.boss ? 'Босс повержен!' : 'Уровень пройден!';
   ribbon(ctx, cw, ch, title, '#58ad5a');
   let y = -ch / 2 + 166;
-  if (game && res) {
+  if (starred && res) {
     // звёзды появляются по очереди
     for (let i = 0; i < 3; i++) {
       const kk = Math.max(0, Math.min(1, (g.winT - 0.5 - i * 0.22) / 0.25));
@@ -550,6 +569,20 @@ function drawWinCard(ctx: CanvasRenderingContext2D, g: Game, ui: UiRects, dpr: n
   const top = -ch / 2;
   if (game && res) {
     coinsLine(ctx, res.coins, top + coinsY, res.xp);
+    if (dbl) {
+      const r = { x: -110, y: top + coinsY + 18, w: 220, h: 34 };
+      actBtn(ctx, r, g.save.premium ? '×2 монеты бесплатно' : '×2 монеты за рекламу', null, 'ad', 1 + Math.sin(t * 5 + 1) * 0.02);
+      // зона — в координатах экрана; карточка к этому моменту уже в полном размере
+      if (k >= 1) {
+        zone('win.double', { x: cx + r.x, y: cy + r.y, w: r.w, h: r.h + 4 }, () =>
+          requestAd(g.save, 'double', () => {
+            grant(g.save, { coins: res.coins }, 'ad:double');
+            res.coins *= 2;
+            g.doubled = true;
+          }),
+        );
+      }
+    }
     if (ups) levelUpBanner(ctx, g, top + lvlY, cw);
   }
   const bw = cw - 60;
@@ -592,9 +625,11 @@ function drawLoseCard(ctx: CanvasRenderingContext2D, g: Game, ui: UiRects, W: nu
   const progress = Math.round(Math.max(0, Math.min(1, (h.u - g.level.start.u) / (g.chest.u - g.level.start.u))) * 100);
   const cw = Math.min(330, W - 36);
   const canRevive = !g.revived;
+  // второй шанс без рекламы: у размещения есть цена янтарём (премиуму не нужно — ему и так дают сразу)
+  const buyout = __GAME__ && canRevive && isGame(g) && !g.save.premium ? (PLACEMENTS.revive.amber ?? 0) : 0;
   const coins = g.result?.coins ?? 0;
   const ups = g.result?.levelUps.length ?? 0;
-  const ch = (canRevive ? 330 : 270) + (coins > 0 ? 34 : 0) + (g.hasMenu ? 56 : 0) + (ups ? LEVELUP_H + 14 : 0);
+  const ch = (canRevive ? 330 : 270) + (buyout ? BUYOUT_H + 10 : 0) + (coins > 0 ? 34 : 0) + (g.hasMenu ? 56 : 0) + (ups ? LEVELUP_H + 14 : 0);
   const s = easeOutBack(k);
   const cx = W / 2;
   const cy = H / 2;
@@ -632,9 +667,21 @@ function drawLoseCard(ctx: CanvasRenderingContext2D, g: Game, ui: UiRects, W: nu
   const bw = cw - 60;
   const bh = 52;
   if (canRevive) {
-    button(ctx, 0, y + bh / 2, bw, bh, '▶ Ещё шанс', '#58c25a', '#2f7a32', 1 + Math.sin(t * 5) * 0.03);
+    button(ctx, 0, y + bh / 2, bw, bh, isGame(g) && !g.save.premium ? 'Ещё шанс за рекламу' : 'Ещё шанс', '#58c25a', '#2f7a32', 1 + Math.sin(t * 5) * 0.03);
     if (k >= 1) ui.revive = { x: cx - bw / 2, y: cy + y, w: bw, h: bh };
     y += bh + 14;
+    if (buyout) {
+      const r = { x: -bw / 2, y: y - 2, w: bw, h: BUYOUT_H };
+      const can = g.save.amber >= buyout;
+      actBtn(ctx, r, 'Или без рекламы', { amber: buyout }, can ? 'amber' : 'poor', 1);
+      // не хватает янтаря — кнопка ведёт в лавку
+      if (k >= 1) {
+        zone('lose.amber', { x: cx + r.x, y: cy + r.y, w: r.w, h: r.h + 4 }, () => {
+          if (!buyOut(g.save, 'revive', () => revive(g))) openPanel('store');
+        });
+      }
+      y += BUYOUT_H + 10;
+    }
   }
   button(ctx, 0, y + bh / 2, bw, bh, 'Заново', '#f0a03a', '#a8661c', 1, 21);
   if (k >= 1) ui.replay = { x: cx - bw / 2, y: cy + y, w: bw, h: bh };
@@ -649,18 +696,29 @@ function drawLoseCard(ctx: CanvasRenderingContext2D, g: Game, ui: UiRects, W: nu
 
 /** Шапка и подвал карты закреплены, путь между ними прокручивается. */
 const MAP_HEAD = 150;
-const MAP_FOOT = 116;
+/** подвал карты: ряд кнопок (каждый день, задания, событие, лавка, дзен) и кнопка мастерской */
+const MAP_FOOT = 116 + MAPBAR_H;
 const MAP_STEP = 124;
 
-/** Раскладка пути мира в «координатах карты»: уровень 1 внизу, последний и тизер планеты наверху. */
-export function mapLayout(W: number, H: number): { viewTop: number; viewH: number; contentH: number; nodes: { id: string; x: number; my: number }[] } {
+/** Мир, который показывает карта: тот, к которому относится уровень на фоне. */
+export function mapWorld(g: Game): WorldDef {
+  return WORLDS.find((w) => w.id === g.level.world) ?? WORLDS[0];
+}
+
+/** Уровень открыт: открыт его мир и пройден предыдущий уровень. */
+export function levelOpen(sv: Game['save'], world: WorldDef, id: string): boolean {
+  return worldUnlocked(sv, world) && unlocked(sv, world.levels, id);
+}
+
+/** Раскладка пути мира в «координатах карты»: уровень 1 внизу, последний и подпись о следующем мире наверху. */
+export function mapLayout(W: number, H: number, levels: string[]): { viewTop: number; viewH: number; contentH: number; nodes: { id: string; x: number; my: number }[] } {
   const viewTop = MAP_HEAD;
   const viewH = Math.max(120, H - MAP_HEAD - MAP_FOOT);
-  const n = WORLD1.length;
+  const n = levels.length;
   const topPad = 185; // место под тизер следующей планеты
   const contentH = topPad + (n - 1) * MAP_STEP + 110;
   const off = Math.min(92, W * 0.23);
-  const nodes = WORLD1.map((id, i) => {
+  const nodes = levels.map((id, i) => {
     const boss = !!LEVELS[id].boss;
     return { id, x: boss ? W / 2 : W / 2 + (i % 2 === 0 ? -off : off), my: topPad + (n - 1 - i) * MAP_STEP };
   });
@@ -669,17 +727,20 @@ export function mapLayout(W: number, H: number): { viewTop: number; viewH: numbe
 
 /** Прокрутка к узлу текущего уровня (по центру видимой области). */
 export function mapScrollTo(g: Game, W: number, H: number, id: string): void {
-  const L = mapLayout(W, H);
+  const L = mapLayout(W, H, mapWorld(g).levels);
   const node = L.nodes.find((p) => p.id === id);
   if (node) g.mapScroll = node.my - L.viewH / 2;
 }
 
 /** Карта мира: крупные точки уровней на прокручиваемом пути, звёзды, замки, мастерская. */
-function drawMap(ctx: CanvasRenderingContext2D, g: Game, ui: UiRects, W: number, H: number): void {
+function drawMap(ctx: CanvasRenderingContext2D, g: Game, ui: UiRects, W: number, H: number, dpr: number): void {
   const t = g.time;
   const sv = g.save;
-  const L = mapLayout(W, H);
-  const current = WORLD1.find((id) => unlocked(sv, WORLD1, id) && !(sv.stars[id] > 0)) ?? WORLD1[WORLD1.length - 1];
+  const world = mapWorld(g);
+  const wi = WORLDS.indexOf(world);
+  const levels = world.levels;
+  const L = mapLayout(W, H, levels);
+  const current = levels.find((id) => levelOpen(sv, world, id) && !(sv.stars[id] > 0)) ?? (worldUnlocked(sv, world) ? levels[levels.length - 1] : levels[0]);
   if (g.mapScroll < -1e5) mapScrollTo(g, W, H, current);
   const maxScroll = Math.max(0, L.contentH - L.viewH);
   if (g.mapScroll < 0 || g.mapScroll > maxScroll) {
@@ -712,14 +773,15 @@ function drawMap(ctx: CanvasRenderingContext2D, g: Game, ui: UiRects, W: number,
   });
   ctx.stroke();
   ctx.restore();
-  // тизер следующей планеты — над последним уровнем
+  // над последним уровнем — что дальше: следующий мир или «скоро»
   {
     const y = Y(46);
     if (y > L.viewTop - 60 && y < L.viewTop + L.viewH + 60) {
       const bw = Math.min(300, W - 40);
+      const next = WORLDS[wi + 1];
       plate(ctx, W / 2 - bw / 2, y - 34, bw, 68, 20, 'rgba(60,40,90,0.9)');
-      text(ctx, 'Планета 2 · Грибная луна', W / 2, y - 9, 18, '#e9ddff', { lw: 4, maxW: bw - 24 });
-      text(ctx, 'скоро', W / 2, y + 15, 14, '#b9a6e6', { stroke: null, weight: 800, maxW: bw - 24 });
+      text(ctx, next ? `Мир ${next.number} · ${next.name}` : 'Новый мир', W / 2, y - 9, 18, '#e9ddff', { lw: 4, maxW: bw - 24 });
+      text(ctx, !next ? 'скоро' : worldUnlocked(sv, next) ? 'открыт — жми стрелку вверху' : 'откроется после босса', W / 2, y + 15, 14, '#b9a6e6', { stroke: null, weight: 800, maxW: bw - 24 });
     }
   }
   // узлы
@@ -728,7 +790,7 @@ function drawMap(ctx: CanvasRenderingContext2D, g: Game, ui: UiRects, W: number,
     if (y < L.viewTop - 90 || y > L.viewTop + L.viewH + 90) return;
     const lv = LEVELS[p.id];
     const boss = !!lv.boss;
-    const open = unlocked(sv, WORLD1, p.id);
+    const open = levelOpen(sv, world, p.id);
     const stars = sv.stars[p.id] ?? 0;
     const isCur = p.id === current;
     const R = (boss ? 40 : 31) * (isCur ? 1 + Math.sin(t * 5) * 0.05 : 1);
@@ -784,22 +846,44 @@ function drawMap(ctx: CanvasRenderingContext2D, g: Game, ui: UiRects, W: number,
   plate(ctx, 0, 0, W, MAP_HEAD - 6, 0, 'rgba(14,22,12,0.55)');
   levelBadge(ctx, g, 68, 12);
   {
-    const val = fmt(sv.coins);
-    ctx.font = `900 24px ${FONT}`;
-    const tw = Math.max(ctx.measureText(val).width, 24);
-    const w = tw + 62;
-    const x = W - 12 - w;
-    plate(ctx, x, 12, w, 44, 22, 'rgba(30,22,14,0.85)');
-    coin(ctx, x + 22, 34, 15);
-    text(ctx, val, x + 44 + tw / 2, 35, 24, '#ffe14a', { lw: 5, maxW: w - 52 });
+    // кошелёк: монеты и янтарь; тап по янтарю ведёт в лавку
+    currencyPlate(ctx, 'coins', sv.coins, W - 12, 10, 104);
+    const ar = currencyPlate(ctx, 'amber', sv.amber, W - 12, 44, 104);
+    if (g.panel === null) zone('map.amber', ar, () => openPanel('store'));
   }
-  text(ctx, 'Мир 1 · Верда', W / 2, 92, Math.min(30, W / 12), '#ffffff', { lw: 6 });
-  const doneN = WORLD1.filter((id) => (sv.stars[id] ?? 0) > 0).length;
-  const starsN = WORLD1.reduce((a, id) => a + (sv.stars[id] ?? 0), 0);
-  text(ctx, `Пройдено ${doneN} из ${WORLD1.length} · ★ ${starsN} из ${WORLD1.length * 3}`, W / 2, 124, 14, '#e6dfcf', { lw: 3.5, weight: 800 });
+  text(ctx, `Мир ${world.number} · ${world.name}`, W / 2, 92, Math.min(30, W / 12), '#ffffff', { lw: 6, maxW: W - 120 });
+  // стрелки переключения миров (закрытый мир тоже можно посмотреть: его уровни будут под замком)
+  if (g.panel === null) {
+    for (const dir of [-1, 1]) {
+      if (!WORLDS[wi + dir]) continue;
+      const ax = dir < 0 ? 30 : W - 30;
+      const r = { x: ax - 22, y: 70, w: 44, h: 44 };
+      ctx.beginPath();
+      ctx.arc(ax, 92, 17, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(30,22,14,0.85)';
+      ctx.fill();
+      pressTint(ctx, ax - 17, 75, 34, 34, 17);
+      ctx.beginPath();
+      ctx.moveTo(ax - dir * 4, 84);
+      ctx.lineTo(ax + dir * 5, 92);
+      ctx.lineTo(ax - dir * 4, 100);
+      ctx.lineWidth = 3.5;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.strokeStyle = '#ffffff';
+      ctx.stroke();
+      zone(dir < 0 ? 'map.world.prev' : 'map.world.next', r, () => mapActions.showWorld(wi + dir));
+    }
+  }
+  const doneN = levels.filter((id) => (sv.stars[id] ?? 0) > 0).length;
+  const starsN = levels.reduce((a, id) => a + (sv.stars[id] ?? 0), 0);
+  const prev = WORLDS[wi - 1];
+  const status = worldUnlocked(sv, world) ? `Пройдено ${doneN} из ${levels.length} · ★ ${starsN} из ${levels.length * 3}` : `Закрыт: сначала победи босса мира «${prev?.name ?? ''}»`;
+  text(ctx, status, W / 2, 124, 14, '#e6dfcf', { lw: 3.5, weight: 800, maxW: W - 24 });
 
-  // --- закреплённый подвал: мастерская ---
+  // --- закреплённый подвал: ряд кнопок и мастерская ---
   plate(ctx, 0, H - MAP_FOOT + 6, W, MAP_FOOT, 0, 'rgba(14,22,12,0.55)');
+  if (g.panel === null) drawMapBar({ ctx, W, H, dpr, t }, g, H - MAP_FOOT + 14);
   {
     const bw = Math.min(300, W - 48);
     const bh = 56;
@@ -917,6 +1001,17 @@ function drawChoice(ctx: CanvasRenderingContext2D, g: Game, ui: UiRects, W: numb
   const y0 = Math.max(150, H * 0.5 - total / 2);
   const title = ch.source === 'cache' ? 'Тайник! Выбери бонус' : ch.upgraded ? 'Оружие улучшено! Выбери бонус' : 'Выбери бонус';
   text(ctx, title, W / 2, y0 - 42, Math.min(28, W / 13), '#ffffff', { lw: 6 });
+  if (isGame(g) && !ch.rerolled && t > 0.6 && adOffer(g.save, 'reroll').ok) {
+    // «Другие бонусы»: один раз за выбор, за рекламу (у премиума сразу)
+    const bw = Math.min(250, cw - 40);
+    uiBtn({ ctx, W, H, dpr, t: g.time }, 'cards.reroll', { x: W / 2 - bw / 2, y: y0 + total + 14, w: bw, h: 40 }, g.save.premium ? 'Другие бонусы' : 'Другие бонусы за рекламу', 'ad', () =>
+      requestAd(g.save, 'reroll', () => {
+        ch.cards = ch.source === 'cache' ? rollCacheCards(g) : rollStationCards(g);
+        ch.rerolled = true;
+        ch.t = 0;
+      }),
+    );
+  }
   ch.cards.forEach((id, i) => {
     const def = CARDS[id];
     const view = cardView(g, id, ch.station);
@@ -1002,6 +1097,15 @@ function drawChoice(ctx: CanvasRenderingContext2D, g: Game, ui: UiRects, W: numb
     ctx.restore();
     if (k >= 1) ui.cards[i] = { x: x - cw / 2, y: y - cardH / 2, w: cw, h: cardH };
   });
+}
+
+/** Бесконечный забег: сколько пройдено и рекорд. */
+function drawMeters(ctx: CanvasRenderingContext2D, g: Game, W: number): void {
+  const m = runMeters(g);
+  const best = Math.max(g.save.stat.zenBest ?? 0, 0);
+  plate(ctx, W / 2 - 74, 64, 148, best > 0 ? 50 : 36, 16, 'rgba(30,22,14,0.8)');
+  text(ctx, `${fmt(m)} м`, W / 2, 83, 22, m > best && best > 0 ? '#ffe14a' : '#ffffff', { lw: 5, maxW: 132 });
+  if (best > 0) text(ctx, m > best ? 'новый рекорд!' : `рекорд ${fmt(best)} м`, W / 2, 103, 11.5, '#d9d2c0', { stroke: null, weight: 800, maxW: 132 });
 }
 
 function drawBossBar(ctx: CanvasRenderingContext2D, g: Game, W: number): void {

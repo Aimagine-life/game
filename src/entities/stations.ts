@@ -6,6 +6,7 @@ import { addAlly } from './allies';
 import { spawnPayBill, spawnRing, spawnSparks, spawnText, P_STAR } from './effects';
 import { openChoice, rollStationCards, upgradeWeaponAt } from './perks';
 import { logEvent } from '../log';
+import { emit } from '../bus';
 
 export const PAD_ACTIVE = 0;
 export const PAD_VANISH = 1;
@@ -90,6 +91,7 @@ function buy(g: Game, st: Station, pad: Pad): void {
     spawnRing(g, pad.u, pad.v, 20, 120, 0.5, '#ffffff', 7);
     spawnSparks(g, pad.u, pad.v, 10, 22, ['#ffd23f', '#ffffff', '#7ee05a'], 260, P_STAR);
     g.needHint = false;
+    emit(g.save, 'station');
     const upgraded = upgradeWeaponAt(g, st.i);
     logEvent('station', { i: st.i, price: pad.price, weaponUp: upgraded, tier: g.hero.level });
     openChoice(g, rollStationCards(g), 'station', st.i, upgraded);

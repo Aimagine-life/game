@@ -1,7 +1,8 @@
 import { CFG } from './config';
 import { mulberry32, pickWeighted, ri, rr, type Rng } from './rng';
 import type { LevelDef } from './levels';
-import { ALIVE, K_BOOMER, K_NORMAL, K_SHOOTER, K_SLAMMER, K_SPAWNER, SPECIES, zoneOf, type Tree } from './entities/trees';
+import { ALIVE, K_BOOMER, K_NORMAL, K_SHOOTER, K_SLAMMER, K_SPAWNER, zoneOf, type Tree } from './entities/trees';
+import { SPECIES } from './content/species';
 
 export interface Tuft {
   u: number;
@@ -109,9 +110,12 @@ export function generateWorld(seed: number, level: LevelDef): Generated {
   const P = CFG.path;
   const T = CFG.trees;
   const hw = P.halfWidth;
+  // обычный уровень короче стандартной тропы; длинный (дзен) тянет тропу и её украшения за собой
+  const drawTo = Math.max(P.drawTo, level.length + 1000);
+  const stretch = (drawTo - P.drawFrom) / (P.drawTo - P.drawFrom);
 
   // Зубчатые края травы
-  const n = Math.ceil((P.drawTo - P.drawFrom) / P.edgeStep) + 1;
+  const n = Math.ceil((drawTo - P.drawFrom) / P.edgeStep) + 1;
   const top: number[] = [];
   const bot: number[] = [];
   for (let i = 0; i < n; i++) {
@@ -127,7 +131,8 @@ export function generateWorld(seed: number, level: LevelDef): Generated {
   const grid = new Map<number, number[]>();
   const key = (cu: number, cv: number): number => cu * 1000 + cv + 500;
   let attempts = 0;
-  while (pts.length < target && attempts < 60000) {
+  const maxAttempts = Math.max(60000, target * 30);
+  while (pts.length < target && attempts < maxAttempts) {
     attempts++;
     const u = rr(r, level.trees.emptyUntil, level.length - 12);
     const v = rr(r, -hw + T.marginTop, hw - T.marginBottom);
@@ -177,7 +182,7 @@ export function generateWorld(seed: number, level: LevelDef): Generated {
     const kind = x < c1 ? K_SHOOTER : x < c2 ? K_SLAMMER : x < c3 ? K_SPAWNER : x < c4 ? K_BOOMER : K_NORMAL;
     if (kind === K_NORMAL) continue;
     t.kind = kind;
-    t.variant = level.biome.index; // набор спрайтов врага по биому
+    t.variant = level.biome.index; // облик врага — из биома уровня (номер в реестре)
     if (kind === K_BOOMER) {
       // бум-гриб не крепче обычного: его выгодно подстрелить издалека
       t.reward = Math.round(t.reward * 1.5);
@@ -194,7 +199,8 @@ export function generateWorld(seed: number, level: LevelDef): Generated {
     for (let u = u0; u < u1; u += 40) {
       for (let v = -hw + 10; v < hw - 4; v += 42) {
         const t = makeTree(r, level, u + rr(r, -10, 10), v + rr(r, -12, 12), true);
-        t.species = r() < 0.5 ? level.biome.decoSpecies[0] : level.biome.decoSpecies[1];
+        const kinds = level.biome.decoSpecies;
+        t.species = kinds[Math.floor(r() * kinds.length)];
         t.variant = Math.floor(r() * SPECIES[t.species].variants.length);
         deco.push(t);
       }
@@ -205,31 +211,31 @@ export function generateWorld(seed: number, level: LevelDef): Generated {
 
   // Пучки травы и светлые пятна
   const tufts: Tuft[] = [];
-  for (let i = 0; i < 300; i++) {
-    tufts.push({ u: rr(r, P.drawFrom + 600, P.drawTo - 600), v: rr(r, -hw + 12, hw - 10), s: rr(r, 0.8, 1.25) });
+  for (let i = 0; i < Math.round(300 * stretch); i++) {
+    tufts.push({ u: rr(r, P.drawFrom + 600, drawTo - 600), v: rr(r, -hw + 12, hw - 10), s: rr(r, 0.8, 1.25) });
   }
   tufts.sort((a, b) => a.u - b.u);
   const patches: Patch[] = [];
-  for (let i = 0; i < 70; i++) {
-    patches.push({ u: rr(r, P.drawFrom + 600, P.drawTo - 600), v: rr(r, -hw + 40, hw - 40), rx: rr(r, 30, 70), ry: rr(r, 14, 30) });
+  for (let i = 0; i < Math.round(70 * stretch); i++) {
+    patches.push({ u: rr(r, P.drawFrom + 600, drawTo - 600), v: rr(r, -hw + 40, hw - 40), rx: rr(r, 30, 70), ry: rr(r, 14, 30) });
   }
   patches.sort((a, b) => a.u - b.u);
 
   // Лианы на обрыве
   const vines: Vine[] = [];
-  for (let u = P.drawFrom; u < P.drawTo; u += rr(r, 26, 70)) {
+  for (let u = P.drawFrom; u < drawTo; u += rr(r, 26, 70)) {
     vines.push({ u, len: rr(r, 24, 92), phase: r() * 6.28 });
   }
 
   // Кусты на плато за скальной стеной
   const bushes: Bush[] = [];
-  for (let u = P.drawFrom; u < P.drawTo; u += rr(r, 40, 110)) {
+  for (let u = P.drawFrom; u < drawTo; u += rr(r, 40, 110)) {
     bushes.push({ u, v: rr(r, -hw - 30, -hw - 120), r: rr(r, 9, 16) });
   }
 
   // Трещины в скале
   const cracks: Crack[] = [];
-  for (let u = P.drawFrom; u < P.drawTo; u += rr(r, 50, 140)) {
+  for (let u = P.drawFrom; u < drawTo; u += rr(r, 50, 140)) {
     const h0 = rr(r, 6, 24);
     cracks.push({ u, h0, h1: Math.min(P.wallH - 6, h0 + rr(r, 12, 30)) });
   }

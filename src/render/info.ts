@@ -188,13 +188,15 @@ export function drawInfoCard(ctx: CanvasRenderingContext2D, g: Game, bank: Sprit
 function drawPicture(ctx: CanvasRenderingContext2D, g: Game, bank: SpriteBank, key: InfoKey, px: number, py: number, pw: number, ph: number, dpr: number, t: number): void {
   const set = (): void => ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   set();
-  // трава
+  // враги, деревья и трава — из биома уровня
+  const B = g.level.biome;
+  const bi = B.index;
   const gr = ctx.createLinearGradient(0, py, 0, py + ph);
-  gr.addColorStop(0, '#86c060');
-  gr.addColorStop(1, '#6aa34c');
+  gr.addColorStop(0, B.picture.top);
+  gr.addColorStop(1, B.picture.bottom);
   ctx.fillStyle = gr;
   ctx.fillRect(px, py, pw, ph);
-  ctx.fillStyle = 'rgba(40,90,30,0.35)';
+  ctx.fillStyle = B.picture.dots;
   for (let i = 0; i < 9; i++) {
     const x = px + ((i * 53) % pw);
     const y = py + 18 + ((i * 37) % (ph - 30));
@@ -204,14 +206,14 @@ function drawPicture(ctx: CanvasRenderingContext2D, g: Game, bank: SpriteBank, k
   }
   const gy = py + ph - 20; // линия «земли» для ног
   const X = (f: number): number => px + pw * f;
-  const bi = g.level.biome.index;
   const spr = (sp: Sprite | undefined, x: number, y: number, s: number): void => {
     if (!sp) return;
     set();
     ctx.drawImage(sp.c, x - sp.ax * s, y - sp.ay * s, sp.w * s, sp.h * s);
   };
-  const enemy = (kind: number): Sprite | undefined => bank.enemy[kind]?.[bi] ?? bank.enemy[kind]?.[0];
+  const enemy = (kind: number): Sprite | undefined => bank.enemy[kind]?.[bi];
   const tree = (species: number): Sprite | undefined => bank.trees[species]?.[0];
+  const [ta, tb] = B.pictureSpecies;
   const mark = (x: number, y: number, r: number, col: string): void => {
     set();
     const pulse = 1 + 0.06 * Math.sin(t * 7);
@@ -306,8 +308,8 @@ function drawPicture(ctx: CanvasRenderingContext2D, g: Game, bank: SpriteBank, k
   } else if (key === 'boomer') {
     const bx = X(0.5);
     mark(bx, gy - 4, 64, 'orange');
-    spr(tree(3), X(0.16), gy - 6, ts * 0.85);
-    spr(tree(0), X(0.84), gy - 6, ts * 0.85);
+    spr(tree(ta), X(0.16), gy - 6, ts * 0.85);
+    spr(tree(tb), X(0.84), gy - 6, ts * 0.85);
     const sw = 1 + 0.12 * Math.abs(Math.sin(t * 4));
     spr(enemy(K_BOOMER), bx, gy - 4, ts * sw);
   } else if (key === 'wall') {
@@ -356,8 +358,8 @@ function drawPicture(ctx: CanvasRenderingContext2D, g: Game, bank: SpriteBank, k
     beaver(X(0.66), gy - 2, 1);
     arrow(X(0.76), gy - 46, X(0.92), gy - 46);
   } else if (key === 'cache') {
-    spr(tree(0), X(0.17), gy - 4, ts * 0.9);
-    spr(tree(3), X(0.83), gy - 4, ts * 0.9);
+    spr(tree(tb), X(0.17), gy - 4, ts * 0.9);
+    spr(tree(ta), X(0.83), gy - 4, ts * 0.9);
     const c: Cache = { u: 0, v: 0, opened: false, lost: false, t };
     drawCache(ctx, c, X(0.5), gy - 6, 2.2, dpr, t);
     set();
@@ -372,12 +374,13 @@ function drawPicture(ctx: CanvasRenderingContext2D, g: Game, bank: SpriteBank, k
     const bx = X(0.42);
     const s = (ph - 16) / 300;
     mark(bx, gy - 2, 80, 'red');
-    spr(bank.boss, bx, gy - 2, s);
+    spr(bank.boss[bi], bx, gy - 2, s);
     set();
     const pulse = 0.75 + 0.25 * Math.sin(t * 5);
-    for (const ex of [-19, 19]) {
+    const E = B.boss.eyes;
+    for (const sx of [-1, 1]) {
       ctx.beginPath();
-      ctx.ellipse(bx + ex * s, gy - 2 - 96 * s, 9 * s * pulse, 5.5 * s, (ex > 0 ? 1 : -1) * 0.25, 0, Math.PI * 2);
+      ctx.ellipse(bx + sx * E.x * s, gy - 2 + E.y * s, E.rx * s * pulse, E.ry * s, sx * E.tilt, 0, Math.PI * 2);
       ctx.fillStyle = '#ffd23f';
       ctx.fill();
     }

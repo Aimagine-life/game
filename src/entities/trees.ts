@@ -1,8 +1,11 @@
 import { CFG, COLORS } from '../config';
 import type { Game } from '../state';
 import type { LevelDef } from '../levels';
+import { SPECIES, type TreePalette } from '../content/species';
+import { BIOMES, type EnemyRole } from '../content/biomes';
 import { fmt } from '../util';
 import { groundDist } from '../proj';
+import { emit } from '../bus';
 import { ri } from '../rng';
 import { spawnLeaves, spawnNumber, spawnText } from './effects';
 import { spawnBills } from './money';
@@ -30,7 +33,9 @@ export interface Tree {
   id: number;
   u: number;
   v: number;
+  /** индекс вида в реестре SPECIES (только у обычных деревьев) */
   species: number;
+  /** у обычного дерева — цветовой вариант вида; у врага, пня и босса — номер биома в реестре BIOMES */
   variant: number;
   scale: number;
   flip: boolean;
@@ -63,139 +68,27 @@ export interface Tree {
   stunT: number;
 }
 
-export interface TreePalette {
-  base: string;
-  dark: string;
-  light: string;
-  trunk: string;
-  fruit?: string;
+/** Поведение врага по его роли в биоме (облик роли — в записи биома). */
+export const ROLE_KIND: Record<EnemyRole, number> = { shooter: K_SHOOTER, slammer: K_SLAMMER, spawner: K_SPAWNER, boomer: K_BOOMER };
+const KIND_ROLE: Record<number, EnemyRole> = { [K_SHOOTER]: 'shooter', [K_SLAMMER]: 'slammer', [K_SPAWNER]: 'spawner', [K_BOOMER]: 'boomer' };
+
+/** Облик врага, пня или босса: у них variant — номер биома уровня в реестре. */
+function lookOf(t: Tree): { palette: TreePalette; top: number } {
+  const b = BIOMES[t.variant];
+  if (t.kind === K_STUMP) return b.stump;
+  if (t.kind === K_BOSS) return b.boss;
+  return b.enemies[KIND_ROLE[t.kind]];
 }
-
-export interface Species {
-  name: string;
-  /** Высота кроны над «ножкой», юниты — для полоски HP. */
-  top: number;
-  variants: TreePalette[];
-}
-
-// 5 видов, по 2–3 цветовых варианта.
-export const SPECIES: Species[] = [
-  {
-    name: 'oak-light',
-    top: 100,
-    variants: [
-      { base: '#7cc35a', dark: '#5ea548', light: '#a6dd7b', trunk: '#8a5a33' },
-      { base: '#93cf55', dark: '#72b03f', light: '#bce680', trunk: '#8a5a33' },
-      { base: '#6dbe63', dark: '#4f9f4c', light: '#98d98a', trunk: '#7f5230' },
-    ],
-  },
-  {
-    name: 'oak-dark',
-    top: 108,
-    variants: [
-      { base: '#3f8a3c', dark: '#2e6d31', light: '#5ba653', trunk: '#6e4527' },
-      { base: '#2f7a4a', dark: '#215e38', light: '#4a9a63', trunk: '#6e4527' },
-      { base: '#4d7f2e', dark: '#3a6422', light: '#689c43', trunk: '#654024' },
-    ],
-  },
-  {
-    name: 'willow',
-    top: 108,
-    variants: [
-      { base: '#9cc84f', dark: '#7aa83a', light: '#c3e27d', trunk: '#7a5a3a' },
-      { base: '#7fbf6a', dark: '#5f9f50', light: '#a8da92', trunk: '#7a5a3a' },
-    ],
-  },
-  {
-    name: 'spruce',
-    top: 98,
-    variants: [
-      { base: '#2f8a57', dark: '#226b43', light: '#46a66e', trunk: '#6b4429' },
-      { base: '#3a7f4c', dark: '#2a6339', light: '#539a64', trunk: '#6b4429' },
-      { base: '#2a6f5a', dark: '#1f5546', light: '#408b73', trunk: '#6b4429' },
-    ],
-  },
-  {
-    name: 'fruit',
-    top: 99,
-    variants: [
-      { base: '#63b052', dark: '#4a9142', light: '#8acd70', trunk: '#875632', fruit: '#e8463a' },
-      { base: '#6fba4e', dark: '#549b3b', light: '#97d372', trunk: '#875632', fruit: '#f5a623' },
-      { base: '#58a45a', dark: '#418845', light: '#7ec27d', trunk: '#875632', fruit: '#f4d23c' },
-    ],
-  },
-  // --- Грибная луна (trunk — цвет ножки) ---
-  {
-    name: 'shroom-cap',
-    top: 96,
-    variants: [
-      { base: '#e8463a', dark: '#b8302a', light: '#ff7a6a', trunk: '#f1e6cf' },
-      { base: '#f08a24', dark: '#c0661a', light: '#ffb35a', trunk: '#f1e6cf' },
-      { base: '#e0609a', dark: '#b04478', light: '#f59ac0', trunk: '#efe2d4' },
-    ],
-  },
-  {
-    name: 'shroom-bell',
-    top: 104,
-    variants: [
-      { base: '#3fc1c9', dark: '#2a949b', light: '#9ff4f4', trunk: '#d8eef0' },
-      { base: '#6a8cff', dark: '#4a68d0', light: '#b0c6ff', trunk: '#dde6f8' },
-    ],
-  },
-  {
-    name: 'shroom-bun',
-    top: 82,
-    variants: [
-      { base: '#9a5a2e', dark: '#74401e', light: '#c9864e', trunk: '#efe0c4' },
-      { base: '#c08040', dark: '#94602c', light: '#e0aa6a', trunk: '#f1e6cf' },
-      { base: '#7a7a3a', dark: '#5a5a28', light: '#a0a05a', trunk: '#ece4c8' },
-    ],
-  },
-];
-
-/** Палитры атакующих деревьев по биому [лес, грибы] (листва при гибели и спрайты). */
-export const ENEMY_PALETTES: Record<number, TreePalette[]> = {
-  [K_SHOOTER]: [
-    { base: '#d0782f', dark: '#9e5420', light: '#eda35b', trunk: '#6b4429' },
-    { base: '#8a4fc0', dark: '#673a94', light: '#b07ae0', trunk: '#e8dcf0' },
-  ],
-  [K_SLAMMER]: [
-    { base: '#6a5490', dark: '#4c3b6c', light: '#8a74b3', trunk: '#4a3326' },
-    { base: '#3d2a5c', dark: '#2a1d42', light: '#5a4284', trunk: '#d9cbe6' },
-  ],
-  [K_SPAWNER]: [
-    { base: '#557a3a', dark: '#3f5e2a', light: '#739a52', trunk: '#7a5232' },
-    { base: '#2f8a7a', dark: '#22685c', light: '#4fb0a0', trunk: '#e6efe4' },
-  ],
-  [K_STUMP]: [
-    { base: '#a8743f', dark: '#7d532b', light: '#c99459', trunk: '#7d532b' },
-    { base: '#e8463a', dark: '#b8302a', light: '#ff7a6a', trunk: '#f1e6cf' },
-  ],
-  [K_BOSS]: [
-    { base: '#5a4380', dark: '#3e2d5e', light: '#7c62a8', trunk: '#4a3326' },
-    { base: '#5a4380', dark: '#3e2d5e', light: '#7c62a8', trunk: '#4a3326' },
-  ],
-  [K_BOOMER]: [
-    { base: '#f0a63a', dark: '#c47a1e', light: '#ffe08a', trunk: '#7a5232' },
-    { base: '#c8d84a', dark: '#9aa82e', light: '#e6f28a', trunk: '#efe6cc' },
-  ],
-};
 
 export function paletteOf(t: Tree): TreePalette {
   if (t.kind === K_NORMAL) return SPECIES[t.species].variants[t.variant];
-  const set = ENEMY_PALETTES[t.kind];
-  return set[t.variant] ?? set[0];
+  return lookOf(t).palette;
 }
 
 /** Верх кроны над «ножкой» (юниты, без масштаба дерева). */
 export function treeTop(t: Tree): number {
-  if (t.kind === K_SHOOTER) return 98;
-  if (t.kind === K_SLAMMER) return 108;
-  if (t.kind === K_SPAWNER) return 96;
-  if (t.kind === K_STUMP) return 34;
-  if (t.kind === K_BOOMER) return 62;
-  if (t.kind === K_BOSS) return 230;
-  return SPECIES[t.species].top;
+  if (t.kind === K_NORMAL) return SPECIES[t.species].top;
+  return lookOf(t).top;
 }
 
 export function zoneOf(level: LevelDef, u: number): number {
@@ -345,12 +238,13 @@ function killTree(g: Game, t: Tree): void {
   t.wind = 0;
   t.burnT = 0;
   spawnLeaves(g, t);
-  const reward = Math.round(t.reward * (1 + CFG.perks.greed * g.perks.greed));
+  const reward = Math.round(t.reward * (1 + CFG.perks.greed * g.perks.greed) * g.bonus.billK);
   const small = t.kind === K_STUMP;
   spawnBills(g, t.u, t.v, reward, small ? 2 : ri(g.fx, CFG.trees.billsMin, CFG.trees.billsMax));
   spawnText(g, t.u, t.v, small ? 44 : 104, '+' + fmt(reward), COLORS.money, small ? 18 : 22, 0.95);
   if (g.perks.sap > 0) healHero(g, CFG.perks.sap * g.perks.sap);
   g.stats.trees++;
+  if (g.level.heroHp !== null) emit(g.save, 'tree', 1, g.hero.weapon);
   sfx.treeDown();
 }
 

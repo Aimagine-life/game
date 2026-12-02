@@ -1,10 +1,20 @@
 import { CFG } from './config';
-import { closeInfo, createGame, revive, skipIntro, update, type Game } from './state';
-import { LEVELS, DEMO, WORLD1, type LevelDef } from './levels';
+import { closeInfo, createGame, endRun, revive, skipIntro, update, type Game } from './state';
+import { ZEN, zenLevel } from './content/modes';
+import { showNotice } from './ui/panels';
+import { LEVELS, DEMO, type LevelDef } from './levels';
+import { WORLDS, worldUnlocked, type WorldDef } from './content/worlds';
+import { mapActions } from './ui/mapbar';
 import { choose } from './entities/perks';
 import { dropMine, MINE_KINDS } from './entities/mines';
 import { loadSave, shopHasOffer, unlocked } from './meta';
 import { shopTap } from './render/shop';
+import { tapZones } from './ui/kit';
+import { requestAd } from './economy/ads';
+import { uiBusy } from './ui/panels';
+import { startSession } from './economy/daily';
+import { rollQuests } from './economy/quests';
+import { syncEvent } from './economy/events';
 import { music, type MusicScene } from './music';
 import { ALIVE } from './entities/trees';
 import { Input } from './input';
@@ -31,10 +41,17 @@ const URL_SEED = ((): number | null => {
 // Карта мира: в сборке прототипа (или с ?menu=1), если уровень не задан явно в адресе.
 const MENU = __GAME__ && (params.get('menu') === '1' || (__DEFAULT_LEVEL__ !== 'demo' && !params.get('level')));
 let level: LevelDef = LEVELS[params.get('level') ?? __DEFAULT_LEVEL__] ?? DEMO;
+/** Уровень мира, на который встаёт карта: первый открытый и ещё не пройденный. */
+function frontLevel(sv: ReturnType<typeof loadSave>, world: WorldDef): LevelDef {
+  const open = worldUnlocked(sv, world);
+  const id = world.levels.find((x) => open && unlocked(sv, world.levels, x) && !(sv.stars[x] > 0)) ?? (open ? world.levels[world.levels.length - 1] : world.levels[0]);
+  return LEVELS[id];
+}
 if (MENU) {
+  // карта открывается на самом дальнем из открытых миров
   const sv = loadSave();
-  const id = WORLD1.find((x) => unlocked(sv, WORLD1, x) && !(sv.stars[x] > 0)) ?? WORLD1[0];
-  level = LEVELS[id];
+  const world = [...WORLDS].reverse().find((w) => worldUnlocked(sv, w)) ?? WORLDS[0];
+  level = frontLevel(sv, world);
 }
 let g: Game = createGame(seedFromUrl(), W, H, level, { menu: MENU, phase: MENU ? 'menu' : 'intro' });
 let paused = false;
@@ -98,6 +115,11 @@ const input = new Input(
       } else tapAt = { x, y };
       return true;
     }
+    if (__GAME__ && uiBusy()) {
+      // открыта панель или служебное окно: нажатия идут только в их зоны
+      tapAt = { x, y };
+      return true;
+    }
     if (g.phase === 'menu') {
       // на карте тап срабатывает при отпускании, а ведение пальцем прокручивает путь
       drag = { x0: x, y0: y, y, t: performance.now(), moved: false };
@@ -131,6 +153,7 @@ function cornerTap(x: number, y: number): boolean {
 /** Тап по экранной кнопке вне карты мира (срабатывает при отпускании). */
 function uiTap(x: number, y: number): void {
   const ui = renderer.ui;
+  if (__GAME__ && !settings.open && (tapZones(x, y) || uiBusy())) return;
   if (settings.open) {
     if (hit(ui.settingsClose, x, y)) {
       settings.open = false;
@@ -140,7 +163,9 @@ function uiTap(x: number, y: number): void {
   }
   if (cornerTap(x, y)) return;
   if (hit(ui.home, x, y)) {
-    goMap();
+    // в бесконечном забеге «домой» — это «закончить и забрать награду»
+    if (g.level.endless && g.phase === 'play') endRun(g);
+    else goMap();
     return;
   }
   if (g.phase === 'intro') skipIntro(g);
@@ -149,7 +174,12 @@ function uiTap(x: number, y: number): void {
     else if (hit(ui.map, x, y)) leaveLevel();
     else if (hit(ui.replay, x, y)) restart();
   } else if (g.phase === 'lost') {
-    if (hit(ui.revive, x, y)) revive(g);
+    if (hit(ui.revive, x, y)) {
+      // второй шанс: в игре — за рекламу (у премиума сразу), в рекламном демо — просто так
+      const run = g;
+      if (isGame(g)) requestAd(g.save, 'revive', () => revive(run));
+      else revive(g);
+    }
     else if (hit(ui.replay, x, y)) restart();
     else if (hit(ui.map, x, y)) leaveLevel();
   } else if (g.phase === 'cards') {
@@ -164,6 +194,7 @@ function uiTap(x: number, y: number): void {
 /** Тап по карте мира или мастерской. */
 function menuTap(x: number, y: number): void {
   const ui = renderer.ui;
+  if (__GAME__ && tapZones(x, y)) return;
   if (cornerTap(x, y)) return;
   if (__GAME__ && g.panel === 'shop') {
     shopTap(g, ui, x, y);
@@ -259,6 +290,30 @@ window.addEventListener('keydown', (e) => {
 });
 
 loadSettings();
+if (__GAME__) {
+  // карта: показать другой мир (фоном — его уровень)
+  // дзен: бесконечная тропа в биоме самого дальнего открытого мира
+  mapActions.startZen = () => {
+    const done = WORLDS[0].levels.filter((id) => (g.save.stars[id] ?? 0) > 0).length;
+    if (done < ZEN.unlockAfter) {
+      showNotice('Дзен пока закрыт', `Сначала пройди ${ZEN.unlockAfter} уровней первого мира. Просветление не терпит спешки.`);
+      return;
+    }
+    const world = [...WORLDS].reverse().find((w) => worldUnlocked(g.save, w)) ?? WORLDS[0];
+    restart(null, zenLevel(world));
+  };
+  mapActions.showWorld = (i) => {
+    const world = WORLDS[i];
+    if (!world) return;
+    level = frontLevel(g.save, world);
+    goMap();
+    sfx.card();
+  };
+  // начало сессии: счётчик заходов, задания дня, событие недели
+  startSession(g.save);
+  rollQuests(g.save);
+  syncEvent(g.save);
+}
 window.addEventListener('resize', resize);
 window.addEventListener('orientationchange', resize);
 resize();
@@ -287,8 +342,8 @@ function frame(now: number): void {
     if (g.phase === 'intro' && input.anyKey()) skipIntro(g);
     // стрелки/WASD листают карту мира
     if (g.phase === 'menu' && !g.panel && v.y) g.mapScroll += v.y * 700 * dt;
-    // при открытых настройках игра стоит на паузе
-    if (settings.open) acc = 0;
+    // при открытых настройках, панели или служебном окне игра стоит на паузе (карта при этом живёт)
+    if (settings.open || (__GAME__ && uiBusy() && g.phase !== 'menu')) acc = 0;
     while (acc >= CFG.step) {
       update(g, CFG.step);
       acc -= CFG.step;

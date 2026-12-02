@@ -9,6 +9,31 @@ import type { Input } from './input';
 import type { UiRects } from './render/hud';
 import { sfx } from './audio';
 import { WEAPONS, WEAPON_IDS } from './arsenal';
+import { SPECIES } from './content/species';
+import { BIOMES, BOSS_PATTERNS, ENEMY_ROLES } from './content/biomes';
+import { WORLDS, worldUnlocked } from './content/worlds';
+import { LEVELS } from './levels';
+import { listZones } from './ui/kit';
+import { closePanel, openPanel, type PanelId, PANELS } from './ui/panels';
+import { grant, type Reward } from './economy/wallet';
+import { adState } from './economy/ads';
+import { storeState } from './economy/store';
+import { rollQuests } from './economy/quests';
+import { syncEvent } from './economy/events';
+import { shiftClock } from './time';
+import { emit, type GameEvent } from './bus';
+import * as daily from './economy/daily';
+import * as quests from './economy/quests';
+import * as achievements from './economy/achievements';
+import * as events from './economy/events';
+import * as ads from './economy/ads';
+import * as store from './economy/store';
+import * as wallet from './economy/wallet';
+import * as time from './time';
+import * as gear from './economy/gear';
+import { GADGETS } from './content/gadgets';
+import { hasGadgetArt } from './render/gadgets';
+import * as meta from './meta';
 import { weaponRadius, weaponRange } from './entities/weapons';
 
 export interface DevApi {
@@ -66,9 +91,44 @@ export function installDevHook(api: DevApi): void {
     /** Радиус действия оружия в лапах с учётом бонусов. */
     weaponRadius: () => weaponRadius(api.game(), WEAPONS[api.game().hero.weapon]),
     weaponRange: () => weaponRange(api.game(), WEAPONS[api.game().hero.weapon]),
+    /** Панели: открыть, закрыть, зоны нажатия текущего кадра (id и прямоугольник). */
+    openPanel: (id: PanelId) => openPanel(id),
+    closePanel: () => closePanel(),
+    zones: () => listZones(),
+    /** Экономика: выдать награду, сдвинуть часы игры (мс), заставить рекламу «не загружаться». */
+    grant: (r: Reward) => grant(api.game().save, r, 'dev'),
+    shiftClock: (ms: number) => shiftClock(ms),
+    adFail: (on: boolean) => {
+      adState.forceFail = on;
+    },
+    adInstant: (on: boolean) => {
+      adState.instant = on;
+    },
+    adState,
+    storeState,
+    /** Задания дня и событие недели — пересчитать после сдвига часов. */
+    newDay: () => {
+      rollQuests(api.game().save);
+      syncEvent(api.game().save);
+    },
+    emit: (e: GameEvent, n = 1, tag = '') => emit(api.game().save, e, n, tag),
+    /** Модули экономики целиком — для тестов меты. */
+    eco: { daily, quests, achievements, events, ads, store, wallet, time, gear, meta },
+    /** Реестры меты (для test:content): примочки с рисунками и панели; остальные — в модулях eco. */
+    GADGETS,
+    hasGadgetArt,
+    PANELS,
     /** Арсенал: описания оружия (для тестов баланса). */
     WEAPONS,
     WEAPON_IDS,
+    /** Реестры контента (для test:content и ботов по мирам). */
+    SPECIES,
+    BIOMES,
+    ENEMY_ROLES,
+    BOSS_PATTERNS,
+    WORLDS,
+    LEVELS,
+    worldUnlocked,
     /** Расстояние по земле, как в проверках попадания игры. */
     groundDist,
     /** Мировой вектор -> экранный по единой проекции игры (без масштаба камеры). */

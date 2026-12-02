@@ -5,27 +5,14 @@ import type { Stump } from '../entities/enemies';
 import type { Cache } from '../entities/caches';
 import { easeOutBack } from '../util';
 import { groundEllipse, starPath } from './util';
+import { ell, fs, rrect } from './draw';
+import { BIOMES } from '../content/biomes';
 import { WEAPONS } from '../arsenal';
 import { WEAPON_ART, WEAPON_SCALE, drawTrim, drawTrimBack, weaponOutline } from './weapons';
+import { drawGear, type GearPose } from './gadgets';
 
 const OUT = COLORS.outline;
 export const ALLY_LEVEL_COLORS = ['#7ee05a', '#5fd0ff', '#c77dff'];
-
-function fs(ctx: CanvasRenderingContext2D, fill: string): void {
-  ctx.fillStyle = fill;
-  ctx.fill();
-  ctx.stroke();
-}
-
-function ell(ctx: CanvasRenderingContext2D, x: number, y: number, rx: number, ry: number, rot = 0): void {
-  ctx.beginPath();
-  ctx.ellipse(x, y, rx, ry, rot, 0, Math.PI * 2);
-}
-
-function rrect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number): void {
-  ctx.beginPath();
-  ctx.roundRect(x, y, w, h, r);
-}
 
 /** Дульная вспышка. */
 function flash(ctx: CanvasRenderingContext2D, x: number, k: number, color: string, size: number): void {
@@ -85,6 +72,10 @@ export function drawHero(ctx: CanvasRenderingContext2D, h: Hero, x: number, y: n
   ctx.lineWidth = OUTLINE_PX / S;
   ctx.strokeStyle = OUT;
 
+  // Примочки (только в игре — рекламное демо не меняется): спина — до тела, талисман — после тела, голова — вместо каски.
+  const pose: GearPose = { S, time, walk: h.walk, moving: h.moving, bob, face, dead: h.dead };
+  if (__GAME__ && h.gear.back) drawGear(ctx, 'back', h.gear.back, pose);
+
   // лапы
   const st = h.moving ? sw * 3.2 : 0;
   ell(ctx, -5 + st, -1.5, 5, 3.2);
@@ -98,6 +89,8 @@ export function drawHero(ctx: CanvasRenderingContext2D, h: Hero, x: number, y: n
   ell(ctx, 3.5, -14 + bob, 8, 9.5);
   ctx.fillStyle = '#f0d3a0';
   ctx.fill();
+  // талисман на шнурке: голова ниже по слою закроет концы шнурка — он «на шее»
+  if (__GAME__ && h.gear.charm) drawGear(ctx, 'charm', h.gear.charm, pose);
 
   // голова
   const hy = -34 + bob;
@@ -120,15 +113,17 @@ export function drawHero(ctx: CanvasRenderingContext2D, h: Hero, x: number, y: n
   ctx.fillStyle = 'rgba(255,120,110,0.45)';
   ctx.fill();
 
-  // каска
-  ctx.beginPath();
-  ctx.arc(1.5, hy - 4, 13, Math.PI, 0);
-  ctx.closePath();
-  fs(ctx, '#f4c430');
-  ctx.fillStyle = '#d9a21b';
-  ctx.fillRect(0, hy - 16.5, 3.4, 12);
-  rrect(ctx, -13, hy - 5.5, 31, 4.6, 2.2);
-  fs(ctx, '#f4c430');
+  // каска; надетый головной убор рисуется вместо неё (золотая каска — тоже убор)
+  if (!(__GAME__ && h.gear.head && drawGear(ctx, 'head', h.gear.head, pose))) {
+    ctx.beginPath();
+    ctx.arc(1.5, hy - 4, 13, Math.PI, 0);
+    ctx.closePath();
+    fs(ctx, '#f4c430');
+    ctx.fillStyle = '#d9a21b';
+    ctx.fillRect(0, hy - 16.5, 3.4, 12);
+    rrect(ctx, -13, hy - 5.5, 31, 4.6, 2.2);
+    fs(ctx, '#f4c430');
+  }
 
   // щит из коры — настоящий щит в лапе (перк «Щит из коры»), появляется с отскоком
   if (h.shieldUp > 0 && !h.dead) drawBarkShield(ctx, -2, -15 + bob, easeOutBack(h.shieldUp), S, time);
@@ -455,7 +450,7 @@ export function drawChest(ctx: CanvasRenderingContext2D, x: number, y: number, S
   }
 }
 
-/** Пень-бегун. */
+/** Пень-бегун: общая анимация (удар, гибель, шаг) здесь, тело — облик пня из биома уровня (variant — номер биома). */
 export function drawStump(ctx: CanvasRenderingContext2D, st: Stump, x: number, y: number, S: number, dpr: number): void {
   let sx = 1;
   let sy = 1;
@@ -481,83 +476,7 @@ export function drawStump(ctx: CanvasRenderingContext2D, st: Stump, x: number, y
   ctx.fillStyle = 'rgba(20,40,10,0.25)';
   groundEllipse(ctx, 0, 0, 12);
   ctx.fill();
-  if (st.variant === 1) {
-    // грибочек-бегун: ножка с глазами и красная шляпка в крапинку
-    rrect(ctx, -6 + sw * 2.5, -6, 4.5, 7, 2);
-    fs(ctx, '#d8c8a8');
-    rrect(ctx, 2 - sw * 2.5, -6, 4.5, 7, 2);
-    fs(ctx, '#d8c8a8');
-    const bob = -Math.abs(sw) * 1.5;
-    rrect(ctx, -8, -24 + bob, 16, 20, 6);
-    fs(ctx, '#f1e6cf');
-    for (const ex of [-3.5, 3.5]) {
-      ell(ctx, ex + 1.5, -15 + bob, 2.6, 3);
-      fs(ctx, '#ffffff');
-      ell(ctx, ex + 2.3, -14.5 + bob, 1.3, 1.5);
-      ctx.fillStyle = '#111';
-      ctx.fill();
-    }
-    ctx.beginPath();
-    ctx.moveTo(-14, -22 + bob);
-    ctx.bezierCurveTo(-14, -42 + bob, 14, -42 + bob, 14, -22 + bob);
-    ctx.quadraticCurveTo(0, -19 + bob, -14, -22 + bob);
-    ctx.closePath();
-    fs(ctx, '#e8463a');
-    ctx.fillStyle = '#fff8ee';
-    for (const [x, y, r] of [
-      [-6, -30, 2.4],
-      [4, -34, 2.8],
-      [8, -26, 1.8],
-    ]) {
-      ell(ctx, x, y + bob, r, r * 0.75);
-      ctx.fill();
-    }
-    return;
-  }
-  // ножки
-  rrect(ctx, -7 + sw * 2.5, -7, 5, 8, 2);
-  fs(ctx, '#5b3a22');
-  rrect(ctx, 2 - sw * 2.5, -7, 5, 8, 2);
-  fs(ctx, '#5b3a22');
-  const bob = -Math.abs(sw) * 1.5;
-  // тело-пень
-  rrect(ctx, -11, -30 + bob, 22, 25, 4);
-  fs(ctx, '#a8743f');
-  ctx.fillStyle = 'rgba(0,0,0,0.18)';
-  ctx.fillRect(3, -28 + bob, 7, 22);
-  ell(ctx, 0, -30 + bob, 11, 4.4);
-  fs(ctx, '#d8b07a');
-  ctx.beginPath();
-  ctx.ellipse(0, -30 + bob, 6, 2.3, 0, 0, Math.PI * 2);
-  ctx.lineWidth = 1;
-  ctx.strokeStyle = '#a8743f';
-  ctx.stroke();
-  ctx.lineWidth = OUTLINE_PX / k;
-  ctx.strokeStyle = OUT;
-  // росток
-  ctx.beginPath();
-  ctx.moveTo(2, -33 + bob);
-  ctx.quadraticCurveTo(4, -40 + bob, 9, -41 + bob);
-  ctx.quadraticCurveTo(6, -36 + bob, 2, -33 + bob);
-  fs(ctx, '#7ee05a');
-  // глаза
-  for (const ex of [-4.5, 4.5]) {
-    ell(ctx, ex + 2, -19 + bob, 3.2, 3.6);
-    fs(ctx, '#ffffff');
-    ell(ctx, ex + 3, -18.5 + bob, 1.5, 1.7);
-    ctx.fillStyle = '#111';
-    ctx.fill();
-  }
-  ctx.beginPath();
-  ctx.moveTo(-5, -25 + bob);
-  ctx.lineTo(1, -22.5 + bob);
-  ctx.moveTo(11, -25 + bob);
-  ctx.lineTo(5, -22.5 + bob);
-  ctx.stroke();
-  ctx.beginPath();
-  ctx.moveTo(-1, -12 + bob);
-  ctx.quadraticCurveTo(3, -14 + bob, 7, -12 + bob);
-  ctx.stroke();
+  BIOMES[st.variant].stump.draw(ctx, OUTLINE_PX / k, sw, -Math.abs(sw) * 1.5);
 }
 
 /** Тайник: ящик со светящимся «?». */

@@ -1,5 +1,5 @@
-// Тест игры (мир 1 «Верда», 15 уровней + мета): ввод (карточки, «Ещё шанс», карта, мастерская,
-// «Дальше»), звуки, прохождение всех уровней ботами, скриншоты.
+// Тест игры (все миры из реестра + мета): ввод (карточки, «Ещё шанс», карта, мастерская,
+// «Дальше»), звуки, прохождение всех уровней всех миров ботами, скриншоты.
 // Запуск: npm run test:proto   (нужен playwright)
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
@@ -13,7 +13,6 @@ const file = path.join(root, 'dist-test', 'index.html');
 const outDir = path.join(root, 'tests', 'out');
 fs.mkdirSync(outDir, { recursive: true });
 const botSrc = fs.readFileSync(path.join(root, 'tests', 'protobot.js'), 'utf8');
-const LEVELS = Array.from({ length: 15 }, (_, i) => `w1-${i + 1}`);
 const QUICK = process.env.QUICK === '1';
 
 async function open(browser, query, dsf = 1) {
@@ -41,8 +40,8 @@ const tap = async (page, sel) => {
 };
 
 /**
- * Сохранение «как у игрока к уровню n»: уровень бобра и покупки в мастерской,
- * которые обычно накоплены к этому месту мира. Без него — чистый старт.
+ * Сохранение «как у игрока к уровню n» (n — сквозной номер: мир 2 — это 16…30): уровень бобра и покупки
+ * в мастерской, которые обычно накоплены к этому месту. metaFor(1) — чистый старт.
  */
 const metaFor = (n) => ({
   coins: 0,
@@ -127,7 +126,10 @@ console.log('Ввод на уровне');
     g.wall.u = g.hero.u + 30;
   });
   await page.waitForFunction(() => window.__game.ui().revive !== null, null, { timeout: 5000 });
+  // второй шанс — за рекламу: тестовая реклама «досматривается» мгновенно
+  await page.evaluate(() => window.__game.adInstant(true));
   await tap(page, () => window.__game.ui().revive);
+  await page.waitForTimeout(250);
   const after = await page.evaluate(() => ({ phase: window.__game.g.phase, hp: window.__game.g.hero.hp, gap: window.__game.g.hero.u - window.__game.g.wall.u }));
   check('«Ещё шанс» возвращает в игру', after.phase === 'play' && after.hp > 50 && after.gap >= 400, `hp=${Math.round(after.hp)} gap=${Math.round(after.gap)}`);
   check('нет ошибок в консоли', errors.length === 0, errors.join(' | '));
@@ -168,8 +170,14 @@ console.log('Карта мира и мастерская');
   const a3 = await sv();
   check('арсенал: «Взять» меняет оружие в лапах', a3.w === 'cone');
   await tap(page, () => window.__game.ui().shopWeapons.find((w) => w.id === 'eraser').r);
-  const locked = await page.evaluate(() => window.__game.ui().shopActs.length);
-  check('арсенал: оружие не по уровню бобра открыть нельзя', locked === 0);
+  // не по уровню: за монеты не открыть, досрочно — только за янтарь; янтаря нет — кнопка ведёт в лавку
+  const locked = await page.evaluate(() => window.__game.ui().shopActs.map((a) => a.act));
+  await tap(page, () => window.__game.ui().shopActs.find((a) => a.act === 'store')?.r);
+  const a4 = await sv();
+  const inStore = await page.evaluate(() => window.__game.zones().some((z) => z.id === 'store.buy.amber_s'));
+  check('арсенал: оружие не по уровню за монеты не открыть, без янтаря кнопка ведёт в лавку', locked.join() === 'store' && a4.wlv.eraser === 0 && a4.c === a3.c && inStore, locked.join());
+  await page.evaluate(() => window.__game.closePanel());
+  await page.waitForTimeout(150);
   await page.screenshot({ path: path.join(outDir, 'm1-arsenal.png') });
   await tap(page, () => window.__game.ui().shopWeapons.find((w) => w.id === 'acorn').r);
   await tap(page, () => window.__game.ui().shopActs.find((a) => a.act === 'equip')?.r);
@@ -388,32 +396,38 @@ const runBot = async (page, level, profile, seed, meta, shots = null) => {
   });
 };
 
-console.log('Мир 1: все 15 уровней');
+// «С прокачкой» — сохранение, ожидаемое к этому уровню; «без прокачки» — то, с чем игрок входит в мир
+// (для первого мира — чистый старт). Критерии одни для всех миров.
 {
   const { page, errors } = await open(browser, '?level=w1-1');
+  const worlds = await page.evaluate(() => window.__game.WORLDS.map((w) => ({ id: w.id, number: w.number, name: w.name, first: w.first, levels: w.levels.slice() })));
   const SEEDS = QUICK ? [20261201] : [20261201, 7, 42];
-  let skilledNoMeta = 0;
-  let careless = 0;
-  let runs = 0;
-  for (const [i, id] of LEVELS.entries()) {
-    const n = i + 1;
-    let wMeta = 0;
-    let wNo = 0;
-    let wCare = 0;
-    for (const seed of SEEDS) {
-      if ((await runBot(page, id, 'skilled', seed, metaFor(n))).win) wMeta++;
-      if ((await runBot(page, id, 'skilled', seed, null)).win) wNo++;
-      if ((await runBot(page, id, 'careless', seed, null)).win) wCare++;
+  for (const w of worlds) {
+    console.log(`Мир ${w.number} «${w.name}»: все ${w.levels.length} уровней`);
+    const entry = metaFor(w.first);
+    let skilledNoMeta = 0;
+    let careless = 0;
+    let runs = 0;
+    for (const [i, id] of w.levels.entries()) {
+      const n = w.first + i;
+      let wMeta = 0;
+      let wNo = 0;
+      let wCare = 0;
+      for (const seed of SEEDS) {
+        if ((await runBot(page, id, 'skilled', seed, metaFor(n))).win) wMeta++;
+        if ((await runBot(page, id, 'skilled', seed, entry)).win) wNo++;
+        if ((await runBot(page, id, 'careless', seed, entry)).win) wCare++;
+      }
+      skilledNoMeta += wNo;
+      careless += wCare;
+      runs += SEEDS.length;
+      const ok = wMeta >= Math.ceil(SEEDS.length * 0.66);
+      console.log(`  ${ok ? '✓' : '✗'} ${id.padEnd(6)} аккуратный с прокачкой ${wMeta}/${SEEDS.length} · без прокачки ${wNo}/${SEEDS.length} · беспечный ${wCare}/${SEEDS.length}`);
+      results.push(ok);
     }
-    skilledNoMeta += wNo;
-    careless += wCare;
-    runs += SEEDS.length;
-    const ok = wMeta >= Math.ceil(SEEDS.length * 0.66);
-    console.log(`  ${ok ? '✓' : '✗'} ${id.padEnd(6)} аккуратный с прокачкой ${wMeta}/${SEEDS.length} · без прокачки ${wNo}/${SEEDS.length} · беспечный ${wCare}/${SEEDS.length}`);
-    results.push(ok);
+    check(`мир ${w.number}: без прокачки аккуратный проходит большинство уровней (≥70%)`, skilledNoMeta >= 0.7 * runs, `${skilledNoMeta}/${runs}`);
+    check(`мир ${w.number}: умение решает — беспечный без прокачки выигрывает заметно реже`, careless <= skilledNoMeta * 0.5, `${careless}/${runs} против ${skilledNoMeta}/${runs}`);
   }
-  check('без прокачки аккуратный проходит большинство уровней (≥70%)', skilledNoMeta >= 0.7 * runs, `${skilledNoMeta}/${runs}`);
-  check('умение решает: беспечный без прокачки выигрывает заметно реже', careless <= skilledNoMeta * 0.5, `${careless}/${runs} против ${skilledNoMeta}/${runs}`);
   check('нет ошибок в консоли', errors.length === 0, errors.join(' | '));
   await page.close();
 }
@@ -473,6 +487,12 @@ console.log('Скриншоты');
   await page.evaluate(() => window.__game.closeInfo());
   console.log('    скриншот: tests/out/p7-mines.png, p10-mines-info.png');
   await runBot(page, 'w1-15', 'skilled', 20261201, metaFor(15), { boss: 'p8-boss', won: 'p5-win' });
+  // босс последнего мира из реестра
+  const lastBoss = await page.evaluate(() => {
+    const w = window.__game.WORLDS[window.__game.WORLDS.length - 1];
+    return { id: w.levels[w.levels.length - 1], n: w.first + w.levels.length - 1 };
+  });
+  await runBot(page, lastBoss.id, 'skilled', 20261201, metaFor(lastBoss.n), { boss: 'p11-boss-last' });
   check('нет ошибок в консоли', errors.length === 0, errors.join(' | '));
   await page.close();
 }

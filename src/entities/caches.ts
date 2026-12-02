@@ -1,5 +1,6 @@
 // Тайники в чаще: к ним надо прорубиться, внутри — выбор из трёх перков.
 import type { Game } from '../state';
+import { emit } from '../bus';
 import type { LevelDef } from '../levels';
 import { openChoice, rollCacheCards } from './perks';
 import { spawnRing, spawnSparks, P_STAR } from './effects';
@@ -26,6 +27,7 @@ export function updateCaches(g: Game, dt: number): void {
     if (d < 260) g.tipQueue.push('cache');
     if (d < 34) {
       c.opened = true;
+      emit(g.save, 'cache');
       spawnRing(g, c.u, c.v, 10, 90, 0.45, '#ffe14a', 6);
       spawnSparks(g, c.u, c.v, 16, 16, ['#ffe14a', '#ffffff'], 220, P_STAR);
       openChoice(g, rollCacheCards(g), 'cache', -1);

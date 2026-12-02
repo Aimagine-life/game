@@ -1,6 +1,7 @@
 import { CFG } from '../config';
 import type { Game } from '../state';
 import type { LevelDef } from '../levels';
+import type { GadgetSlot } from '../content/gadgets';
 import { WEAPONS, weaponCd, type WeaponId } from '../arsenal';
 import { clamp } from '../util';
 import { scrX, scrY, wldU, wldV } from '../proj';
@@ -48,6 +49,8 @@ export interface Hero {
   shieldUp: number;
   dead: boolean;
   deadT: number;
+  /** надетые примочки по слотам (id из src/content/gadgets.ts); движок их только хранит — рисует drawHero */
+  gear: Record<GadgetSlot, string | null>;
 }
 
 export function createHero(level: LevelDef, weapon: WeaponId = 'cone', trim = 0): Hero {
@@ -79,6 +82,7 @@ export function createHero(level: LevelDef, weapon: WeaponId = 'cone', trim = 0)
     shieldUp: 0,
     dead: false,
     deadT: 0,
+    gear: { head: null, back: null, charm: null },
   };
 }
 
@@ -211,6 +215,8 @@ export function updateHero(g: Game, dt: number): void {
   h.calm += dt;
   if (h.dead) h.deadT += dt;
   if (hasHp(g) && !h.dead && g.perks.regen > 0 && h.calm > P.regenDelay) healHero(g, P.regen * g.perks.regen * dt);
+  // примочка с лечением (bonus.regen) работает всегда, без паузы после урона
+  if (hasHp(g) && !h.dead && g.bonus.regen > 0) healHero(g, g.bonus.regen * dt);
 
   // Автострельба по ближайшему живому дереву.
   const weapon = WEAPONS[h.weapon];

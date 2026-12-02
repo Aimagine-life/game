@@ -1,0 +1,90 @@
+// Режимы игры помимо кампании. Режим — это способ собрать уровень и правило, чем кончается забег.
+// Движок про режимы не знает: всё отличие лежит в полях уровня (LevelDef), которые он и так читает.
+import type { LevelDef, ZoneDef } from '../levels';
+import type { WorldDef } from './worlds';
+
+/**
+ * Дзен: бесконечная тропа без врагов и Поросли. Идёшь, рубишь, копишь, выбираешь бонусы на станциях.
+ * Лес понемногу крепчает; забег кончается, когда игрок сам уходит домой. Награда — за пройденные метры.
+ */
+export const ZEN = {
+  /** длина тропы, юниты: её хватает на час с лишним, дальше тропа кончается «краем света» */
+  length: 80000,
+  /** длина одного участка (зоны) */
+  zone: 900,
+  /** юнитов в одном метре (для счёта и наград) */
+  unitsPerMeter: 5,
+  /** монет за метр */
+  coinsPerMeter: 0.22,
+  /** первые три участка крепчают как в кампании (под ступени оружия), дальше — во столько раз за участок */
+  hpTiers: [
+    [45, 80],
+    [700, 1200],
+    [6500, 11000],
+    [42000, 70000],
+  ] as [number, number][],
+  hpGrowth: 1.18,
+  /** купюры с дерева: по участкам первых ступеней и рост дальше */
+  rewardTiers: [100, 200, 300, 420],
+  rewardGrowth: 1.14,
+  /** станция в начале каждого участка стоит столько деревьев этого участка */
+  stationTrees: 9,
+  /** тайник — каждые столько участков */
+  cacheEvery: 3,
+  /** дзен открывается после стольких пройденных уровней первого мира */
+  unlockAfter: 5,
+} as const;
+
+/** Пройденные метры по координате вдоль тропы. */
+export function zenMeters(level: LevelDef, u: number): number {
+  return Math.max(0, Math.floor((u - level.start.u) / ZEN.unitsPerMeter));
+}
+
+/** Собрать уровень дзена в биоме выбранного мира. */
+export function zenLevel(world: WorldDef): LevelDef {
+  const L = ZEN.length;
+  const zones: ZoneDef[] = [];
+  const stations: LevelDef['stations'] = [];
+  const caches: LevelDef['caches'] = [];
+  const zw = world.biome.zoneSpecies;
+  const n = Math.floor((L - 400) / ZEN.zone);
+  for (let i = 0; i < n; i++) {
+    const tier = Math.min(i, ZEN.hpTiers.length - 1);
+    const grow = Math.pow(ZEN.hpGrowth, i - tier);
+    const [a, b] = ZEN.hpTiers[tier];
+    const reward = Math.round(ZEN.rewardTiers[tier] * Math.pow(ZEN.rewardGrowth, i - tier));
+    const from = i * ZEN.zone;
+    zones.push({ from, hp: [Math.round(a * grow), Math.round(b * grow)], reward, species: zw[Math.min(i, zw.length - 1)] });
+    // станция в начале участка: первая — на середине первого, чтобы успеть накопить
+    stations.push({ u: i === 0 ? Math.round(ZEN.zone * 0.5) : from, price: Math.round((reward * ZEN.stationTrees) / 50) * 50 });
+    if (i % ZEN.cacheEvery === 1) caches.push([from + Math.round(ZEN.zone * 0.55), i % 2 ? 112 : -112]);
+  }
+  return {
+    id: 'zen',
+    world: world.id,
+    number: 0,
+    name: 'Дзен',
+    biome: world.biome,
+    coins: 0,
+    subtitle: 'Ни врагов, ни Поросли. Только ты, лес и купюры.',
+    length: L,
+    start: { u: 40, v: 0 },
+    zones,
+    trees: {
+      countMin: Math.round((L - 170) * 0.056),
+      countMax: Math.round((L - 170) * 0.06),
+      emptyUntil: 170,
+      upperOnlyUntil: 0,
+      enemyFrom: L,
+      stationClearing: 118,
+    },
+    stations,
+    stationMode: 'cards',
+    chest: { u: L - 170, v: 0, price: 0 },
+    caches,
+    heroHp: 100,
+    threat: 1,
+    wall: null,
+    endless: { unitsPerMeter: ZEN.unitsPerMeter, coinsPerMeter: ZEN.coinsPerMeter },
+  };
+}

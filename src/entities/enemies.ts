@@ -1,4 +1,5 @@
-// Угрозы прототипа: шишкомёты, корнеломы, дупла с пнями-бегунами.
+// Четыре поведения врагов: стрелок, корнелом, дупло с пнями-бегунами, взрывник. Облик и названия — из биома уровня,
+// урон умножается на угрозу уровня (level.threat).
 // Все атаки телеграфируются красным кругом на земле.
 import { CFG } from '../config';
 import type { Game } from '../state';
@@ -99,7 +100,7 @@ export function spawnStumpAt(g: Game, u: number, v: number, z: number, src: Tree
     frozenT: 0,
     stunT: 0,
   };
-  st.variant = g.level.biome.index;
+  st.variant = g.level.biome.index; // облик пня — из биома уровня
   g.stumps.push(st);
   spawnSmoke(g, st.u, st.v, 10, 9);
 }
@@ -115,8 +116,8 @@ export function boomerExplode(g: Game, t: Tree): void {
   for (const o of g.stumps) if (near(o)) damageTree(g, o, Math.round(dmg), false, '#ffb347');
   if (g.boss && g.boss.state === ALIVE && groundDist(g.boss.u - t.u, g.boss.v - t.v) < R + 60) damageTree(g, g.boss, Math.round(dmg), false, '#ffb347');
   const h = g.hero;
-  if (groundDist(h.u - t.u, h.v - t.v) < R + CFG.hero.radius * 0.5) damageHero(g, B.heroDmg[t.zone] ?? 14, t.u, t.v, 'boom');
-  spawnSparks(g, t.u, t.v, 20, 14, ['#e6f28a', '#ffd23f', '#ffffff'], 240);
+  if (groundDist(h.u - t.u, h.v - t.v) < R + CFG.hero.radius * 0.5) damageHero(g, (B.heroDmg[t.zone] ?? 14) * g.level.threat, t.u, t.v, 'boom');
+  spawnSparks(g, t.u, t.v, 20, 14, g.level.biome.fx.boomSparks, 240);
   for (let i = 0; i < 5; i++) spawnSmoke(g, t.u + rr(g.fx, -24, 24), t.v + rr(g.fx, -24, 24), rr(g.fx, 8, 30), rr(g.fx, 10, 16));
   g.shake = Math.max(g.shake, 0.18);
   sfx.explosion();
@@ -152,7 +153,7 @@ export function updateEnemies(g: Game, dt: number): void {
             t: 0,
             dur: E.shooter.flight,
             r: E.shooter.radius,
-            dmg: E.shooter.dmg[z],
+            dmg: E.shooter.dmg[z] * g.level.threat,
             rot: g.fx() * 6,
           });
         }
@@ -168,7 +169,7 @@ export function updateEnemies(g: Game, dt: number): void {
     } else if (t.kind === K_SLAMMER && d < E.slammer.trigger) {
       t.wind = E.slammer.windup;
       t.atkT = E.slammer.cd + E.slammer.windup;
-      g.slams.push({ u: t.u, v: t.v, t: 0, dur: E.slammer.windup, r: E.slammer.radius, dmg: E.slammer.dmg[z], tree: t });
+      g.slams.push({ u: t.u, v: t.v, t: 0, dur: E.slammer.windup, r: E.slammer.radius, dmg: E.slammer.dmg[z] * g.level.threat, tree: t });
       g.tipQueue.push('slammer');
     } else if (t.kind === K_SPAWNER && d < E.spawner.range) {
       let alive = 0;
@@ -189,7 +190,7 @@ export function updateEnemies(g: Game, dt: number): void {
     c.rot += dt * 9;
     if (c.t >= c.dur) {
       if (groundDist(h.u - c.u1, h.v - c.v1) < c.r + CFG.hero.radius * 0.5) damageHero(g, c.dmg, c.u1, c.v1, 'cone');
-      spawnSparks(g, c.u1, c.v1, 4, 7, ['#8a5a33', '#c08a4a', '#5a3a20'], 150);
+      spawnSparks(g, c.u1, c.v1, 4, 7, g.level.biome.fx.coneSparks, 150);
       sfx.thud();
       continue;
     }
@@ -207,7 +208,7 @@ export function updateEnemies(g: Game, dt: number): void {
       if (groundDist(h.u - s.u, h.v - s.v) < s.r + CFG.hero.radius * 0.5) damageHero(g, s.dmg, s.u, s.v, 'slam');
       for (let k = 0; k < 10; k++) {
         const a = (k / 10) * Math.PI * 2;
-        spawnSparks(g, s.u + Math.cos(a) * s.r * 0.75, s.v + Math.sin(a) * s.r * 0.75, 2, 1, ['#6b4426', '#8a5a33'], 90);
+        spawnSparks(g, s.u + Math.cos(a) * s.r * 0.75, s.v + Math.sin(a) * s.r * 0.75, 2, 1, g.level.biome.fx.slamSparks, 90);
       }
       g.shake = Math.max(g.shake, 0.12);
       sfx.slam();
@@ -241,7 +242,7 @@ export function updateEnemies(g: Game, dt: number): void {
       if (sp > 0) s.walk += dt * 14;
       s.face = du >= 0 ? 1 : -1;
       if (d < SR + CFG.hero.radius + 3 && s.hitCd <= 0 && active && s.stunT <= 0) {
-        damageHero(g, CFG.enemies.spawner.dmg[s.zone], s.u, s.v, 'stump');
+        damageHero(g, CFG.enemies.spawner.dmg[s.zone] * g.level.threat, s.u, s.v, 'stump');
         s.hitCd = 0.9;
         s.vu = (-du / d) * 260;
         s.vv = (-dv / d) * 260;

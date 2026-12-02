@@ -1,3 +1,4 @@
+import { emit } from '../bus';
 import { CFG } from '../config';
 import type { Game } from '../state';
 import { rr } from '../rng';
@@ -72,13 +73,14 @@ export function updateBills(g: Game, dt: number): void {
         b.rot = Math.round(b.rot / Math.PI) * Math.PI + (b.vrot > 0 ? 0.25 : -0.25);
       }
     } else if (b.state === B_REST) {
-      b.t -= dt;
+      // примочка-«пылесос» (bonus.magnet): купюры срываются с места раньше и летят быстрее
+      b.t -= dt * g.bonus.magnet;
       if (b.t <= 0) {
         b.state = B_MAGNET;
         b.speed = M.magnetStart;
       }
     } else {
-      b.speed = Math.min(M.magnetMax, b.speed + M.magnetAccel * dt);
+      b.speed = Math.min(M.magnetMax * g.bonus.magnet, b.speed + M.magnetAccel * g.bonus.magnet * dt);
       const du = h.u - b.u;
       const dv = h.v - b.v;
       const dz = 18 - b.z;
@@ -87,6 +89,7 @@ export function updateBills(g: Game, dt: number): void {
       if (d <= M.pickup || step >= d) {
         g.money += b.value;
         g.earned += b.value;
+        if (g.level.heroHp !== null) emit(g.save, 'bills', b.value);
         g.moneyPop = 1;
         sfx.pickup();
         keep = false;

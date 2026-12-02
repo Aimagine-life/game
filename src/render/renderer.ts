@@ -12,6 +12,8 @@ import { GroundCache } from './ground';
 import { drawWeaponAir, drawWeaponGround } from './weaponfx';
 import { drawSettings } from './settingsPanel';
 import { settings } from '../settings';
+import { resetZones } from '../ui/kit';
+import { drawPanels } from '../ui/panels';
 import { SpriteBank, drawBill } from './sprites';
 import { drawAlly, drawCache, drawChest, drawHero, drawStump } from './characters';
 import { allyLocal, perkLocal, weaponLocal, weaponSpan } from './icons';
@@ -340,13 +342,17 @@ export class Renderer {
     cam.v = cv0;
 
     // --- HUD ---
+    if (__GAME__) resetZones();
     drawHud(ctx, g, input, this.ui, this.bank, dpr);
+    // панели и служебные окна (реклама, покупка, «получено») — поверх всего, кроме настроек
+    if (__GAME__) drawPanels({ ctx, W, H, dpr, t: performance.now() / 1000 }, g);
     if (settings.open) drawSettings(ctx, this.ui, W, H, dpr);
   }
 
   private drawBoss(g: Game, x: number, y: number, S: number, dpr: number, time: number): void {
     const b = g.boss!;
-    const sp = this.bank.boss;
+    const sp = this.bank.boss[b.variant];
+    const E = g.level.biome.boss.eyes;
     let sx = 1;
     let sy = 1;
     if (b.hitT > 0) {
@@ -375,9 +381,9 @@ export class Renderer {
     // глаза: жёлтые, в ярости красные; мигают при рыке
     const col = b.enraged ? '#ff3b30' : '#ffd23f';
     const pulse = 0.75 + 0.25 * Math.sin(time * (b.enraged ? 14 : 5));
-    for (const ex of [-19, 19]) {
+    for (const sx of [-1, 1]) {
       ctx.beginPath();
-      ctx.ellipse(ex * S, -96 * S, 9 * S * pulse, 5.5 * S, (ex > 0 ? 1 : -1) * 0.25, 0, Math.PI * 2);
+      ctx.ellipse(sx * E.x * S, E.y * S, E.rx * S * pulse, E.ry * S, sx * E.tilt, 0, Math.PI * 2);
       ctx.fillStyle = col;
       ctx.fill();
     }
@@ -625,7 +631,7 @@ export class Renderer {
       const b = g.boss;
       const R = (g.level.boss?.arena ?? 200) * 0.8 * S;
       ellipse(cam.sx(b.u, b.v), cam.sy(b.u, b.v), R);
-      ctx.fillStyle = 'rgba(60,30,80,0.22)';
+      ctx.fillStyle = g.level.biome.boss.arena;
       ctx.fill();
     }
     // бум-гриб с подожжённым запалом: оранжевая зона взрыва
@@ -655,7 +661,7 @@ export class Renderer {
         ctx.lineTo(...at(a - 0.05, L));
       }
       ctx.lineWidth = 3;
-      ctx.strokeStyle = g.level.biome.index === 1 ? '#b79cf0' : '#5a3a20';
+      ctx.strokeStyle = g.level.biome.fx.crack;
       ctx.stroke();
     }
     // место падения шишки и её тень
@@ -757,49 +763,15 @@ export class Renderer {
       ctx.translate(x, y);
       ctx.rotate(c.rot);
       ctx.scale(S, S);
-      if (g.level.biome.index === 1) {
-        // споровый шарик
-        ctx.beginPath();
-        ctx.arc(0, 0, 8, 0, Math.PI * 2);
-        ctx.fillStyle = '#9a5ad8';
-        ctx.fill();
-        ctx.lineWidth = OUTLINE_PX / S;
-        ctx.strokeStyle = COLORS.outline;
-        ctx.stroke();
-        ctx.fillStyle = '#e0c8ff';
-        for (const [x, y] of [
-          [-3, -3],
-          [3, 1],
-          [-1, 4],
-        ]) {
-          ctx.beginPath();
-          ctx.arc(x, y, 1.6, 0, Math.PI * 2);
-          ctx.fill();
-        }
-        ctx.restore();
-        continue;
-      }
-      ctx.beginPath();
-      ctx.ellipse(0, 0, 6, 9, 0, 0, Math.PI * 2);
-      ctx.fillStyle = '#8a5a33';
-      ctx.fill();
-      ctx.lineWidth = OUTLINE_PX / S;
-      ctx.strokeStyle = COLORS.outline;
-      ctx.stroke();
-      ctx.beginPath();
-      ctx.moveTo(-5, -3);
-      ctx.lineTo(5, 1);
-      ctx.moveTo(-5, 3);
-      ctx.lineTo(5, -3);
-      ctx.lineWidth = 1.4;
-      ctx.strokeStyle = '#5a3a20';
-      ctx.stroke();
+      // снаряд стрелка (шишка, плевок) — рисунок из биома
+      g.level.biome.fx.drawCone(ctx, OUTLINE_PX / S);
       ctx.restore();
     }
   }
 
   private drawTree(t: Tree, x: number, y: number, S: number, dpr: number): void {
-    const sp = t.kind !== K_NORMAL ? (this.bank.enemy[t.kind][t.variant] ?? this.bank.enemy[t.kind][0]) : this.bank.trees[t.species][t.variant];
+    // у врага variant — номер биома, у обычного дерева — цветовой вариант вида
+    const sp = t.kind !== K_NORMAL ? this.bank.enemy[t.kind][t.variant] : this.bank.trees[t.species][t.variant];
     let sx = t.scale;
     let sy = t.scale;
     if (t.wind > 0) {

@@ -14,9 +14,11 @@
     "test:bot": "vite build --mode test && node tests/bot.mjs",
     "test:proto": "vite build --mode test && node tests/proto.mjs",
     "test:music": "node tests/music.mjs",
+    "test:meta": "vite build --mode test && node tests/meta.mjs",
     "test:smoke": "npm run build && npm run build:proto && node tests/smoke.mjs",
     "test:weapons": "vite build --mode test && node tests/weapons.mjs",
-    "test": "vite build --mode test && node tests/bot.mjs && node tests/proto.mjs && node tests/weapons.mjs",
+    "test:content": "vite build --mode test && node tests/content.mjs",
+    "test": "vite build --mode test && node tests/content.mjs && node tests/bot.mjs && node tests/proto.mjs && node tests/weapons.mjs",
     "check:dist": "node tests/check-dist.mjs"
   },
   "devDependencies": {
