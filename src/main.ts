@@ -9,6 +9,7 @@ import { choose } from './entities/perks';
 import { castWave, WAVE_KINDS } from './entities/waves';
 import { loadSave, unlocked } from './meta';
 import { shopTap, openShop } from './render/shop';
+import { startSplash } from './render/splash';
 import { tapZones } from './ui/kit';
 import { requestAd, setAdProvider } from './economy/ads';
 import { yandexAds } from './economy/yandexAds';
@@ -312,6 +313,8 @@ if (__GAME__) {
   // начало сессии: счётчик заходов, задания дня, событие недели
   startSession(g.save);
   syncMeta(g.save);
+  // экран загрузки — при запуске приложения; в тестовой сборке и на dev-сервере только по ?splash
+  if (MENU && (!__DEV_HOOK__ || params.has('splash'))) startSplash();
 }
 window.addEventListener('resize', resize);
 window.addEventListener('orientationchange', resize);

@@ -15,6 +15,7 @@ import type { Game } from '../state';
 import { hold } from './fx';
 import { blockZones, type Frame } from './kit';
 import { DIM, win } from './window';
+import { splashBusy } from '../render/splash';
 import { drawDaily } from './panels/daily';
 import { drawEvent } from './panels/event';
 import { drawOverlays } from './panels/overlays';
@@ -89,7 +90,7 @@ export function showNotice(title: string, text: string): void {
 
 /** Открыта панель или служебное окно: карта и бой под ними нажатий не получают. */
 export function uiBusy(): boolean {
-  return open !== null || rewardQueue.length > 0 || noticeQueue.length > 0 || adState.phase !== 'idle' || storeState.pending !== null;
+  return splashBusy() || open !== null || rewardQueue.length > 0 || noticeQueue.length > 0 || adState.phase !== 'idle' || storeState.pending !== null;
 }
 
 /** Нарисовать открытую панель и служебные окна поверх. Вызывается после остального интерфейса. */
