@@ -137,6 +137,19 @@ console.log('Реклама за награду');
   const early = await page.evaluate(() => ({ rewarded: window.__r, phase: window.__game.adState.phase, reason: window.__game.adState.reason }));
   check('реклама закрыта раньше времени — награды нет, игроку сказано почему', showing === 'showing' && closedOk && !early.rewarded && early.phase === 'failed' && early.reason === 'closed', JSON.stringify(early));
   await tapZone(page, 'adfail.ok');
+  // загруженный ролик не показался (так бывает у настоящего SDK): это «не загрузилась», а не «закрыл сам»
+  const noShow = await page.evaluate(() => {
+    const ads = window.__game.eco.ads;
+    let r = false;
+    ads.setAdProvider({ name: 'stub', ready: () => true, show: (done) => done(false, true) });
+    ads.requestAd(window.__game.g.save, 'double', () => {
+      r = true;
+    });
+    ads.setAdProvider(ads.mockAds);
+    return { r, phase: window.__game.adState.phase, reason: window.__game.adState.reason };
+  });
+  check('ролик не показался — награды нет, окно «не загрузилась»', !noShow.r && noShow.phase === 'failed' && noShow.reason === 'unavailable', JSON.stringify(noShow));
+  await tapZone(page, 'adfail.ok');
   // лимит в сутки и пауза
   const lim = await page.evaluate(async () => {
     const G = window.__game;

@@ -22,8 +22,18 @@ android {
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    buildFeatures {
+        buildConfig = true
+    }
     buildTypes {
+        // Блок рекламы за награду. Отладка — демо-блок Яндекса (тестовые ролики, денег нет).
+        // Релиз — настоящий блок из кабинета партнёра: gradlew assembleRelease -PyandexRewardedId=R-M-XXXXXX-Y
+        // (или строка yandexRewardedId=… в ~/.gradle/gradle.properties). Не задан — реклама в релизе не грузится.
+        debug {
+            buildConfigField "String", "YANDEX_REWARDED_ID", '"demo-rewarded-yandex"'
+        }
         release {
+            buildConfigField "String", "YANDEX_REWARDED_ID", "\"${findProperty('yandexRewardedId') ?: ''}\""
             minifyEnabled true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }
@@ -36,6 +46,7 @@ dependencies {
     implementation "androidx.coordinatorlayout:coordinatorlayout:$androidxCoordinatorLayoutVersion"
     implementation "androidx.core:core-splashscreen:$coreSplashScreenVersion"
     implementation project(':capacitor-android')
+    implementation 'com.yandex.android:mobileads:8.7.0'
     testImplementation "junit:junit:$junitVersion"
     androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
     androidTestImplementation "androidx.test.espresso:espresso-core:$androidxEspressoCoreVersion"

@@ -11,6 +11,8 @@ public class MainActivity extends BridgeActivity {
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        // свои плагины регистрируются до super.onCreate: там создаётся мост к WebView
+        registerPlugin(YandexAdsPlugin.class);
         super.onCreate(savedInstanceState);
         EdgeToEdge.enable(this);
         // Панели прячет плагин SystemBars (capacitor.config.json: hidden). Здесь только поведение: свайп от края показывает их ненадолго.

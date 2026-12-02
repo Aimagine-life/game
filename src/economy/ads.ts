@@ -37,8 +37,8 @@ export interface AdProvider {
   name: string;
   /** реклама загружена и может быть показана прямо сейчас */
   ready(): boolean;
-  /** показать; done(true) — досмотрено, награду можно выдавать */
-  show(done: (watched: boolean) => void): void;
+  /** показать; done(true) — досмотрено, награду можно выдавать; failed — ролик так и не показался */
+  show(done: (watched: boolean, failed?: boolean) => void): void;
 }
 
 /** Длительность тестовой рекламы, с. */
@@ -139,16 +139,16 @@ export function requestAd(s: Save, id: PlacementId, onReward: () => void): void 
     logEvent('adFail', { placement: id, provider: provider.name });
     return;
   }
-  provider.show((watched) => {
+  provider.show((watched, failed) => {
     adState.done = null;
     if (watched) {
       adState.phase = 'idle';
       rewarded();
     } else {
-      // закрыл раньше времени: говорим об этом прямо, награды нет
+      // не показался или закрыт раньше времени: говорим об этом прямо, награды нет
       adState.phase = 'failed';
-      adState.reason = 'closed';
-      logEvent('adSkip', { placement: id });
+      adState.reason = failed ? 'unavailable' : 'closed';
+      logEvent(failed ? 'adFail' : 'adSkip', { placement: id, provider: provider.name });
     }
   });
 }

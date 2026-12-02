@@ -10,7 +10,8 @@ import { castWave, WAVE_KINDS } from './entities/waves';
 import { loadSave, unlocked } from './meta';
 import { shopTap, openShop } from './render/shop';
 import { tapZones } from './ui/kit';
-import { requestAd } from './economy/ads';
+import { requestAd, setAdProvider } from './economy/ads';
+import { yandexAds } from './economy/yandexAds';
 import { uiBusy } from './ui/panels';
 import { startSession, syncMeta } from './economy/session';
 import { music, type MusicScene } from './music';
@@ -285,6 +286,9 @@ window.addEventListener('keydown', (e) => {
 
 loadSettings();
 if (__GAME__) {
+  // в Android-обёртке — настоящая реклама Яндекса; в браузере остаётся тестовая
+  const ads = yandexAds();
+  if (ads) setAdProvider(ads);
   // карта: показать другой мир (фоном — его уровень)
   // режим из реестра: уровень собирается в биоме самого дальнего открытого мира
   mapActions.startMode = (id) => {
