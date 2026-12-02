@@ -74,9 +74,9 @@ let art: HTMLImageElement | null = null;
  * пня. Картинка вытянута под самые длинные телефоны (9:19.5) и кладётся «на весь экран» по ширине или высоте;
  * на экранах пошире сверху и снизу срезается небо и земля, а эта полоса остаётся по центру.
  */
-const FOCUS = { top: 380, bottom: 1300 };
+const FOCUS = { top: 440, bottom: 1275 };
 /** Кадр для широких экранов (планшет боком, браузер): небо под логотип, бобёр целиком, земля под полоску. */
-const FRAME = { top: 240, bottom: 1340 };
+const FRAME = { top: 330, bottom: 1310 };
 
 /** Нарисовать экран загрузки поверх всего. */
 export function drawSplash(ctx: CanvasRenderingContext2D, W: number, H: number, dpr: number): void {
