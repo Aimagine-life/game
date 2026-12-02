@@ -23,11 +23,11 @@ export interface FoeDef {
 }
 
 export const FOES: Record<string, FoeDef> = {
-  sapling: { id: 'sapling', name: 'Пень-бегун', art: 'runner', scale: 0.62, hp: 7, speed: 58, touch: 4, move: 'chase', xp: 1 },
-  oak: { id: 'oak', name: 'Дуб-тяжеловес', art: 'slammer', scale: 0.5, hp: 34, speed: 30, touch: 7, move: 'chase', xp: 2 },
-  cone: { id: 'cone', name: 'Ель-шишкомёт', art: 'shooter', scale: 0.48, hp: 20, speed: 40, touch: 5, move: 'keep', shot: { every: 2.6, dmg: 14, radius: 34, flight: 1.1 }, xp: 2 },
-  bush: { id: 'bush', name: 'Куст-рывок', art: 'spawner', scale: 0.46, hp: 14, speed: 52, touch: 5, move: 'dash', xp: 1 },
-  resin: { id: 'resin', name: 'Смоляк', art: 'boomer', scale: 0.46, hp: 12, speed: 46, touch: 4, move: 'chase', burst: { radius: 62, dmg: 22, fuse: 0.7 }, xp: 2 },
+  sapling: { id: 'sapling', name: 'Пень-бегун', art: 'runner', scale: 0.9, hp: 7, speed: 58, touch: 4, move: 'chase', xp: 1 },
+  oak: { id: 'oak', name: 'Дуб-тяжеловес', art: 'slammer', scale: 0.72, hp: 34, speed: 30, touch: 7, move: 'chase', xp: 2 },
+  cone: { id: 'cone', name: 'Ель-шишкомёт', art: 'shooter', scale: 0.7, hp: 20, speed: 40, touch: 5, move: 'keep', shot: { every: 2.6, dmg: 14, radius: 34, flight: 1.1 }, xp: 2 },
+  bush: { id: 'bush', name: 'Куст-рывок', art: 'spawner', scale: 0.66, hp: 14, speed: 52, touch: 5, move: 'dash', xp: 1 },
+  resin: { id: 'resin', name: 'Смоляк', art: 'boomer', scale: 0.66, hp: 12, speed: 46, touch: 4, move: 'chase', burst: { radius: 62, dmg: 22, fuse: 0.7 }, xp: 2 },
 };
 
 /** Событие расписания главы. */
@@ -38,10 +38,10 @@ export type ChapterEvent =
   | { at: number; kind: 'surge'; dur: number }
   | { at: number; kind: 'notice'; text: string }
   /**
-   * Волна-стена: n врагов одним строем с края (сверху, слева, справа) или кольцом вокруг бобра. За 2 с до неё —
+   * Волна-стена: n врагов одним строем с края экрана (сверху, снизу, слева, справа) или кольцом вокруг бобра. За 2 с до неё —
    * красная полоса-предупреждение. Так у референса: волны с одного края и пустые окна между ними.
    */
-  | { at: number; kind: 'wave'; foe: string; n: number; side: 'top' | 'left' | 'right' | 'ring'; warn: string };
+  | { at: number; kind: 'wave'; foe: string; n: number; side: 'top' | 'left' | 'right' | 'bottom' | 'ring'; warn: string };
 
 export interface ChapterDef {
   id: string;
@@ -55,8 +55,6 @@ export interface ChapterDef {
   /** множитель здоровья врагов: 1 + hpGrowth · минута */
   hpGrowth: number;
   events: ChapterEvent[];
-  /** Поросль: скорость, px/с; насколько может отстать; урон в секунду */
-  growth: { speed: number; maxGap: number; dps: number };
   miniboss: { name: string; hp: number };
   boss: { name: string; hp: number };
 }
@@ -68,8 +66,8 @@ export const CHAPTERS: ChapterDef[] = [
     length: 480,
     // фон — редкая мелочь, главное давление дают волны-стены (ниже, в events) с передышками между ними
     density: [
-      [0, 18],
-      [60, 32],
+      [0, 26],
+      [60, 38],
       [180, 45],
       [300, 65],
       [420, 85],
@@ -94,6 +92,7 @@ export const CHAPTERS: ChapterDef[] = [
       { at: 290, kind: 'wave', foe: 'sapling', n: 60, side: 'top', warn: 'Лес идёт стеной!' },
       { at: 300, kind: 'notice', text: 'Смоляки взрываются. Добивай издалека!' },
       { at: 330, kind: 'wave', foe: 'oak', n: 18, side: 'ring', warn: 'Окружают!' },
+      { at: 375, kind: 'wave', foe: 'bush', n: 26, side: 'bottom', warn: 'Сзади кусты!' },
       { at: 360, kind: 'elite', foe: 'bush', n: 2 },
       { at: 400, kind: 'wave', foe: 'sapling', n: 50, side: 'left', warn: 'Слева пни!' },
       { at: 420, kind: 'wave', foe: 'resin', n: 24, side: 'right', warn: 'Справа смоляки!' },
@@ -101,7 +100,6 @@ export const CHAPTERS: ChapterDef[] = [
       { at: 460, kind: 'wave', foe: 'sapling', n: 70, side: 'top', warn: 'Последняя волна!' },
       { at: 480, kind: 'boss' },
     ],
-    growth: { speed: 14, maxGap: 520, dps: 30 },
     miniboss: { name: 'Корневой Страж', hp: 900 },
     boss: { name: 'Гнилой Дуб', hp: 4200 },
   },
@@ -125,7 +123,7 @@ export const SKILLS: SkillDef[] = [
   { id: 'might', name: 'Тяжёлые шишки', kind: 'passive', levels: ['+15% урона всему', '+15% урона', '+15% урона', '+15% урона', '+15% урона'] },
   { id: 'paws', name: 'Быстрые лапы', kind: 'passive', levels: ['+10% скорость бобра', '+10% скорость', '+10% скорость', '+10% скорость', '+10% скорость'] },
   { id: 'hide', name: 'Толстая шкура', kind: 'passive', levels: ['+25 к здоровью и лечение', '+25 к здоровью', '+25 к здоровью', '+25 к здоровью', '+25 к здоровью'] },
-  { id: 'vacuum', name: 'Рюкзак-пылесос', kind: 'passive', levels: ['Щепки тянутся издалека: +40%', '+40% притяжение', '+40% притяжение', '+40% притяжение', '+40% притяжение'] },
+  { id: 'magnet', name: 'Магнит', kind: 'passive', levels: ['Купюры и щепки летят к бобру издалека: +45%', '+45% к притяжению', '+45% к притяжению', '+45% к притяжению', '+45% к притяжению'] },
 ];
 
 /** Сколько щепок до следующего уровня бобра в забеге. Первый уровень — за пару секунд. */

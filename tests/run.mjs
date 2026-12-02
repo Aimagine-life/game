@@ -35,8 +35,10 @@ for (let i = 0; i < 1200; i++) {
       R.pick(best);
     }
     const d = R.danger();
-    R.move(d.x * 2.2 - d.hx / 200, s.gap < 260 ? Math.min(0, d.y * 2.2) - 1.2 : d.y * 2.2 - 0.35);
-    return { t: s.t, phase: s.phase, lvl: s.lvl, boss: s.boss ? s.boss.name : null, kills: s.kills };
+    // уходит от врагов и меток, иначе бродит по кругу (собирает щепки и купюры)
+    const a = s.t * 0.4;
+    R.move(d.x * 2.2 + Math.cos(a) * 0.5, d.y * 2.2 + Math.sin(a) * 0.5);
+    return { t: s.t, phase: s.phase, lvl: s.lvl, boss: s.boss ? s.boss.name : null, kills: s.kills, money: s.money };
   });
   if (s.lvl > 1 && seen.firstLvl < 0) seen.firstLvl = s.t;
   if (s.lvl > 2 && seen.lvl3 < 0) seen.lvl3 = s.t;
@@ -47,13 +49,15 @@ for (let i = 0; i < 1200; i++) {
   await page.waitForTimeout(200);
 }
 console.log('Глава 1 на Phaser');
-check('первый уровень за первые 10 секунд', seen.firstLvl >= 0 && seen.firstLvl <= 10, `${seen.firstLvl.toFixed(1)} с`);
+// у референса первый выбор навыка на 0:16–0:19
+check('первый уровень за первые 20 секунд', seen.firstLvl >= 0 && seen.firstLvl <= 20, `${seen.firstLvl.toFixed(1)} с`);
 // у референса (запись Survivor.io, глава 1) первые три уровня — за 33 с, дальше раз в 25–50 с
 check('к минуте 4+ уровня', seen.lvlAt60 >= 4, String(seen.lvlAt60));
 check('третий уровень за первые 40 секунд', seen.lvl3 >= 0 && seen.lvl3 <= 40, `${seen.lvl3.toFixed(1)} с`);
 check('мини-босс выходит', seen.mini);
 check('босс выходит', seen.boss);
 check('глава заканчивается победой над боссом', s?.phase === 'won', JSON.stringify(s));
+check('купюры собираются с земли', (s?.money ?? 0) > 0, String(s?.money));
 check('нет ошибок в консоли', errors.length === 0, errors.slice(0, 3).join(' | '));
 await browser.close();
 await server.close();

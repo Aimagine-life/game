@@ -75,7 +75,7 @@ export class RunUI extends Phaser.Scene {
     this.fps.push(this.game.loop.actualFps);
     if (this.fps.length > 30) this.fps.shift();
     const fps = this.fps.reduce((a, x) => a + x, 0) / this.fps.length;
-    this.infoT.setText(`${s.kills} 🪵  ${fps.toFixed(0)} к/с`);
+    this.infoT.setText(`💵 ${s.money}   ${s.kills} 🪵   ${fps.toFixed(0)} к/с`);
     // здоровье — над бобром
     const h = this.hpG;
     h.clear();
@@ -90,10 +90,7 @@ export class RunUI extends Phaser.Scene {
       h.fillStyle(0x1e160e, 0.9).fillRoundedRect(W / 2 - 140, 74, 280, 12, 6);
       h.fillStyle(0xe8463a, 1).fillRoundedRect(W / 2 - 138, 76, Math.max(4, 276 * (s.boss.hp / s.boss.max)), 8, 4);
     } else this.bossT.setText('');
-    // Поросль близко — предупреждение снизу
-    if (s.gap < 70 && s.phase === 'play') {
-      h.fillStyle(0xa46ad6, 0.35 + 0.25 * Math.sin(s.t * 10)).fillRect(0, this.H - 18, W, 18);
-    }
+
   }
 
   /** Подсказка по ходу главы: на тёмной плашке (читается на любом фоне), ширина — по тексту. */

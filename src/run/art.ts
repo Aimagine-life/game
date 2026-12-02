@@ -58,6 +58,7 @@ export function bakeArt(scene: Phaser.Scene, biome = 0): ArtKeys {
   const st = { face: 1, variant: biome, walk: 0, hitT: 0, state: 0, dieT: 0, scale: 1 } as unknown as Stump & Tree;
   drawStump(rc.getContext('2d')!, st, RW / 2, RH - 14, 1, BAKE);
   const runner = add('runner', rc);
+  add('bill', bank.bill.c);
 
   // бобёр: кадры ходьбы
   const HW = 90;

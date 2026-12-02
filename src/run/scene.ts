@@ -1,13 +1,12 @@
-// Забег «Вылазка» на Phaser 4: бобёр идёт вверх по лесному коридору, лес идёт на него ордой по расписанию
-// главы, сзади ползёт Поросль. Щепки — опыт, уровень — выбор 1 из 3. Элита, мини-босс, всплеск, босс.
+// Забег «Вылазка» на Phaser 4: бобёр на открытой поляне, лес идёт на него ордой со всех сторон по расписанию
+// главы. Щепки — опыт (уровень — выбор 1 из 3), купюры — деньги забега; обе подбираются магнитом. Элита, мини-босс,
+// волны-стены, босс.
 // Правило прицела одно: цели — только то, что видно на экране.
 import Phaser from 'phaser';
 import { BAKE, DPR, HERO_FRAMES, TREE_ORIGIN, VIEW, bakeArt, type ArtKeys } from './art';
 import { CHAPTERS, FOES, SKILLS, densityAt, xpNeed, type ChapterDef, type FoeDef, type SkillDef } from './data';
 import { RunUI } from './ui';
 
-/** ширина лесного коридора, CSS-пиксели */
-const CW = 520;
 const HERO_R = 14;
 const MAX_FOES = 260;
 /** ?god=1 — бобёр неуязвим (проверка расписания главы ботом до босса) */
@@ -52,7 +51,8 @@ export interface RunState {
   foes: number;
   skills: Record<string, number>;
   boss: { name: string; hp: number; max: number } | null;
-  gap: number;
+  /** купюры, собранные в забеге */
+  money: number;
 }
 
 export class RunScene extends Phaser.Scene {
@@ -64,8 +64,6 @@ export class RunScene extends Phaser.Scene {
   private chips!: Phaser.GameObjects.Group;
   private props!: Phaser.Physics.Arcade.StaticGroup;
   private ground!: Phaser.GameObjects.TileSprite;
-  private walls!: Phaser.GameObjects.Graphics;
-  private growthG!: Phaser.GameObjects.Graphics;
   private marks: Mark[] = [];
   private stick: { x: number; y: number; px: number; py: number } | null = null;
   private stickG!: Phaser.GameObjects.Graphics;
@@ -74,9 +72,7 @@ export class RunScene extends Phaser.Scene {
   state!: RunState;
   /** ускорение для тестов (?speed=) */
   speedK = 1;
-  private growthY = 0;
   private spawnAcc = 0;
-  private propTop = 0;
   private cd: Record<string, number> = {};
   private walkT = 0;
   private hurtT = 0;
@@ -99,32 +95,30 @@ export class RunScene extends Phaser.Scene {
     this.surgeUntil = -1;
     this.bigFoe = null;
     this.plan = this.ch.events.slice().sort((a, b) => a.at - b.at);
-    this.state = { t: 0, phase: 'play', hp: 120, hpMax: 120, lvl: 1, xp: 0, need: xpNeed(1), kills: 0, foes: 0, skills: { cone: 1 }, boss: null, gap: 0 };
-    // мир в своих единицах; камера показывает его мельче (VIEW), чтобы коридор и лес по краям помещались
+    this.state = { t: 0, phase: 'play', hp: 120, hpMax: 120, lvl: 1, xp: 0, need: xpNeed(1), kills: 0, foes: 0, skills: { cone: 1 }, boss: null, money: 0 };
+    // мир в своих единицах; камера показывает его мельче (VIEW): видно больше поляны вокруг
     const W = this.scale.width / DPR / VIEW;
     const H = this.scale.height / DPR / VIEW;
     const cam = this.cameras.main;
     cam.setZoom(DPR * VIEW);
     this.ground = this.add.tileSprite(0, 0, W * 3, H * 3, 'grass').setScrollFactor(0).setDepth(-1e7);
-    this.walls = this.add.graphics().setDepth(-9e6);
-    this.growthG = this.add.graphics().setDepth(9e5);
     this.stickG = this.add.graphics().setScrollFactor(0).setDepth(2e6);
     this.ringG = this.add.graphics().setDepth(-7.5e6);
 
     const ha = this.registry.get('heroAnchor') as { x: number; y: number };
     this.hero = this.physics.add.sprite(0, 0, 'hero0').setOrigin(ha.x, ha.y).setScale((1 / BAKE) * 1.15);
     (this.hero.body as Phaser.Physics.Arcade.Body).setCircle(HERO_R * BAKE, 45 * BAKE - HERO_R * BAKE, 90 * BAKE - HERO_R * BAKE * 1.6);
-    // камера: по горизонтали коридор всегда по центру, по вертикали плавно за бобром (он чуть ниже центра)
-    this.camY = this.hero.y - H * 0.1;
-    cam.centerOn(0, this.camY);
+    // камера плавно за бобром; на арене босса стоит
+    this.camX = 0;
+    this.camY = 0;
+    cam.centerOn(0, 0);
 
     this.foes = this.physics.add.group({ maxSize: MAX_FOES });
     this.shots = this.physics.add.group({ maxSize: 120 });
     this.chips = this.add.group({ maxSize: 600 });
     this.props = this.physics.add.staticGroup();
-    this.propTop = 200;
-    this.fillProps(-H * 1.5);
-    this.growthY = this.hero.y + H * 0.7;
+    // деревья вокруг: препятствия и копилки; поле бесконечное — уходящие за экран деревья переезжают вперёд
+    for (let i = 0; i < 26; i++) this.placeProp(Phaser.Math.Between(-W, W), Phaser.Math.Between(-H, H), true);
 
     this.physics.add.collider(this.foes, this.foes);
     this.physics.add.collider(this.hero, this.props);
@@ -184,9 +178,10 @@ export class RunScene extends Phaser.Scene {
   }
 
   botMove: { x: number; y: number } | null = null;
+  private camX = 0;
   private camY = 0;
   /** арена босса: пока он жив, камера стоит, бобёр не выходит за край экрана */
-  private arena: { top: number; bottom: number } | null = null;
+  private arena: { top: number; bottom: number; left: number; right: number } | null = null;
 
   setSpeed(k: number): void {
     this.speedK = k;
@@ -197,27 +192,33 @@ export class RunScene extends Phaser.Scene {
 
   // ---------- лес ----------
 
-  /** Насадить деревья выше propTop до y = top: коридор с полянами, по краям гуще. */
-  private fillProps(top: number): void {
-    while (this.propTop > top) {
-      this.propTop -= 58;
-      const n = Phaser.Math.Between(0, 2);
-      for (let i = 0; i < n; i++) {
-        const edge = Math.random() < 0.55;
-        const x = edge ? (Math.random() < 0.5 ? -1 : 1) * Phaser.Math.Between(CW / 2 - 90, CW / 2 - 20) : Phaser.Math.Between(-CW / 2 + 60, CW / 2 - 60);
-        if (!edge && Math.random() < 0.8) continue;
-        const key = Phaser.Utils.Array.GetRandom(this.art.trees);
-        const p = this.props.create(x, this.propTop + Phaser.Math.Between(-18, 18), key) as Prop;
-        p.setOrigin(TREE_ORIGIN.x, TREE_ORIGIN.y).setScale((1 / BAKE) * Phaser.Math.FloatBetween(0.85, 1.1)).setFlipX(Math.random() < 0.5);
-        p.setDepth(p.y);
-        p.hpNow = 40;
-        const b = p.body as Phaser.Physics.Arcade.StaticBody;
-        b.setCircle(16, p.displayWidth / 2 - 16, p.displayHeight * TREE_ORIGIN.y - 24);
-        b.updateFromGameObject();
-        b.setCircle(16);
-        b.position.set(p.x - 16, p.y - 24);
-        b.updateCenter();
-      }
+  /** Поставить дерево в точку (или рядом, если там бобёр). */
+  private placeProp(x: number, y: number, first = false): void {
+    if (first && Math.hypot(x, y) < 160) return;
+    const key = Phaser.Utils.Array.GetRandom(this.art.trees);
+    const p = this.props.create(x, y, key) as Prop;
+    p.setOrigin(TREE_ORIGIN.x, TREE_ORIGIN.y).setScale((1 / BAKE) * Phaser.Math.FloatBetween(0.85, 1.1)).setFlipX(Math.random() < 0.5);
+    p.setDepth(p.y);
+    p.hpNow = 40;
+    const b = p.body as Phaser.Physics.Arcade.StaticBody;
+    b.setCircle(16);
+    b.position.set(p.x - 16, p.y - 24);
+    b.updateCenter();
+  }
+
+  /** Деревья, ушедшие далеко за экран, пересаживаем на противоположную сторону — поле не кончается. */
+  private keepProps(v: Phaser.Geom.Rectangle): void {
+    const cx = v.centerX;
+    const cy = v.centerY;
+    for (const o of this.props.getChildren().slice()) {
+      const p = o as Prop;
+      const dx = p.x - cx;
+      const dy = p.y - cy;
+      if (Math.abs(dx) < v.width * 1.1 && Math.abs(dy) < v.height * 1.1) continue;
+      p.destroy();
+      const nx = Math.abs(dx) >= v.width * 1.1 ? cx - Math.sign(dx) * v.width * Phaser.Math.FloatBetween(0.6, 1.05) : cx + Phaser.Math.FloatBetween(-1, 1) * v.width;
+      const ny = Math.abs(dy) >= v.height * 1.1 ? cy - Math.sign(dy) * v.height * Phaser.Math.FloatBetween(0.6, 1.05) : cy + Phaser.Math.FloatBetween(-1, 1) * v.height;
+      this.placeProp(nx, ny);
     }
   }
 
@@ -228,6 +229,7 @@ export class RunScene extends Phaser.Scene {
     this.tweens.add({ targets: p, scaleX: p.scaleX * 0.94, duration: 50, yoyo: true });
     if (p.hpNow <= 0) {
       for (let i = 0; i < 3; i++) this.dropChip(p.x + Phaser.Math.Between(-14, 14), p.y - 8 + Phaser.Math.Between(-8, 8), 1);
+      this.dropMoney(p.x, p.y - 10, 3);
       p.destroy();
     }
   }
@@ -247,18 +249,13 @@ export class RunScene extends Phaser.Scene {
   /** Враг входит из-за края экрана: сверху чаще, с боков, иногда снизу (но не из Поросли). */
   spawnFoe(def: FoeDef, opts: { elite?: boolean; big?: 'mini' | 'boss'; at?: { x: number; y: number } } = {}): Foe | null {
     const v = this.cameras.main.worldView;
-    const r = Math.random();
-    let x: number;
-    let y: number;
-    if (opts.big || r < 0.45) {
-      x = Phaser.Math.Clamp(Phaser.Math.Between(v.left, v.right), -CW / 2 + 30, CW / 2 - 30);
+    // за краем экрана с любой стороны: точка на эллипсе чуть больше экрана
+    const a = Math.random() * Math.PI * 2;
+    let x = v.centerX + Math.cos(a) * (v.width / 2 + 50);
+    let y = v.centerY + Math.sin(a) * (v.height / 2 + 50);
+    if (opts.big) {
+      x = v.centerX;
       y = v.top - 50;
-    } else if (r < 0.9) {
-      x = r < 0.675 ? Math.max(-CW / 2 + 20, v.left - 30) : Math.min(CW / 2 - 20, v.right + 30);
-      y = Phaser.Math.Between(v.top, Math.min(v.bottom, this.growthY - 60));
-    } else {
-      x = Phaser.Math.Between(v.left, v.right);
-      y = Math.min(v.bottom + 40, this.growthY - 40);
     }
     if (opts.at) {
       x = opts.at.x;
@@ -288,7 +285,8 @@ export class RunScene extends Phaser.Scene {
     f.dashT = 0;
     f.slowT = 0;
     f.hitT = 0;
-    const R = opts.big ? 34 : 13 * (opts.elite ? 1.4 : 1);
+    // тело врага по размеру рисунка: крупный враг — крупная цель и крупнее толкается
+    const R = opts.big ? 34 : 19 * (def.scale / 0.7) * (opts.elite ? 1.3 : 1);
     const body = f.body as Phaser.Physics.Arcade.Body;
     body.setCircle(R * BAKE / sc, (f.width * f.originX) - (R * BAKE) / sc, (f.height * f.originY) - (R * BAKE * 1.6) / sc);
     body.setImmovable(!!opts.big);
@@ -296,10 +294,8 @@ export class RunScene extends Phaser.Scene {
       this.bigFoe = f;
       this.clearArena(f);
       // босс выходит на экран сверху, экран становится ареной
-      f.setPosition(0, v.top + v.height * 0.22);
-      this.arena = { top: v.top + 40, bottom: v.bottom - 30 };
-      // Поросль отступает за край экрана: арена целиком твоя
-      this.growthY = Math.max(this.growthY, v.bottom + 80);
+      f.setPosition(v.centerX, v.top + v.height * 0.22);
+      this.arena = { top: v.top + 40, bottom: v.bottom - 30, left: v.left + 30, right: v.right - 30 };
     }
     return f;
   }
@@ -316,25 +312,21 @@ export class RunScene extends Phaser.Scene {
   }
 
   /** Волна-стена: строй врагов за краем экрана (или кольцо вокруг бобра), все сразу идут на него. */
-  private wave(def: FoeDef, n: number, side: 'top' | 'left' | 'right' | 'ring'): void {
+  private wave(def: FoeDef, n: number, side: 'top' | 'left' | 'right' | 'bottom' | 'ring'): void {
     if (this.state.phase === 'won' || this.state.phase === 'lost') return;
     const v = this.cameras.main.worldView;
     for (let i = 0; i < n; i++) {
       const k = (i + 0.5) / n;
+      const row = (i % 2) * 36;
       let at: { x: number; y: number };
       if (side === 'ring') {
         const a = k * Math.PI * 2;
-        at = { x: this.hero.x + Math.cos(a) * 330, y: this.hero.y + Math.sin(a) * 260 };
-      } else if (side === 'top') {
-        const row = i % 2;
-        at = { x: -CW / 2 + 30 + (CW - 60) * ((i * 0.5) % (n / 2)) / (n / 2), y: v.top - 40 - row * 36 };
+        at = { x: this.hero.x + Math.cos(a) * v.width * 0.62, y: this.hero.y + Math.sin(a) * v.height * 0.45 };
+      } else if (side === 'top' || side === 'bottom') {
+        at = { x: v.left + v.width * k, y: side === 'top' ? v.top - 40 - row : v.bottom + 60 + row };
       } else {
-        const row = i % 2;
-        const x = side === 'left' ? Math.max(-CW / 2 + 16, v.left - 30) - row * 30 : Math.min(CW / 2 - 16, v.right + 30) + row * 30;
-        at = { x, y: v.top + 60 + (Math.min(v.bottom, this.growthY - 80) - v.top - 60) * k };
+        at = { x: side === 'left' ? v.left - 40 - row : v.right + 40 + row, y: v.top + v.height * k };
       }
-      at.x = Phaser.Math.Clamp(at.x, -CW / 2 + 16, CW / 2 - 16);
-      if (at.y > this.growthY - 30) continue;
       this.spawnFoe(def, { at });
     }
   }
@@ -359,6 +351,9 @@ export class RunScene extends Phaser.Scene {
     this.state.kills++;
     const xp = f.big ? 3 : f.def.xp;
     const n = f.big === 'boss' ? 0 : f.big ? 12 : f.elite ? 6 : 1;
+    // деньги: с мелочи иногда, с элиты и боссов — горсть
+    const cash = f.big ? 25 : f.elite ? 10 : Math.random() < 0.18 ? 1 : 0;
+    if (cash) this.dropMoney(f.x, f.y - 8, cash);
     for (let i = 0; i < n; i++) this.dropChip(f.x + Phaser.Math.Between(-16, 16) * (n > 1 ? 1 : 0), f.y - 6 + Phaser.Math.Between(-10, 10) * (n > 1 ? 1 : 0), xp as 1 | 2 | 3);
     if (f.def.burst && !f.big) this.addMark(f.x, f.y, f.def.burst.radius, f.def.burst.fuse, f.def.burst.dmg);
     if (f.elite || f.big === 'mini') this.pending++;
@@ -525,14 +520,15 @@ export class RunScene extends Phaser.Scene {
     // Шишкострел: в ближайшего видимого врага, а если врагов нет — по ближнему дереву (оно — копилка)
     const lc = this.lvlOf('cone');
     if (lc > 0 && tick('cone', 0.42)) {
-      const t: { x: number; y: number } | null = this.nearestVisible() ?? this.nearestProp(260);
+      const foe = this.nearestVisible();
+      const t: { x: number; y: number } | null = foe ?? this.nearestProp(260);
       if (t) {
         const n = 1 + (lc >= 3 ? 1 : 0) + (lc >= 5 ? 1 : 0);
         const dmg = 8 * (lc >= 2 ? 1.3 : 1) * (lc >= 4 ? 1.3 : 1) * m.dmg;
         const a = Math.atan2(t.y - 14 - hy, t.x - hx);
         for (let i = 0; i < n; i++) {
           const da = (i - (n - 1) / 2) * 0.16;
-          this.fire(hx, hy, hx + Math.cos(a + da) * 100, hy + Math.sin(a + da) * 100, dmg);
+          this.fire(hx, hy, hx + Math.cos(a + da) * 100, hy + Math.sin(a + da) * 100, dmg, 'cone', { foeOnly: !!foe });
         }
       }
     }
@@ -590,27 +586,49 @@ export class RunScene extends Phaser.Scene {
     const c = this.chips.get(x, y, `chip${v}`) as Phaser.GameObjects.Image | null;
     if (!c) return;
     c.setActive(true).setVisible(true).setTexture(`chip${v}`).setScale(1 / DPR).setDepth(y - 1).setRotation(Math.random() * 3);
-    c.setData('v', v);
+    c.setData({ v, money: 0 });
+  }
+
+  /** Купюры на земле — деньги забега. Падают с врагов и деревьев, подбираются тем же магнитом, что и щепки. */
+  private dropMoney(x: number, y: number, n: number): void {
+    for (let i = 0; i < n; i++) {
+      const c = this.chips.get(x, y, 'bill') as Phaser.GameObjects.Image | null;
+      if (!c) return;
+      const px = x + Phaser.Math.Between(-18, 18);
+      const py = y + Phaser.Math.Between(-12, 12);
+      c.setActive(true).setVisible(true).setTexture('bill').setPosition(x, y).setScale(1.5 / BAKE).setDepth(py - 1).setRotation(Phaser.Math.FloatBetween(-0.4, 0.4));
+      c.setData({ v: 0, money: 10 });
+      // купюра выпрыгивает и ложится рядом
+      this.tweens.add({ targets: c, x: px, y: py, duration: 260, ease: 'Quad.out' });
+    }
+  }
+
+  /** Радиус магнита: щепки и купюры ближе него сами летят к бобру. Бонус «Магнит» расширяет его. */
+  private magnetR(): number {
+    return 90 * (1 + 0.45 * this.lvlOf('magnet'));
   }
 
   private collect(dt: number): void {
-    const R = 140 * (1 + 0.4 * this.lvlOf('vacuum'));
+    const R = this.magnetR();
     for (const o of this.chips.getChildren()) {
       const c = o as Phaser.GameObjects.Image;
       if (!c.active) continue;
       const dx = this.hero.x - c.x;
       const dy = this.hero.y - 16 - c.y;
       const d = Math.hypot(dx, dy);
-      if (d < R) {
-        const sp = 260 + (R - d) * 4;
+      if (d < R || c.getData('pull')) {
+        c.setData('pull', true);
+        const sp = 280 + Math.max(0, R - d) * 4;
         c.x += (dx / d) * sp * dt;
         c.y += (dy / d) * sp * dt;
       }
-      if (d < 14) {
-        c.setActive(false).setVisible(false);
+      if (d < 16) {
+        c.setActive(false).setVisible(false).setData('pull', false);
         const v = c.getData('v') as number;
-        this.state.xp += v === 3 ? 5 : v;
-      } else if (c.y > this.growthY + 20) c.setActive(false).setVisible(false);
+        const m = c.getData('money') as number;
+        if (m) this.state.money += m;
+        else this.state.xp += v === 3 ? 5 : v;
+      }
     }
     while (this.state.xp >= this.state.need) {
       this.state.xp -= this.state.need;
@@ -661,9 +679,11 @@ export class RunScene extends Phaser.Scene {
       this.hero.setVelocity(0, 0);
       this.hero.setTexture('hero0');
     }
-    this.hero.x = Phaser.Math.Clamp(this.hero.x, -CW / 2 + 24, CW / 2 - 24);
-    if (this.arena) this.hero.y = Phaser.Math.Clamp(this.hero.y, this.arena.top + 60, this.arena.bottom);
-    this.hero.setDepth(this.hero.y > this.growthY - 4 ? 9.5e5 : this.hero.y);
+    if (this.arena) {
+      this.hero.y = Phaser.Math.Clamp(this.hero.y, this.arena.top + 60, this.arena.bottom);
+      this.hero.x = Phaser.Math.Clamp(this.hero.x, this.arena.left, this.arena.right);
+    }
+    this.hero.setDepth(this.hero.y);
     // бобёр понемногу зализывает раны
     st.hp = Math.min(st.hpMax, st.hp + 0.8 * dt);
     if (this.hurtT > 0) {
@@ -758,7 +778,7 @@ export class RunScene extends Phaser.Scene {
         this.ringG.fillStyle(0xff3b30, 0.18).fillEllipse(f.x, f.y, R * 2, R * 1.2);
       }
       // касание
-      if (this.groundDist(dx, dy) < (f.big ? 50 : 22)) this.hurt(f.big ? 20 : f.def.touch);
+      if (this.groundDist(dx, dy) < (f.big ? 50 : 28 * (f.def.scale / 0.7))) this.hurt(f.big ? 20 : f.def.touch);
       // бросок шишки
       const shot = f.def.shot;
       if (shot && !f.big && v.contains(f.x, f.y) && f.t > shot.every) {
@@ -773,7 +793,7 @@ export class RunScene extends Phaser.Scene {
       }
       if (f === this.bigFoe && st.boss) st.boss.hp = Math.max(0, f.hpNow);
       // ушедшие далеко — возвращаются в орду с другой стороны
-      if (!f.big && (f.y > this.growthY + 30 || f.y < v.top - 700 || f.y > v.bottom + 500)) {
+      if (!f.big && (Math.abs(f.x - v.centerX) > v.width * 1.3 || Math.abs(f.y - v.centerY) > v.height * 1.2)) {
         f.disableBody(true, true);
       }
     }
@@ -782,23 +802,13 @@ export class RunScene extends Phaser.Scene {
     this.collect(dt);
     this.updateMarks(dt);
 
-    // Поросль: ползёт вверх; отстала — догоняет; на боссе стоит
-    if (!bossOn) this.growthY -= this.ch.growth.speed * dt;
-    if (!this.arena && this.growthY - this.hero.y > this.ch.growth.maxGap) this.growthY = this.hero.y + this.ch.growth.maxGap;
-    st.gap = Math.max(0, Math.round(this.growthY - this.hero.y));
-    if (this.hero.y > this.growthY - 6) this.hurt(this.ch.growth.dps * 0.35);
-    this.drawGrowth();
-
-    // лес: досаживаем сверху, съеденное Порослью убираем
-    this.fillProps(v.top - 500);
-    for (const o of this.props.getChildren().slice()) {
-      const p = o as Prop;
-      if (p.y > this.growthY + 10 || p.y > v.bottom + 400) p.destroy();
-    }
-    this.drawWalls(v);
+    this.keepProps(v);
     const cam = this.cameras.main;
-    if (!this.arena) this.camY += (this.hero.y - (cam.height / cam.zoom) * 0.1 - this.camY) * Math.min(1, dt * 4);
-    cam.centerOn(0, this.camY);
+    if (!this.arena) {
+      this.camX += (this.hero.x - this.camX) * Math.min(1, dt * 5);
+      this.camY += (this.hero.y - this.camY) * Math.min(1, dt * 5);
+    }
+    cam.centerOn(this.camX, this.camY);
     this.ground.tilePositionX = cam.scrollX;
     this.ground.tilePositionY = cam.scrollY;
     this.drawStick();
@@ -809,46 +819,6 @@ export class RunScene extends Phaser.Scene {
     const s = this.add.image(x0, y0, 'foeShot').setScale(1 / DPR).setDepth(1e6);
     this.tweens.add({ targets: s, x: x1, duration: flight * 1000, onComplete: () => s.destroy() });
     this.tweens.add({ targets: s, y: { from: y0, to: y1 }, duration: flight * 1000, ease: (k: number) => k - Math.sin(k * Math.PI) * 0.9 });
-  }
-
-  private drawGrowth(): void {
-    const g = this.growthG;
-    const v = this.cameras.main.worldView;
-    g.clear();
-    if (this.growthY > v.bottom + 40) return;
-    const t = this.state.t;
-    g.fillStyle(0x5b2a78, 1);
-    g.beginPath();
-    g.moveTo(-CW, v.bottom + 50);
-    for (let x = -CW; x <= CW; x += 16) g.lineTo(x, this.growthY + Math.sin(x * 0.05 + t * 2.2) * 8 + Math.sin(x * 0.13 - t * 3.1) * 4);
-    g.lineTo(CW, v.bottom + 50);
-    g.closePath();
-    g.fillPath();
-    g.lineStyle(10, 0xa46ad6, 1);
-    g.beginPath();
-    for (let x = -CW; x <= CW; x += 16) {
-      const y = this.growthY + Math.sin(x * 0.05 + t * 2.2) * 8 + Math.sin(x * 0.13 - t * 3.1) * 4 + 4;
-      if (x === -CW) g.moveTo(x, y);
-      else g.lineTo(x, y);
-    }
-    g.strokePath();
-    g.fillStyle(0xff5aa8, 1);
-    for (let i = 0; i < 6; i++) {
-      const x = -CW / 2 + 60 + i * 80;
-      const blink = Math.sin(t * 1.7 + i * 2.3) > 0.93 ? 0.2 : 1;
-      g.fillEllipse(x, this.growthY + 34 + (i % 2) * 18, 8, 10 * blink);
-    }
-  }
-
-  private drawWalls(v: Phaser.Geom.Rectangle): void {
-    const g = this.walls;
-    g.clear();
-    g.fillStyle(0x2e5a2b, 1);
-    g.fillRect(v.left - 10, v.top - 10, -CW / 2 - (v.left - 10), v.height + 20);
-    g.fillRect(CW / 2, v.top - 10, v.right + 10 - CW / 2, v.height + 20);
-    g.fillStyle(0x3d7a35, 1);
-    g.fillRect(-CW / 2 - 6, v.top - 10, 10, v.height + 20);
-    g.fillRect(CW / 2 - 4, v.top - 10, 10, v.height + 20);
   }
 
   private drawStick(): void {
