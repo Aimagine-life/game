@@ -22,6 +22,8 @@ import { fmt, easeOutBack } from '../util';
 import { PRESS_SINK, button, coin, ctaPulse, isPressed, plate, pressTint, solidOrb, text, UI_LINE } from './util';
 import { drawBill, type SpriteBank } from './sprites';
 import { drawChest } from './characters';
+import { drawStarTrack } from './starchest';
+import { chestReady } from '../economy/starchest';
 import { drawInfoCard, drawWaveButtons } from './info';
 import type { WaveKind } from '../entities/waves';
 
@@ -956,14 +958,22 @@ function drawMap(ctx: CanvasRenderingContext2D, g: Game, ui: UiRects, W: number,
       ctx.lineJoin = 'round';
       ctx.strokeStyle = '#ffffff';
       ctx.stroke();
+      // в той стороне есть мир с готовым сундуком звёзд — значок на стрелке
+      if (WORLDS.some((w, j) => (j - wi) * dir > 0 && worldUnlocked(sv, w) && chestReady(sv, w))) {
+        ctx.beginPath();
+        ctx.arc(ax + 13, 79, 6.5, 0, Math.PI * 2);
+        ctx.fillStyle = '#ff5a4a';
+        ctx.fill();
+        ctx.lineWidth = UI_LINE;
+        ctx.strokeStyle = COLORS.outline;
+        ctx.stroke();
+      }
       zone(dir < 0 ? 'map.world.prev' : 'map.world.next', r, () => mapActions.showWorld(wi + dir));
     }
   }
-  const doneN = levels.filter((id) => (sv.stars[id] ?? 0) > 0).length;
-  const starsN = levels.reduce((a, id) => a + (sv.stars[id] ?? 0), 0);
-  const prev = WORLDS[wi - 1];
-  const status = worldUnlocked(sv, world) ? `Пройдено ${doneN} из ${levels.length} · ★ ${starsN} из ${levels.length * 3}` : `Закрыт: сначала победи босса мира «${prev?.name ?? ''}»`;
-  text(ctx, status, W / 2, 124, 14, '#e6dfcf', { lw: 3.5, weight: 800, maxW: W - 24 });
+  // открытый мир — шкала звёзд с сундуками; закрытый — что нужно, чтобы открыть
+  if (worldUnlocked(sv, world)) drawStarTrack(ctx, sv, world, W, 128, t, dpr, g.panel === null);
+  else text(ctx, `Закрыт: сначала победи босса мира «${WORLDS[wi - 1]?.name ?? ''}»`, W / 2, 124, 14, '#e6dfcf', { lw: 3.5, weight: 800, maxW: W - 24 });
 
   // --- закреплённый подвал: ряд кнопок и мастерская ---
   plate(ctx, 0, H - MAP_FOOT + 6, W, MAP_FOOT, 0, 'rgba(14,22,12,0.55)');

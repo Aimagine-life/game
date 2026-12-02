@@ -352,7 +352,8 @@ console.log('Реестры меты');
       for (const id of r?.gadgets ?? []) {
         if (!gadgetIds.has(id)) bad.rewards.push(`${where}: нет примочки ${id}`);
       }
-      for (const k of ['coins', 'amber', 'xp']) if (r?.[k] !== undefined && !(r[k] > 0)) bad.rewards.push(`${where}: ${k} не положительное`);
+      for (const k of ['coins', 'amber', 'xp', 'bpAny']) if (r?.[k] !== undefined && !(r[k] > 0)) bad.rewards.push(`${where}: ${k} не положительное`);
+      for (const [id, n] of Object.entries(r?.bp ?? {})) if (!G.WEAPONS[id] || !(n > 0)) bad.rewards.push(`${where}: чертежи ${id} × ${n}`);
     };
 
     dup(G.GADGETS, 'gadgets');
@@ -370,6 +371,10 @@ console.log('Реестры меты');
       reward(p.reward, `товар ${p.id}`);
     }
     E.daily.CALENDAR.forEach((r, i) => reward(r, `календарь, день ${i + 1}`));
+    G.WORLDS.forEach((w) => {
+      if (!w.chests?.length) bad.rewards.push(`мир ${w.id}: нет сундуков звёзд`);
+      (w.chests ?? []).forEach((r, i) => reward(r, `мир ${w.id}, сундук звёзд ${i + 1}`));
+    });
     reward(E.quests.QUEST_CHEST, 'сундук заданий');
 
     dup(E.quests.QUESTS, 'quests');
@@ -417,7 +422,7 @@ console.log('Реестры меты');
   });
   const { bad, n } = meta;
   checkList(`примочки: слот, тексты, эффект, рисунок, цена (${n.gadgets})`, bad.gadgets);
-  checkList('награды календаря, заданий, событий и товаров непустые и ссылаются на существующее', bad.rewards);
+  checkList('награды календаря, заданий, событий, товаров и сундуков звёзд непустые и ссылаются на существующее', bad.rewards);
   checkList(`товары лавки (${n.products})`, bad.products);
   checkList(`задания дня (${n.quests})`, bad.quests);
   checkList(`достижения: ступени по возрастанию, счётчики считаются (${n.ach})`, bad.ach);

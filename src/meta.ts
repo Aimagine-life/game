@@ -44,6 +44,8 @@ export interface Save {
   /** чертежи оружия (src/economy/blueprints.ts) и счётчик бросков, по которому выбирается, чьи чертежи выпали */
   bp: Partial<Record<WeaponId, number>>;
   bpRolls: number;
+  /** сколько сундуков звёзд забрано в каждом мире (src/economy/starchest.ts) */
+  starChests: Record<string, number>;
   /** уже показанные окна-подсказки (враги, механики) */
   seen: string[];
   /** клады, которые уже отдали янтарь за первое открытие: id уровня → биты по номерам кладов уровня */
@@ -100,6 +102,7 @@ function empty(): Save {
     clockFixes: 0,
     bp: {},
     bpRolls: 0,
+    starChests: {},
     chests: {},
     daily: { day: -1, count: 0 },
     quests: { day: -1, list: [], chest: false },
@@ -183,6 +186,7 @@ function loadMeta(s: Save, d: Partial<Save>): void {
   s.clockFixes = Math.floor(num(d.clockFixes) ?? 0);
   s.bp = Object.fromEntries(Object.entries(numMap(d.bp)).filter(([id, n]) => (WEAPON_IDS as readonly string[]).includes(id) && n > 0).map(([id, n]) => [id, Math.floor(n)])) as Save['bp'];
   s.bpRolls = Math.floor(num(d.bpRolls) ?? 0);
+  s.starChests = Object.fromEntries(Object.entries(numMap(d.starChests)).filter(([, n]) => n > 0).map(([id, n]) => [id, Math.floor(n)]));
   s.chests = numMap(d.chests);
   // до chests был счётчик loot («сколько кладов уровня отдали янтарь»): считаем, что это были первые по порядку
   for (const [id, n] of Object.entries(numMap((d as { loot?: unknown }).loot))) if (s.chests[id] === undefined && n > 0) s.chests[id] = (1 << Math.min(8, Math.floor(n))) - 1;

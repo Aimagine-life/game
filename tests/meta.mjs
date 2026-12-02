@@ -615,6 +615,37 @@ console.log('Чертежи');
   await page.close();
 }
 
+console.log('Сундуки звёзд');
+{
+  const stars = {};
+  for (let i = 1; i <= 15; i++) stars[`w1-${i}`] = i <= 7 ? 2 : 0;
+  const page = await fresh('?menu=1', { coins: 0, amber: 0, level: 5, stars });
+  const o = await page.evaluate(() => {
+    const G = window.__game;
+    const s = G.g.save;
+    const C = G.eco.starchest;
+    const w = G.WORLDS[0];
+    const need = [0, 1, 2].map((i) => C.chestNeed(w, i));
+    // 14 звёзд из 45: первый сундук (15) ещё закрыт
+    const early = { ready: C.chestReady(s, w), got: C.claimStarChest(s, w) };
+    s.stars['w1-8'] = 3;
+    const ready = C.chestReady(s, w);
+    const amber0 = s.amber;
+    const coins0 = s.coins;
+    const got = C.claimStarChest(s, w);
+    const twice = C.claimStarChest(s, w);
+    return { need, early, ready, got, twice, claimed: C.chestsClaimed(s, w), coins: s.coins - coins0, amber: s.amber - amber0 };
+  });
+  check('сундуки на трети, двух третях и всех звёздах мира', JSON.stringify(o.need) === '[15,30,45]', JSON.stringify(o.need));
+  check('звёзд не хватает — сундук не забрать', !o.early.ready && o.early.got === null);
+  check('набрал — забирается один раз, награда в кошельке', o.ready && o.got && o.coins === o.got.coins && o.twice === null && o.claimed === 1, JSON.stringify(o));
+  await page.reload();
+  await page.waitForFunction(() => !!window.__game);
+  const kept = await page.evaluate(() => window.__game.g.save.starChests);
+  check('забранные сундуки переживают перезапуск', kept.w1 === 1, JSON.stringify(kept));
+  await page.close();
+}
+
 // ---------- 7. Кошелёк и сохранение ----------
 console.log('Кошелёк и сохранение');
 {

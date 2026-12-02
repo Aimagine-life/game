@@ -3,6 +3,7 @@
 // Новый мир — запись в WORLDS (и биом в src/content/biomes/, если он новый).
 import type { BossDef, LevelDef, WallDef, ZoneDef } from '../levels';
 import type { Save } from '../meta';
+import type { Reward } from '../economy/wallet';
 import { biomeById, type BiomeDef } from './biomes';
 
 /** Доли атакующих деревьев в зоне: [стрелок, корнелом, дупло, взрывник]. */
@@ -56,6 +57,8 @@ export interface WorldDef {
   levels: string[];
   /** сквозной номер первого уровня мира (1, 16, …); от сквозного номера зависит лес уровня */
   first: number;
+  /** сундуки звёзд на карте мира: открываются на равных долях всех звёзд мира (src/economy/starchest.ts) */
+  chests: Reward[];
 }
 
 // ---------------- Мир 1 «Верда» ----------------
@@ -239,9 +242,33 @@ const W3_TUNE: WorldTune = {
 // в рекламном демо миров нет: там один уровень DEMO (src/levels.ts)
 const SPECS: Omit<WorldDef, 'levels' | 'first'>[] = __GAME__
   ? [
-      { id: 'w1', number: 1, name: 'Верда', biome: biomeById('forest'), plan: W1_PLAN, tune: W1_TUNE },
-      { id: 'w2', number: 2, name: 'Грибная луна', biome: biomeById('mushroom'), plan: W2_PLAN, tune: W2_TUNE },
-      { id: 'w3', number: 3, name: 'Каньон Ой', biome: biomeById('canyon'), plan: W3_PLAN, tune: W3_TUNE },
+      {
+        id: 'w1',
+        number: 1,
+        name: 'Верда',
+        biome: biomeById('forest'),
+        plan: W1_PLAN,
+        tune: W1_TUNE,
+        chests: [{ coins: 300, bpAny: 8 }, { amber: 15, bpAny: 12 }, { amber: 30, coins: 600, bpAny: 20 }],
+      },
+      {
+        id: 'w2',
+        number: 2,
+        name: 'Грибная луна',
+        biome: biomeById('mushroom'),
+        plan: W2_PLAN,
+        tune: W2_TUNE,
+        chests: [{ coins: 600, bpAny: 12 }, { amber: 25, bpAny: 16 }, { amber: 45, coins: 1200, bpAny: 26 }],
+      },
+      {
+        id: 'w3',
+        number: 3,
+        name: 'Каньон Ой',
+        biome: biomeById('canyon'),
+        plan: W3_PLAN,
+        tune: W3_TUNE,
+        chests: [{ coins: 1000, bpAny: 16 }, { amber: 35, bpAny: 20 }, { amber: 60, coins: 2000, bpAny: 32 }],
+      },
     ]
   : [];
 
