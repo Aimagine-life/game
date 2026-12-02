@@ -288,6 +288,18 @@ console.log('Настройки и журнал');
   const t1 = await page.evaluate(() => window.__game.g.playTime);
   check('бегунок музыки двигается пальцем и запоминается', Math.abs(saved.music - 0.25) < 0.03 && Math.abs(saved.sfx - 0.8) < 0.001, JSON.stringify(saved));
   check('пока настройки открыты, игра на паузе', t1 === t0);
+  // ссылка на политику конфиденциальности (обязательна по правилам RuStore) открывает внешнюю страницу
+  await page.evaluate(() => {
+    window.__opened = [];
+    window.open = (u) => {
+      window.__opened.push(u);
+      return null;
+    };
+  });
+  await tap(page, () => window.__game.policyLink());
+  await page.waitForTimeout(200);
+  const opened = await page.evaluate(() => window.__opened);
+  check('в настройках есть ссылка на политику конфиденциальности, она открывает страницу', opened.length === 1 && /^https:\/\/.+privacy\.html$/.test(opened[0]), JSON.stringify(opened));
   await tap(page, () => window.__game.ui().settingsClose);
   await page.waitForTimeout(400);
   const t2 = await page.evaluate(() => ({ t: window.__game.g.playTime, open: window.__game.ui().volume.length }));

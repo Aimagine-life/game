@@ -39,6 +39,7 @@ import { MODES } from './content/modes';
 import { hasGadgetArt } from './render/gadgets';
 import * as meta from './meta';
 import { weaponRadius, weaponRange } from './entities/weapons';
+import { policyLink } from './render/settingsPanel';
 
 export interface DevApi {
   game: () => Game;
@@ -153,6 +154,8 @@ export function installDevHook(api: DevApi): void {
     hint: () => hintTarget(api.game()),
     /** Экранные прямоугольники кнопок (звук, «Сыграть ещё раз»). */
     ui: () => api.ui(),
+    /** зона ссылки на политику конфиденциальности в настройках */
+    policyLink: () => policyLink.r,
     soundOn: () => !sfx.muted,
     /** Звук для теста: отрисовать в OfflineAudioContext. */
     sfx,

@@ -1,13 +1,17 @@
-// Панель настроек: два бегунка громкости. Открывается шестерёнкой в левом верхнем углу, игра на паузе.
+// Панель настроек: два бегунка громкости и (в игре) ссылка на политику конфиденциальности.
+// Открывается шестерёнкой в левом верхнем углу, игра на паузе.
 import { COLORS } from '../config';
 import { settings, type VolumeKind } from '../settings';
-import { button, panelBody, text, UI_LINE } from './util';
+import { button, panelBody, pressTint, text, UI_LINE } from './util';
 import type { Rect, UiRects } from './hud';
 
 const ROWS: { kind: VolumeKind; label: string; color: string }[] = [
   { kind: 'sfx', label: 'Звуки', color: '#58ad5a' },
   { kind: 'music', label: 'Музыка', color: '#4aa3e0' },
 ];
+
+/** Зона ссылки «Политика конфиденциальности» последнего кадра (в рекламном демо её нет). */
+export const policyLink: { r: Rect | null } = { r: null };
 
 /** Шестерёнка в круге (кнопка настроек). */
 export function drawGear(ctx: CanvasRenderingContext2D, cx: number, cy: number): void {
@@ -30,7 +34,7 @@ export function drawGear(ctx: CanvasRenderingContext2D, cx: number, cy: number):
 export function drawSettings(ctx: CanvasRenderingContext2D, ui: UiRects, W: number, H: number, dpr: number): void {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   const cw = Math.min(340, W - 28);
-  const ch = 286;
+  const ch = __GAME__ ? 330 : 286;
   const x0 = W / 2 - cw / 2;
   const y0 = Math.max(70, H / 2 - ch / 2);
   panelBody(ctx, x0, y0, cw, ch, 22);
@@ -65,6 +69,20 @@ export function drawSettings(ctx: CanvasRenderingContext2D, ui: UiRects, W: numb
     const r: Rect = { x: tx - 20, y: ty - 26, w: tw + 40, h: 52 };
     ui.volume.push({ r, kind: row.kind, x: tx, w: tw });
   });
+
+  policyLink.r = null;
+  if (__GAME__) {
+    const ly = y0 + ch - 88;
+    const lw = cw - 60;
+    const r: Rect = { x: W / 2 - lw / 2, y: ly - 16, w: lw, h: 32 };
+    pressTint(ctx, r.x, r.y, r.w, r.h, 10);
+    text(ctx, 'Политика конфиденциальности', W / 2, ly, 14, '#3f7a3a', { stroke: null, weight: 800, maxW: lw });
+    // подчёркивание: это ссылка, она уводит в браузер; шрифт после text() уже ужат под ширину
+    const tw = ctx.measureText('Политика конфиденциальности').width;
+    ctx.fillStyle = '#3f7a3a';
+    ctx.fillRect(W / 2 - tw / 2, ly + 9, tw, 1.5);
+    policyLink.r = r;
+  }
 
   const bw = cw - 60;
   const br: Rect = { x: W / 2 - bw / 2, y: y0 + ch - 64, w: bw, h: 48 };

@@ -24,6 +24,8 @@ import { hit, isGame } from './render/hud';
 import { loadSettings, saveSettings, setVolume, settings, type VolumeKind } from './settings';
 import { sfx } from './audio';
 import { installDevHook } from './dev';
+import { PRIVACY_URL, openExternal } from './links';
+import { policyLink } from './render/settingsPanel';
 
 const canvas = document.getElementById('c') as HTMLCanvasElement;
 const ctx = canvas.getContext('2d', { alpha: false })!;
@@ -153,6 +155,7 @@ function uiTap(x: number, y: number): void {
   const ui = renderer.ui;
   if (__GAME__ && !settings.open && (tapZones(x, y) || uiBusy())) return;
   if (settings.open) {
+    if (__GAME__ && hit(policyLink.r, x, y)) openExternal(PRIVACY_URL);
     if (hit(ui.settingsClose, x, y)) {
       settings.open = false;
       saveSettings();
