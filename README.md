@@ -249,7 +249,7 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 
 ### Публикация в RuStore
 
-Всё для карточки — в [docs/store/](docs/store/): тексты и ответы для консоли — [listing.md](docs/store/listing.md), иконка 512×512, скриншоты 1080×1920 (`npm run build:test && node tests/store-shots.mjs`), политика конфиденциальности — [privacy.html](docs/store/privacy.html). Политика выкладывается по адресу `PRIVACY_URL` из [src/links.ts](src/links.ts); в игре ссылка на неё — в настройках.
+Состояние публикации, кабинеты, идентификаторы и открытые задачи — в [docs/publishing.md](docs/publishing.md). Всё для карточки — в [docs/store/](docs/store/): тексты и ответы для консоли — [listing.md](docs/store/listing.md), иконка 512×512, скриншоты 1080×1920 (`npm run build:test && node tests/store-shots.mjs`), политика конфиденциальности — [privacy.html](docs/store/privacy.html). Политика выкладывается по адресу `PRIVACY_URL` из [src/links.ts](src/links.ts); в игре ссылка на неё — в настройках.
 
 Релиз подписывается своим ключом: `android/keystore/release.jks`, пароли — в `android/key.properties`. Оба файла в `.gitignore` и есть только на машине, где их создали: **храните копию в надёжном месте**. Без этого ключа обновление в RuStore не загрузить, смена ключа — через поддержку RuStore с переводом всех версий в архив. Без `key.properties` релиз собирается неподписанным.
 
