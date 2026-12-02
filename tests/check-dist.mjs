@@ -12,8 +12,9 @@ const files = fs.readdirSync(dir);
 const html = fs.readFileSync(path.join(dir, 'index.html'), 'utf8');
 const kb = Buffer.byteLength(html) / 1024;
 const limit = Number(process.argv[3] || 300);
-// Рекламное демо не должно содержать игрового (правило 10 схемы). Приметы — строки из модулей игры:
-// миры 2 и 3, режимы, лавка, задания, события, мастерская.
+// В рекламное демо не должен попадать тяжёлый игровой контент (правило 10 схемы): миры 2 и 3, режимы, лавка,
+// задания, события, мастерская. Приметы — строки из этих модулей. Мелкие общие данные (формат сохранения,
+// реестр примочек, размещения рекламы — около 3 КБ) в демо остаются: их читает общий с игрой код.
 const GAME_MARKS = ['Грибная луна', 'Каньон Ой', 'Просветление', 'Бобёр-премиум', 'Набор молодого бобра', 'Гусиная неделя', 'без единой царапины', 'Каждый день', 'Мастерская бобра', 'Коллекция'];
 const isDemo = path.basename(dir) === 'dist';
 const leaked = isDemo ? GAME_MARKS.filter((m) => html.includes(m)) : [];
@@ -23,7 +24,7 @@ const checks = [
   ['нет dev-хука window.__game', !html.includes('__game'), ''],
   ['нет внешних скриптов/стилей', !/<(script|link)[^>]+(src|href)=["']https?:/i.test(html), ''],
   ['нет fetch/XHR', !/\bfetch\(|XMLHttpRequest/.test(html), ''],
-  ...(isDemo ? [['в демо нет игрового кода', leaked.length === 0, leaked.join(', ')]] : []),
+  ...(isDemo ? [['в демо нет миров, режимов, лавки, заданий, событий и мастерской', leaked.length === 0, leaked.join(', ')]] : []),
 ];
 let ok = true;
 for (const [name, pass, info] of checks) {
