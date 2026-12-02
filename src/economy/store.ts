@@ -86,6 +86,14 @@ export function setStoreProvider(p: StoreProvider): void {
   provider = p;
 }
 
+/**
+ * Можно ли продавать за деньги. С тестовой заглушкой — только на dev-сервере и в тестовой сборке: в сборке
+ * для игроков заглушка выдала бы товар бесплатно. Пока биллинг магазина не подключён, лавки у игрока нет.
+ */
+export function storeOpen(): boolean {
+  return __DEV_HOOK__ || provider !== mockStore;
+}
+
 export function storeProviderName(): string {
   return provider.name;
 }

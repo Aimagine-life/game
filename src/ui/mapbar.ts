@@ -128,7 +128,7 @@ export const MAPBAR_H = 68;
 /** Нарисовать ряд кнопок; y — верх ряда. Зоны: map.daily, map.quests, map.event, map.store, map.mill, map.zen. */
 export function drawMapBar(f: Frame, g: Game, y: number): void {
   const { ctx, W, t } = f;
-  const BUTTONS = buttons();
+  const BUTTONS = buttons().filter((b) => !(b.panel && PANELS[b.panel].closed?.()));
   const step = Math.min(74, (W - 16) / BUTTONS.length);
   const x0 = W / 2 - (step * (BUTTONS.length - 1)) / 2;
   const R = 22;

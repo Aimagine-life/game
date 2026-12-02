@@ -5,7 +5,7 @@ import { sfx } from '../audio';
 import type { Reward } from '../economy/wallet';
 import { rewardText } from '../economy/wallet';
 import { adState } from '../economy/ads';
-import { storeState } from '../economy/store';
+import { storeOpen, storeState } from '../economy/store';
 import { achievementsBadge } from '../economy/achievements';
 import { dailyState } from '../economy/daily';
 import { eventReady } from '../economy/events';
@@ -32,10 +32,18 @@ export interface PanelDef {
   draw(f: Frame, g: Game): void;
   /** показать красный значок на кнопке панели */
   badge(g: Game): boolean;
+  /** панель сейчас закрыта: её кнопки нет на карте, а другие пути к ней показывают это сообщение */
+  closed?(): { title: string; text: string } | null;
 }
 
 export const PANELS: Record<PanelId, PanelDef> = {
-  store: { id: 'store', draw: drawStore, badge: () => false },
+  store: {
+    id: 'store',
+    draw: drawStore,
+    badge: () => false,
+    closed: () =>
+      storeOpen() ? null : { title: 'Лавка закрыта', text: 'Продавец ушёл пересчитывать шишки. Янтарь пока добывается в бою, за задания, сундуки и ролики.' },
+  },
   daily: { id: 'daily', draw: drawDaily, badge: (g) => dailyState(g.save).ready },
   quests: { id: 'quests', draw: drawQuests, badge: (g) => questsBadge(g.save) || achievementsBadge(g.save) },
   event: { id: 'event', draw: drawEvent, badge: (g) => eventReady(g.save) >= 0 },
@@ -45,6 +53,11 @@ export const PANELS: Record<PanelId, PanelDef> = {
 let open: PanelId | null = null;
 
 export function openPanel(id: PanelId): void {
+  const closed = PANELS[id].closed?.();
+  if (closed) {
+    showNotice(closed.title, closed.text);
+    return;
+  }
   open = id;
   logEvent('panel', { id });
   sfx.card();
