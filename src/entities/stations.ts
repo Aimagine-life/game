@@ -41,7 +41,7 @@ export interface Station {
 
 export function createStations(level: LevelDef): Station[] {
   const S = CFG.stations;
-  return level.stations.map(({ u, price }, i) => {
+  return level.stations.map(({ u, price, side }, i) => {
     const mk = (kind: PadKind, v: number): Pad => ({
       kind,
       u,
@@ -56,7 +56,7 @@ export function createStations(level: LevelDef): Station[] {
       fxT: 0,
       level: i + 1,
     });
-    const pads = level.stationMode === 'cards' ? [mk('upgrade', -S.padV)] : [mk('ally', -S.padV), mk('weapon', S.padV)];
+    const pads = level.stationMode === 'cards' ? [mk('upgrade', (side ?? -1) * S.padV)] : [mk('ally', -S.padV), mk('weapon', S.padV)];
     return { i, u, pads, bought: null };
   });
 }

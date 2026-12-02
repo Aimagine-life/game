@@ -4,6 +4,7 @@ import { easeInOut } from './util';
 import { generateWorld, type World } from './world';
 import { Camera } from './render/camera';
 import type { LevelDef } from './levels';
+import { layoutLevel } from './levels';
 import { ALIVE, updateTrees, witherTree, zoneOf, type Tree } from './entities/trees';
 import { createHero, updateHero, type Hero } from './entities/hero';
 import { updateWeapons, type Field, type Shot, type Zap } from './entities/weapons';
@@ -121,7 +122,9 @@ export interface Game {
   logZone: number;
 }
 
-export function createGame(seed: number, W: number, H: number, level: LevelDef, opts: { menu?: boolean; phase?: Phase } = {}): Game {
+export function createGame(seed: number, W: number, H: number, base: LevelDef, opts: { menu?: boolean; phase?: Phase } = {}): Game {
+  // у каждого забега своя раскладка уровня (сторона станций, места тайников)
+  const level = layoutLevel(base, seed + (base.seedOffset ?? 0));
   const gen = generateWorld(seed + (level.seedOffset ?? 0), level);
   const cam = new Camera();
   cam.setViewport(W, H);

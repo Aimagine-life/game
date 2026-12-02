@@ -33,10 +33,23 @@ if (MENU) {
 let g: Game = createGame(seedFromUrl(), W, H, level, { menu: MENU, phase: MENU ? 'menu' : 'intro' });
 let paused = false;
 
+/** Сид из адреса (?seed=) — для тестов и отладки; null — не задан. */
+const URL_SEED = ((): number | null => {
+  const n = parseInt(params.get('seed') ?? '', 10);
+  return Number.isFinite(n) ? n : null;
+})();
+
 function seedFromUrl(): number {
-  const s = params.get('seed');
-  const n = s ? parseInt(s, 10) : NaN;
-  return Number.isFinite(n) ? n : CFG.seed;
+  return URL_SEED ?? CFG.seed;
+}
+
+/**
+ * Сид нового забега. В игре каждый забег — новый лес, поэтому один и тот же уровень не повторяется;
+ * рекламное демо и запуск с ?seed= всегда одинаковые.
+ */
+function runSeed(lv: LevelDef): number {
+  if (URL_SEED !== null || lv.heroHp === null) return seedFromUrl();
+  return (Math.random() * 0x7fffffff) | 0;
 }
 
 function resize(): void {
@@ -49,7 +62,8 @@ function resize(): void {
   g.cam.setViewport(W, H);
 }
 
-function restart(seed = g.seed, lv: LevelDef = level): void {
+function restart(seed: number | null = null, lv: LevelDef = level): void {
+  seed ??= runSeed(lv);
   level = lv;
   g = createGame(seed, W, H, level, { menu: g.hasMenu });
 }
@@ -131,7 +145,7 @@ function uiTap(x: number, y: number): void {
   }
   if (g.phase === 'intro') skipIntro(g);
   else if (g.phase === 'won') {
-    if (hit(ui.next, x, y) && level.next) restart(g.seed, LEVELS[level.next]);
+    if (hit(ui.next, x, y) && level.next) restart(null, LEVELS[level.next]);
     else if (hit(ui.map, x, y)) leaveLevel();
     else if (hit(ui.replay, x, y)) restart();
   } else if (g.phase === 'lost') {
@@ -163,7 +177,7 @@ function menuTap(x: number, y: number): void {
   }
   for (const lv of ui.levels) {
     if (hit(lv.r, x, y)) {
-      restart(g.seed, LEVELS[lv.id]);
+      restart(null, LEVELS[lv.id]);
       return;
     }
   }

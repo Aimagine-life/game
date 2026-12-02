@@ -1,5 +1,6 @@
 // Описания уровней: всё, что отличает один уровень от другого.
 // Глобальные константы (оружие, физика купюр, камера) — в config.ts.
+import { mulberry32, rr } from './rng';
 
 /** Внешний вид мира: палитра земли и наборы деревьев. */
 export interface Biome {
@@ -125,7 +126,8 @@ export interface LevelDef {
     enemyFrom: number;
     stationClearing: number;
   };
-  stations: { u: number; price: number }[];
+  /** side — с какой стороны тропы стоит площадка (−1 — у скалы, 1 — у обрыва); по умолчанию у скалы */
+  stations: { u: number; price: number; side?: -1 | 1 }[];
   /** pads — две площадки «союзник/оружие»; cards — одна площадка и выбор из карточек */
   stationMode: 'pads' | 'cards';
   chest: { u: number; v: number; price: number };
@@ -361,3 +363,32 @@ LEVELS.proto = LEVELS['w1-6'];
 
 /** Мир 1 по порядку (карта мира) */
 export const WORLD1 = WORLD1_LEVELS.map((l) => l.id);
+
+/**
+ * Раскладка уровня для конкретного забега. Один и тот же уровень каждый раз выглядит по-разному: лес и враги
+ * уже зависят от сида, а здесь от него зависят сторона площадок станций и места тайников.
+ * Положение станций вдоль тропы не трогаем: от него зависит, какую ступень оружия даёт станция.
+ * Рекламное демо всегда одинаковое.
+ */
+export function layoutLevel(level: LevelDef, seed: number): LevelDef {
+  if (level.heroHp === null) return level;
+  const r = mulberry32((seed ^ 0x7f4a7c15) >>> 0);
+  const L = level.length;
+  // тайник не должен попасть на поляну станции, сундука или босса
+  const busy = [...level.stations.map((st) => st.u), level.chest.u];
+  if (level.boss) busy.push(level.boss.u);
+  const caches = level.caches.map(([u]): [number, number] => {
+    let cu = u;
+    for (let k = 0; k < 10; k++) {
+      const nu = Math.round(u + rr(r, -0.08, 0.08) * L);
+      if (nu > level.trees.emptyUntil + 220 && nu < L - 430 && busy.every((b) => Math.abs(b - nu) > 200)) {
+        cu = nu;
+        break;
+      }
+    }
+    busy.push(cu);
+    return [cu, (r() < 0.5 ? -1 : 1) * Math.round(rr(r, 96, 118))];
+  });
+  const stations = level.stations.map((st) => ({ ...st, side: (r() < 0.5 ? -1 : 1) as -1 | 1 }));
+  return { ...level, caches, stations };
+}
