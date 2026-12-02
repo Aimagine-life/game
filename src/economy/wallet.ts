@@ -1,7 +1,7 @@
 // Кошелёк: единственное место, где игроку что-то выдаётся или списывается.
 // Любая награда — за уровень, задание, рекламу, покупку — идёт через grant(); любая трата — через pay().
 // Обе функции пишут в журнал и сохраняют, поэтому «куда делись монеты» всегда видно по записям.
-import { WEAPONS, type WeaponId } from '../arsenal';
+import { WEAPONS, WEAPON_MAX_LEVEL, type WeaponId } from '../arsenal';
 import { GADGET_BY_ID } from '../content/gadgets';
 import { emit } from '../bus';
 import { logEvent } from '../log';
@@ -29,6 +29,8 @@ export interface Reward {
 export interface Cost {
   coins?: number;
   amber?: number;
+  /** чертежи конкретного оружия */
+  bp?: Partial<Record<WeaponId, number>>;
 }
 
 /** Компенсация за примочку, которая у игрока уже есть. */
@@ -36,7 +38,8 @@ const DUP_GADGET_COINS = 300;
 
 /**
  * Выдать награду. source — откуда она (для журнала): 'level', 'quest:trees', 'ad:chest', 'store:starter'…
- * Возвращает то, что игрок получил на самом деле (повторное оружие превращается в монеты).
+ * Возвращает то, что игрок получил на самом деле (повторное оружие превращается в его чертежи, а если оно
+ * уже на высшем уровне и чертежи ему не нужны — в монеты).
  */
 export function grant(s: Save, r: Reward, source: string): Reward {
   const got: Reward = {};
@@ -48,7 +51,8 @@ export function grant(s: Save, r: Reward, source: string): Reward {
   }
   if (r.weapon) {
     // повторное оружие превращается в его чертежи
-    if (s.wlv[r.weapon] > 0) bp[r.weapon] = (bp[r.weapon] ?? 0) + BP_DUPLICATE;
+    if (s.wlv[r.weapon] >= WEAPON_MAX_LEVEL) coins += Math.round(WEAPONS[r.weapon].price / 2);
+    else if (s.wlv[r.weapon] > 0) bp[r.weapon] = (bp[r.weapon] ?? 0) + BP_DUPLICATE;
     else {
       s.wlv[r.weapon] = 1;
       got.weapon = r.weapon;
@@ -91,7 +95,7 @@ export function grant(s: Save, r: Reward, source: string): Reward {
 }
 
 export function canPay(s: Save, c: Cost): boolean {
-  return s.coins >= (c.coins ?? 0) && s.amber >= (c.amber ?? 0);
+  return s.coins >= (c.coins ?? 0) && s.amber >= (c.amber ?? 0) && Object.entries(c.bp ?? {}).every(([id, n]) => (s.bp[id as WeaponId] ?? 0) >= (n ?? 0));
 }
 
 /** Списать цену. what — на что (для журнала). false — не хватило, ничего не списано. */
@@ -99,6 +103,7 @@ export function pay(s: Save, c: Cost, what: string): boolean {
   if (!canPay(s, c)) return false;
   s.coins -= c.coins ?? 0;
   s.amber -= c.amber ?? 0;
+  for (const [id, n] of Object.entries(c.bp ?? {}) as [WeaponId, number][]) s.bp[id] = (s.bp[id] ?? 0) - n;
   logEvent('pay', { what, ...c, coinsNow: s.coins, amberNow: s.amber });
   writeSave(s);
   return true;

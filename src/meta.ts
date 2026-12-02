@@ -282,7 +282,7 @@ export function canUpgradeWeapon(s: Save, id: WeaponId): boolean {
 /** Собрать закрытое оружие из чертежей (бесплатно, даже если бобёр до него не дорос) и взять в лапы. */
 export function assembleWeapon(s: Save, id: WeaponId): boolean {
   if (!canAssemble(s, id)) return false;
-  s.bp[id] = bpHave(s, id) - BP_UNLOCK;
+  if (!pay(s, { bp: { [id]: BP_UNLOCK } }, `assemble:${id}`)) return false;
   s.wlv[id] = 1;
   s.weapon = id;
   logEvent('assemble', { id });
@@ -294,9 +294,7 @@ export function assembleWeapon(s: Save, id: WeaponId): boolean {
 /** Поднять уровень оружия; true — куплено. */
 export function upgradeWeapon(s: Save, id: WeaponId): boolean {
   if (!canUpgradeWeapon(s, id)) return false;
-  const need = bpNeed(s, id);
-  if (!pay(s, { coins: weaponUpCost(WEAPONS[id], s.wlv[id]) }, `weaponUp:${id}`)) return false;
-  s.bp[id] = bpHave(s, id) - need;
+  if (!pay(s, { coins: weaponUpCost(WEAPONS[id], s.wlv[id]), bp: { [id]: bpNeed(s, id) } }, `weaponUp:${id}`)) return false;
   s.wlv[id]++;
   emit(s, 'weaponUp', 1, id);
   writeSave(s);

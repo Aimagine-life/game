@@ -1,10 +1,11 @@
 // Лесопилка: копит монеты, пока игрок не играет. Склад ограничен (заполнился — простаивает), поэтому
 // заходить стоит несколько раз в день. Улучшение за монеты поднимает выработку и склад.
-// Время — только из src/time.ts: часы перевели назад — ничего не копится, пока время не догонит записанное;
-// записанное далеко в будущем (часы ошибались) переносится на сейчас без выдачи.
+// Время — только из src/time.ts и только вперёд: часы перевели назад — ничего не копится, пока время не догонит
+// записанное, и забор не отодвигает отсчёт назад. Перевод вперёд лишь берёт выработку взаймы у будущего.
+// Запись далеко в будущем (часы ошибались) чинит repairClock() в src/economy/session.ts — с общим лимитом починок.
 import { logEvent } from '../log';
 import { writeSave, type Save } from '../meta';
-import { DAY, HOUR, now } from '../time';
+import { HOUR, now } from '../time';
 import { grant, pay, type Reward } from './wallet';
 
 export interface MillLevel {
@@ -26,9 +27,6 @@ export const MILL: readonly MillLevel[] = [
   { rate: 520, capH: 11, cost: 9500 },
   { rate: 680, capH: 12, cost: 14000 },
 ];
-
-/** Записанное дальше стольких мс в будущем — ошибка часов, а не часовой пояс. */
-const AHEAD_MS = DAY;
 
 const lvlOf = (s: Save): MillLevel => MILL[Math.max(0, Math.min(MILL.length, s.mill.lvl) - 1)];
 
@@ -58,11 +56,10 @@ export function millReady(s: Save): boolean {
   return millStored(s) >= millRate(s);
 }
 
-/** Запустить лесопилку при первом заходе и починить время из будущего. Зовёт syncMeta(). */
+/** Запустить лесопилку при первом заходе. Зовёт syncMeta(). */
 export function syncMill(s: Save): void {
-  const t = now();
-  if (s.mill.since > 0 && s.mill.since <= t + AHEAD_MS) return;
-  s.mill.since = t;
+  if (s.mill.since > 0) return;
+  s.mill.since = now();
   writeSave(s);
 }
 
@@ -71,7 +68,8 @@ export function collectMill(s: Save): Reward | null {
   const n = millStored(s);
   if (n <= 0) return null;
   s.mill.bank = 0;
-  s.mill.since = now();
+  // отсчёт только вперёд: если часы стоят раньше записанного, он остаётся там, где был
+  s.mill.since = Math.max(s.mill.since, now());
   logEvent('mill', { act: 'collect', n, lvl: s.mill.lvl });
   const got = grant(s, { coins: n }, 'mill');
   writeSave(s);
@@ -94,7 +92,7 @@ export function upgradeMill(s: Save): boolean {
   const stored = millStored(s);
   if (!pay(s, { coins: millUpCost(s) }, 'millUp')) return false;
   s.mill.bank = stored;
-  s.mill.since = now();
+  s.mill.since = Math.max(s.mill.since, now());
   s.mill.lvl++;
   logEvent('mill', { act: 'upgrade', lvl: s.mill.lvl });
   writeSave(s);

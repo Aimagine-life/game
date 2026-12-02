@@ -1,7 +1,7 @@
 // Сессия: старт игры и приведение меты к текущим суткам и неделе.
 import { logEvent } from '../log';
 import { writeSave, type Save } from '../meta';
-import { dayIndex, now } from '../time';
+import { DAY, dayIndex, now } from '../time';
 import { syncEvent } from './events';
 import { rollQuests } from './quests';
 import { syncMill } from './sawmill';
@@ -27,7 +27,8 @@ const CLOCK_FIXES = 2;
  */
 export function repairClock(s: Save): void {
   const today = dayIndex();
-  const ahead = Math.max(s.daily.day, s.quests.day, s.ads.day) - today;
+  // сутки вперёд: у дневных записей — номер суток, у лесопилки — момент, с которого она копит
+  const ahead = Math.max(Math.max(s.daily.day, s.quests.day, s.ads.day) - today, Math.floor((s.mill.since - now()) / DAY));
   if (ahead <= AHEAD_DAYS || s.clockFixes >= CLOCK_FIXES) return;
   s.clockFixes++;
   s.daily.day = Math.min(s.daily.day, today);
@@ -35,6 +36,7 @@ export function repairClock(s: Save): void {
   s.ads.day = Math.min(s.ads.day, today);
   for (const id of Object.keys(s.ads.last)) s.ads.last[id] = Math.min(s.ads.last[id], now());
   s.firstSeen = Math.min(s.firstSeen, now());
+  s.mill.since = Math.min(s.mill.since, now());
   // событие той, будущей недели здесь не доиграть: начинаем событие текущей (очки зарабатываются заново)
   s.event = { id: '', pts: 0, claimed: 0 };
   logEvent('clockFix', { n: s.clockFixes, ahead });

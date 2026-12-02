@@ -8,7 +8,7 @@ import { layoutLevel } from './levels';
 import { ALIVE, updateTrees, witherTree, zoneOf, type Tree } from './entities/trees';
 import { createHero, updateHero, type Hero } from './entities/hero';
 import { updateWeapons, type Field, type Shot, type Zap } from './entities/weapons';
-import { TIERS, trimRank, weaponLook } from './arsenal';
+import { TIERS, trimRank, weaponLook, type WeaponId } from './arsenal';
 import { flushLog, logEvent } from './log';
 import { emit } from './bus';
 import { syncMeta } from './economy/session';
@@ -47,6 +47,9 @@ export interface Game {
   coinsGiven: number;
   /** уже выданный опыт и новые уровни бобра за этот забег */
   xpGiven: number;
+  /** чертежи, уже выданные за этот забег (всего и по оружию) */
+  bpGiven: number;
+  bpRun: Partial<Record<WeaponId, number>>;
   levelUps: number[];
   /** открытая панель на карте */
   panel: 'shop' | null;
@@ -143,6 +146,8 @@ export function createGame(seed: number, W: number, H: number, base: LevelDef, o
     result: null,
     coinsGiven: 0,
     xpGiven: 0,
+    bpGiven: 0,
+    bpRun: {},
     levelUps: [],
     panel: null,
     shop: { tab: 'arsenal', sel: 'cone', boughtT: -9, taps: 0, tapT: -9 },
@@ -402,8 +407,14 @@ export function update(g: Game, dt: number): void {
 }
 
 /** Чертежи за итог забега: n штук случайного оружия (чьи — решает pickBlueprint), сразу в сохранение. */
-function runBlueprints(g: Game, n: number): LevelResult['bp'] {
-  return n > 0 ? grant(g.save, { bpAny: n }, `level:${g.level.id}`).bp : undefined;
+function runBlueprints(g: Game, total: number): LevelResult['bp'] {
+  // после «Ещё шанса» забег завершается второй раз: выдаём только разницу с уже выданным (как монеты и опыт)
+  const n = total - g.bpGiven;
+  if (n > 0) {
+    g.bpGiven += n;
+    for (const [id, k] of Object.entries(grant(g.save, { bpAny: n }, `level:${g.level.id}`).bp ?? {}) as [WeaponId, number][]) g.bpRun[id] = (g.bpRun[id] ?? 0) + k;
+  }
+  return Object.keys(g.bpRun).length ? { ...g.bpRun } : undefined;
 }
 
 /** Пройденные метры бесконечного забега. */

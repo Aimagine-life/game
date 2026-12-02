@@ -208,6 +208,22 @@ console.log('Второй шанс за рекламу');
   await page.waitForTimeout(400);
   const st2 = await page.evaluate(() => ({ phase: window.__game.g.phase, hp: window.__game.g.hero.hp, revived: window.__game.g.revived }));
   check('реклама досмотрена: бобёр снова в игре', st2.phase === 'play' && st2.hp > 0 && st2.revived, JSON.stringify(st2));
+  // победа после «Ещё шанса»: чертежи за поражение не прибавляются к чертежам за победу
+  await page.evaluate(() => {
+    const G = window.__game;
+    G.g.wall.active = false;
+    G.g.hero.hp = G.g.hero.maxHp;
+    G.give(9000);
+    G.teleport(G.g.chest.u, G.g.chest.v + 40);
+  });
+  await page.waitForFunction(() => window.__game.g.phase === 'won', null, { timeout: 20000 });
+  const bp = await page.evaluate(() => {
+    const G = window.__game;
+    const sum = (m) => Object.values(m ?? {}).reduce((a, n) => a + n, 0);
+    const B = G.CFG.blueprints;
+    return { saved: sum(G.g.save.bp), shown: sum(G.g.result.bp), loot: G.g.loot.bp, want: B.base + G.g.result.stars + B.first };
+  });
+  check('после «Ещё шанса» чертежи за забег не задваиваются', bp.shown === bp.want && bp.saved === bp.want + bp.loot, JSON.stringify(bp));
   await page.close();
 }
 {
@@ -686,6 +702,25 @@ console.log('Лесопилка');
   await page.waitForFunction(() => !!window.__game);
   const kept = await page.evaluate(() => window.__game.g.save.mill);
   check('лесопилка переживает перезапуск', kept.lvl === 2 && kept.since > 0, JSON.stringify(kept));
+  // часы вперёд → забрать → назад → вперёд: больше одного склада не выходит, отсчёт назад не уезжает
+  const loop = await page.evaluate(() => {
+    const G = window.__game;
+    const s = G.g.save;
+    const { sawmill: M, time: T } = G.eco;
+    // после перезагрузки сдвиг часов теста сброшен, а записанный отсчёт остался в «будущем» — начинаем с сейчас
+    s.mill.since = T.now();
+    s.mill.bank = 0;
+    const c0 = s.coins;
+    T.shiftClock(30 * T.HOUR);
+    const one = M.collectMill(s)?.coins ?? 0;
+    T.shiftClock(-30 * T.HOUR);
+    const back = M.collectMill(s);
+    T.shiftClock(20 * T.HOUR);
+    const later = M.millStored(s);
+    G.eco.session.syncMeta(s);
+    return { one, cap: M.millCap(s), back, later, gained: s.coins - c0, fixes: s.clockFixes };
+  });
+  check('перевод часов туда-обратно даёт не больше одного склада', loop.one === loop.cap && loop.back === null && loop.later === 0 && loop.gained === loop.cap, JSON.stringify(loop));
   await page.close();
 }
 
