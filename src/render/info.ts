@@ -11,7 +11,7 @@ import type { Hero } from '../entities/hero';
 import { drawCache, drawHero, drawStump } from './characters';
 import { drawPerkIcon } from './icons';
 import type { Sprite, SpriteBank } from './sprites';
-import { button, drawFlat, groundEllipse, plate, pressTint, starPath, text } from './util';
+import { button, ctaPulse, drawFlat, groundEllipse, plate, pressTint, starPath, text } from './util';
 import type { Rect } from './hud';
 
 // ---------- кнопки мин ----------
@@ -178,7 +178,7 @@ export function drawInfoCard(ctx: CanvasRenderingContext2D, g: Game, bank: Sprit
   const by = y0 + ch - 20 - 52;
   const ok = inf.t > 0.3;
   if (!ok) ctx.globalAlpha = k * 0.6;
-  button(ctx, W / 2, by + 26, bw, 52, 'Понятно', '#58c25a', '#2f7a32', ok ? 1 + Math.sin(g.time * 5) * 0.025 : 1, 22);
+  button(ctx, W / 2, by + 26, bw, 52, 'Понятно', '#58c25a', '#2f7a32', ok ? ctaPulse(g.time) : 1, 22);
   ctx.globalAlpha = 1;
   return ok ? { x: W / 2 - bw / 2, y: by, w: bw, h: 52 } : null;
 }

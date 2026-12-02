@@ -19,7 +19,7 @@ import { fmt } from '../util';
 import { drawHero } from './characters';
 import { drawGadgetIcon, gadgetIconSize } from './gadgets';
 import { drawPerkIcon, drawWeaponIcon } from './icons';
-import { coin, drawFlat, groundEllipse, plate, pressTint, text } from './util';
+import { coin, ctaPulse, drawFlat, groundEllipse, plate, pressTint, text } from './util';
 import type { Rect, UiRects } from './hud';
 
 export type ShopTab = 'arsenal' | 'beaver' | 'gear';
@@ -239,7 +239,7 @@ function drawArsenal(ctx: CanvasRenderingContext2D, g: Game, ui: UiRects, x0: nu
   }
   yb += 18;
   const bh = 50;
-  const pulse = 1 + Math.sin(t * 6) * 0.02;
+  const pulse = ctaPulse(t);
   if (owned) {
     const half = (inner - GAP) / 2;
     const r1: Rect = { x: px, y: yb, w: half, h: bh };
@@ -247,7 +247,7 @@ function drawArsenal(ctx: CanvasRenderingContext2D, g: Game, ui: UiRects, x0: nu
     if (lvl >= WEAPON_MAX_LEVEL) actBtn(ctx, r1, 'Максимум', null, 'off', 1);
     else {
       const can = canUpgradeWeapon(sv, st.sel);
-      actBtn(ctx, r1, 'Улучшить', { coins: weaponUpCost(def, lvl) }, can ? 'go' : 'poor', can ? pulse : 1);
+      actBtn(ctx, r1, 'Улучшить', { coins: weaponUpCost(def, lvl) }, can ? 'go' : 'poor', can && sv.weapon === st.sel ? pulse : 1);
       ui.shopActs.push({ r: r1, act: 'upgrade' });
     }
     if (sv.weapon === st.sel) actBtn(ctx, r2, 'В лапах', null, 'on', 1);
@@ -540,7 +540,7 @@ function drawGearTab(f: Frame, g: Game, x0: number, top: number, cw: number, ava
   const yb = top + stageH + 8;
   const bh = low ? 46 : 50;
   const r: Rect = { x: px, y: yb, w: inner, h: bh };
-  const pulse = 1 + Math.sin(t * 6) * 0.02;
+  const pulse = ctaPulse(t);
   const swap = (ok: boolean): void => {
     if (ok) sfx.card();
   };

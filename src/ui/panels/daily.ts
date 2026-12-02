@@ -148,7 +148,7 @@ export function drawDaily(f: Frame, g: Game): void {
     const claim = (doubled: boolean): void => showReward('Награда дня', claimDaily(g.save, doubled));
     uiBtn(f, 'daily.claim', { x: s.px, y, w: half, h: 52 }, 'Забрать', 'go', () => claim(false));
     const offer = adOffer(g.save, 'daily');
-    uiBtn(f, 'daily.double', { x: s.px + half + 8, y, w: half, h: 52 }, '×2', offer.ok ? 'ad' : 'off', () => requestAd(g.save, 'daily', () => claim(true)), g.save.premium ? { note: 'бесплатно' } : { ad: 'за рекламу' });
+    uiBtn(f, 'daily.double', { x: s.px + half + 8, y, w: half, h: 52 }, '×2 награда', !offer.ok ? 'off' : g.save.premium ? 'free' : 'ad', () => requestAd(g.save, 'daily', () => claim(true)));
     y += 62;
   } else {
     text(ctx, `Следующая награда через ${fmtLeft(msToDayAfter(g.save.daily.day))}`, cx, y + 16, 15, '#6b4a2b', { stroke: null, weight: 800, maxW: s.inner });
@@ -179,8 +179,7 @@ function drawChestBlock(f: Frame, g: Game, x: number, y: number, w: number, h: n
   const r: Rect = { x: rx, y: by, w: rw, h: 42 };
   if (offer.ok) {
     const open = (): void => requestAd(g.save, 'chest', () => showReward('Сундук', grant(g.save, { amber: CHEST_AMBER }, 'ad:chest')));
-    if (g.save.premium) uiBtn(f, 'daily.chest', r, 'Открыть бесплатно', 'ad', open);
-    else uiBtn(f, 'daily.chest', r, 'Открыть за рекламу', 'ad', open);
+    uiBtn(f, 'daily.chest', r, 'Открыть', g.save.premium ? 'free' : 'ad', open);
   } else if (offer.reason === 'cooldown') {
     uiBtn(f, 'daily.chest', r, `Откроется через ${fmtLeft(offer.wait)}`, 'off', () => undefined);
   } else {

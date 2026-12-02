@@ -140,23 +140,25 @@ export function paragraph(ctx: CanvasRenderingContext2D, s: string, x: number, y
 
 // ---------- кнопки ----------
 /**
- * Виды кнопок: go — главное действие; pick — второе действие; ad — «за рекламу»; amber — за янтарь;
- * poor — не хватает (нажать можно, действия нет); off — недоступно; on — уже выбрано.
+ * Виды кнопок: go — главное действие; pick — второе действие; ad — награда за просмотр ролика (значок ролика
+ * рисуется сам, слов «за рекламу» на кнопке нет); free — та же награда без ролика (у «Бобра-премиум»);
+ * amber — за янтарь; poor — не хватает (нажать можно, действия нет); off — недоступно; on — уже выбрано.
  */
-export type BtnStyle = 'go' | 'pick' | 'ad' | 'amber' | 'poor' | 'off' | 'on';
+export type BtnStyle = 'go' | 'pick' | 'ad' | 'free' | 'amber' | 'poor' | 'off' | 'on';
 
 const BTN: Record<BtnStyle, { fill: string; shade: string; ink: string; stroke: boolean }> = {
   go: { fill: '#58c25a', shade: '#2f7a32', ink: '#ffffff', stroke: true },
   pick: { fill: '#f0a03a', shade: '#a8661c', ink: '#ffffff', stroke: true },
   ad: { fill: '#7a6ae0', shade: '#4a3ea0', ink: '#ffffff', stroke: true },
+  free: { fill: '#7a6ae0', shade: '#4a3ea0', ink: '#ffffff', stroke: true },
   amber: { fill: '#ff9a2e', shade: '#b0601a', ink: '#ffffff', stroke: true },
   poor: { fill: '#e0d2b2', shade: '#b9a885', ink: '#8a7a62', stroke: false },
   off: { fill: '#d3ccbb', shade: '#aaa290', ink: '#8a8272', stroke: false },
   on: { fill: '#cfe8b8', shade: '#9cc082', ink: '#3f7a32', stroke: false },
 };
 
-/** Что написать во второй строке кнопки: цена, янтарь или пометка «за рекламу». */
-export type BtnSub = { coins: number } | { amber: number } | { ad: string } | { note: string } | null;
+/** Что написать во второй строке кнопки: цена монетами, янтарём или пометка. */
+export type BtnSub = { coins: number } | { amber: number } | { note: string } | null;
 
 /**
  * Объёмная кнопка: подпись и, если есть, вторая строка. Под пальцем садится на тень (правило оформления).
@@ -185,20 +187,29 @@ export function actBtn(ctx: CanvasRenderingContext2D, r: Rect, label: string, su
   ctx.strokeStyle = COLORS.outline;
   ctx.stroke();
   const o = c.stroke ? { lw: 4, maxW: r.w - 16 } : { stroke: null, maxW: r.w - 16 };
-  const big = Math.min(17, r.h * 0.36);
-  if (!sub) text(ctx, label, 0, 1, big, c.ink, o);
+  // подпись; у кнопки «за ролик» слева от неё значок ролика
+  const label1 = (y: number, size: number): void => {
+    if (style !== 'ad') {
+      text(ctx, label, 0, y, size, c.ink, o);
+      return;
+    }
+    const iw = size * 1.7;
+    text(ctx, label, iw / 2, y, size, c.ink, { ...o, maxW: r.w - 20 - iw });
+    // text() оставляет в ctx.font шрифт, которым подпись реально нарисована
+    const tw = ctx.measureText(label).width;
+    adIcon(ctx, iw / 2 - tw / 2 - iw * 0.52, y - 1, size * 0.62);
+  };
+  if (!sub) label1(1, Math.min(21, r.h * 0.35));
   else {
-    const small = Math.min(14, r.h * 0.29);
-    text(ctx, label, 0, -r.h * 0.18, small, c.ink, o);
-    const s = 'coins' in sub ? fmt(sub.coins) : 'amber' in sub ? fmt(sub.amber) : 'ad' in sub ? sub.ad : sub.note;
+    label1(-r.h * 0.18, Math.min(18, r.h * 0.3));
+    const s = 'coins' in sub ? fmt(sub.coins) : 'amber' in sub ? fmt(sub.amber) : sub.note;
     const hasIcon = !('note' in sub);
-    const fs = Math.min(16, r.h * 0.32);
+    const fs = Math.min(16, r.h * 0.28);
     ctx.font = `900 ${fs}px ${FONT}`;
     const tw = Math.min(r.w - (hasIcon ? 44 : 16), ctx.measureText(s).width);
-    const y = r.h * 0.22;
+    const y = r.h * 0.24;
     if ('coins' in sub) coin(ctx, -tw / 2 - 6, y - 1, fs * 0.5);
     else if ('amber' in sub) amberIcon(ctx, -tw / 2 - 6, y - 1, fs * 0.55);
-    else if ('ad' in sub) adIcon(ctx, -tw / 2 - 8, y - 1, fs * 0.55);
     text(ctx, s, hasIcon ? -tw / 2 + 8 : 0, y, fs, c.ink, { ...o, align: hasIcon ? 'left' : 'center', maxW: r.w - (hasIcon ? 44 : 16) });
   }
   ctx.restore();

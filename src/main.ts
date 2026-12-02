@@ -7,7 +7,7 @@ import { WORLDS, worldUnlocked, type WorldDef } from './content/worlds';
 import { mapActions } from './ui/mapbar';
 import { choose } from './entities/perks';
 import { dropMine, MINE_KINDS } from './entities/mines';
-import { loadSave, shopHasOffer, unlocked } from './meta';
+import { loadSave, unlocked } from './meta';
 import { shopTap } from './render/shop';
 import { tapZones } from './ui/kit';
 import { requestAd } from './economy/ads';
@@ -88,13 +88,11 @@ function goMap(): void {
   g = createGame(g.seed, W, H, level, { menu: true, phase: 'menu' });
 }
 
-/** С карточки победы или поражения: на карту, а если хватает монет на покупку — сразу в мастерскую. */
-function leaveLevel(): void {
+/** С карточки победы или поражения — в мастерскую (она открывается поверх карты мира). */
+function toWorkshop(): void {
   goMap();
-  if (shopHasOffer(g.save)) {
-    g.panel = 'shop';
-    g.shop.sel = g.save.weapon;
-  }
+  g.panel = 'shop';
+  g.shop.sel = g.save.weapon;
 }
 
 /** Нажатие экранной кнопки, которое сработает при отпускании пальца (так видно, что кнопка нажалась). */
@@ -169,7 +167,7 @@ function uiTap(x: number, y: number): void {
   if (g.phase === 'intro') skipIntro(g);
   else if (g.phase === 'won') {
     if (hit(ui.next, x, y) && level.next) restart(null, LEVELS[level.next]);
-    else if (hit(ui.map, x, y)) leaveLevel();
+    else if (hit(ui.workshop, x, y)) toWorkshop();
     else if (hit(ui.replay, x, y)) restart();
   } else if (g.phase === 'lost') {
     if (hit(ui.revive, x, y)) {
@@ -179,7 +177,7 @@ function uiTap(x: number, y: number): void {
       else revive(g);
     }
     else if (hit(ui.replay, x, y)) restart();
-    else if (hit(ui.map, x, y)) leaveLevel();
+    else if (hit(ui.workshop, x, y)) toWorkshop();
   } else if (g.phase === 'cards') {
     ui.cards.forEach((r, i) => {
       if (hit(r, x, y)) choose(g, i);

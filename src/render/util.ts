@@ -243,6 +243,14 @@ export function amberIcon(ctx: CanvasRenderingContext2D, x: number, y: number, r
   }
 }
 
+/**
+ * Пульс главной кнопки окна. Один на всю игру: все «дышащие» кнопки дышат в одном ритме и с одним размахом.
+ * На одном окне пульсирует только одна кнопка — главное действие.
+ */
+export function ctaPulse(t: number): number {
+  return 1 + Math.sin(t * 5) * 0.03;
+}
+
 /** Плашка (скруглённый прямоугольник без обводки). */
 export function plate(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number, fill: string): void {
   ctx.beginPath();

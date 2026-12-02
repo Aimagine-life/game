@@ -9,7 +9,7 @@ import { LEVEL_DMG, LEVEL_HP, shopHasOffer, unlocked, xpNeed, type UpgId } from 
 import type { WeaponId } from '../arsenal';
 import { drawShop, type ShopAct, type ShopTab } from './shop';
 import { drawGear } from './settingsPanel';
-import { actBtn, currencyPlate, uiBtn, zone } from '../ui/kit';
+import { actBtn, currencyPlate, redBadge, uiBtn, zone } from '../ui/kit';
 import { PLACEMENTS, adOffer, buyOut, requestAd } from '../economy/ads';
 import { grant } from '../economy/wallet';
 import { MAPBAR_H, drawMapBar, mapActions } from '../ui/mapbar';
@@ -19,7 +19,7 @@ import type { VolumeKind } from '../settings';
 import type { Input } from '../input';
 import { sfx } from '../audio';
 import { fmt, easeOutBack } from '../util';
-import { button, coin, plate, pressTint, text } from './util';
+import { PRESS_SINK, button, coin, ctaPulse, isPressed, plate, pressTint, text } from './util';
 import { drawBill, type SpriteBank } from './sprites';
 import { drawChest } from './characters';
 import { drawInfoCard, drawMineButtons } from './info';
@@ -39,7 +39,8 @@ export interface UiRects {
   cards: Rect[];
   /** «Дальше», «Карта», домик в игре */
   next: Rect | null;
-  map: Rect | null;
+  /** квадратная кнопка мастерской на карточке победы или поражения */
+  workshop: Rect | null;
   home: Rect | null;
   /** карта мира */
   levels: { r: Rect; id: string }[];
@@ -300,7 +301,7 @@ export function drawHud(ctx: CanvasRenderingContext2D, g: Game, input: Input, ui
     const l2 = 'Вернись и купи улучшение';
     ctx.font = `900 ${size}px ${FONT}`;
     const pw = Math.max(ctx.measureText(l1).width, ctx.measureText(l2).width) + 36;
-    const pulse = 1 + Math.sin(t * 6) * 0.03;
+    const pulse = ctaPulse(t);
     ctx.save();
     ctx.translate(W / 2, y);
     ctx.scale(pulse, pulse);
@@ -352,7 +353,7 @@ export function drawHud(ctx: CanvasRenderingContext2D, g: Game, input: Input, ui
   ui.revive = null;
   ui.cards = [];
   ui.next = null;
-  ui.map = null;
+  ui.workshop = null;
   ui.info = null;
   if (g.phase === 'won') drawWinCard(ctx, g, ui, dpr, W, H);
   if (g.phase === 'lost') drawLoseCard(ctx, g, ui, W, H);
@@ -427,6 +428,62 @@ function coinsLine(ctx: CanvasRenderingContext2D, n: number, y: number, xp = 0):
  * слева значок уровня, тёмный текст.
  */
 const LEVELUP_H = 50;
+/** высота кнопки за ролик на карточках итога: она главная и самая крупная */
+const AD_H = 62;
+const SIDE_GAP = 10;
+
+/**
+ * Квадратная кнопка слева от главной на карточках итога: мастерская (молоток; красный значок — есть что купить)
+ * или «ещё раз» (круговая стрелка). Возвращает занятую ширину вместе с зазором; kind = null — кнопки нет.
+ */
+function sideButton(ctx: CanvasRenderingContext2D, g: Game, x: number, y: number, size: number, kind: 'workshop' | 'replay' | null): number {
+  if (!kind) return 0;
+  const cx = x + size / 2;
+  const cy = y + size / 2;
+  button(ctx, cx, cy, size, size, '', '#f0a03a', '#a8661c', 1);
+  const dy = isPressed(ctx, x, y, size, size + 4) ? PRESS_SINK : 0;
+  ctx.save();
+  ctx.translate(cx, cy + dy);
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
+  ctx.strokeStyle = COLORS.outline;
+  ctx.fillStyle = '#ffffff';
+  if (kind === 'workshop') {
+    // молоток: рукоять и боёк
+    ctx.rotate(-0.7);
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    ctx.roundRect(-2.6, -3, 5.2, 17, 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.roundRect(-10, -11, 20, 9, 2.5);
+    ctx.fill();
+    ctx.stroke();
+  } else {
+    // круговая стрелка
+    ctx.lineWidth = 6.4;
+    ctx.beginPath();
+    ctx.arc(0, 0, 9, -0.4, Math.PI * 1.45);
+    ctx.stroke();
+    ctx.lineWidth = 3.2;
+    ctx.strokeStyle = '#ffffff';
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(4, -12);
+    ctx.lineTo(13, -6);
+    ctx.lineTo(3, -2);
+    ctx.closePath();
+    ctx.strokeStyle = COLORS.outline;
+    ctx.lineWidth = 2.2;
+    ctx.fill();
+    ctx.stroke();
+  }
+  ctx.restore();
+  if (kind === 'workshop' && shopHasOffer(g.save)) redBadge(ctx, x + size - 4, y + 4, g.time, 8);
+  return size + SIDE_GAP;
+}
+
 /** высота кнопки «без рекламы, за янтарь» на карточке поражения */
 const BUYOUT_H = 44;
 function levelUpBanner(ctx: CanvasRenderingContext2D, g: Game, y: number, cw: number): void {
@@ -523,11 +580,13 @@ function drawWinCard(ctx: CanvasRenderingContext2D, g: Game, ui: UiRects, dpr: n
   const topRows = 166 + (starred ? 44 : 0);
   const afterRows = topRows + rows.length * 32 + 8;
   const coinsY = afterRows + 4;
-  // «×2 монеты за рекламу»: пока не удвоено и размещение доступно
-  const dbl = isGame(g) && res && res.coins > 0 && !g.doubled && adOffer(g.save, 'double').ok ? 46 : 0;
+  // «×2 монеты» за ролик — главная кнопка карточки: во всю ширину и выше остальных. После удвоения место
+  // остаётся за ней (карточка не прыгает), кнопка становится отметкой «удвоено».
+  const canDouble = isGame(g) && !!res && res.coins > 0 && !g.doubled && adOffer(g.save, 'double').ok;
+  const dbl = canDouble || (isGame(g) && g.doubled) ? AD_H + 12 : 0;
   const lvlY = coinsY + 22 + dbl + LEVELUP_H / 2 + 6;
   const btnTop = game ? (ups ? lvlY + LEVELUP_H / 2 + 18 : coinsY + 30 + dbl) : 0;
-  const ch = game ? btnTop + BTN + 12 + (BTN - 4) + 22 : 300;
+  const ch = game ? btnTop + BTN + 24 : 300;
   const s = easeOutBack(k);
   const cx = W / 2;
   const cy = H / 2;
@@ -571,40 +630,42 @@ function drawWinCard(ctx: CanvasRenderingContext2D, g: Game, ui: UiRects, dpr: n
   if (game && res) {
     coinsLine(ctx, res.coins, top + coinsY, res.xp);
     if (dbl) {
-      const r = { x: -110, y: top + coinsY + 18, w: 220, h: 34 };
-      actBtn(ctx, r, g.save.premium ? '×2 монеты бесплатно' : '×2 монеты за рекламу', null, 'ad', 1 + Math.sin(t * 5 + 1) * 0.02);
-      // зона — в координатах экрана; карточка к этому моменту уже в полном размере
-      if (k >= 1) {
-        zone('win.double', { x: cx + r.x, y: cy + r.y, w: r.w, h: r.h + 4 }, () =>
-          requestAd(g.save, 'double', () => {
-            grant(g.save, { coins: res.coins }, 'ad:double');
-            res.coins *= 2;
-            g.doubled = true;
-          }),
-        );
+      const r = { x: -(cw - 60) / 2, y: top + coinsY + 20, w: cw - 60, h: AD_H };
+      if (!canDouble) actBtn(ctx, r, 'Монеты удвоены', null, 'on', 1);
+      else {
+        actBtn(ctx, r, '×2 монеты', { note: `ещё +${fmt(res.coins)}` }, g.save.premium ? 'free' : 'ad', ctaPulse(t));
+        // зона — в координатах экрана; карточка к этому моменту уже в полном размере
+        if (k >= 1) {
+          zone('win.double', { x: cx + r.x, y: cy + r.y, w: r.w, h: r.h + 4 }, () =>
+            requestAd(g.save, 'double', () => {
+              grant(g.save, { coins: res.coins }, 'ad:double');
+              res.coins *= 2;
+              g.doubled = true;
+            }),
+          );
+        }
       }
     }
     if (ups) levelUpBanner(ctx, g, top + lvlY, cw);
   }
   const bw = cw - 60;
   const bh = BTN;
-  let by = game ? top + btnTop : ch / 2 - bh - 22;
+  const by = game ? top + btnTop : ch / 2 - bh - 22;
   if (game) {
+    // ряд: квадратная кнопка мастерской (без карты мира — «ещё раз») и «Дальше» на всю оставшуюся ширину
     const next = g.level.next ? LEVELS[g.level.next] : null;
-    button(ctx, 0, by + bh / 2, bw, bh, next ? 'Дальше →' : 'Ещё раз', '#58c25a', '#2f7a32', 1 + Math.sin(t * 5) * 0.03);
+    const side = sideButton(ctx, g, -bw / 2, by, bh, g.hasMenu ? 'workshop' : next ? 'replay' : null);
+    const nx = -bw / 2 + side;
+    const nw = bw - side;
+    // пульсирует одна кнопка: «×2 монеты», а когда её нет — «Дальше»
+    button(ctx, nx + nw / 2, by + bh / 2, nw, bh, next ? 'Дальше →' : 'Ещё раз', '#58c25a', '#2f7a32', canDouble ? 1 : ctaPulse(t));
     if (k >= 1) {
-      if (next) ui.next = { x: cx - bw / 2, y: cy + by, w: bw, h: bh };
-      else ui.replay = { x: cx - bw / 2, y: cy + by, w: bw, h: bh };
-    }
-    by += bh + 12;
-    // хватает монет на покупку — зовём в мастерскую (кнопка ведёт на карту с открытой мастерской)
-    const offer = g.hasMenu && shopHasOffer(g.save);
-    const second = !g.hasMenu ? 'Ещё раз' : offer ? 'В мастерскую: есть обновки!' : 'Карта мира';
-    button(ctx, 0, by + bh / 2, bw, bh - 4, second, '#f0a03a', '#a8661c', offer ? 1 + Math.sin(t * 6 + 1.5) * 0.03 : 1, 20);
-    if (k >= 1) {
-      const r = { x: cx - bw / 2, y: cy + by, w: bw, h: bh - 4 };
-      if (g.hasMenu) ui.map = r;
-      else ui.replay = r;
+      const sr = side ? { x: cx - bw / 2, y: cy + by, w: side - SIDE_GAP, h: bh } : null;
+      if (g.hasMenu) ui.workshop = sr;
+      else if (next) ui.replay = sr;
+      const nr = { x: cx + nx, y: cy + by, w: nw, h: bh };
+      if (next) ui.next = nr;
+      else ui.replay = nr;
     }
   } else {
     button(ctx, 0, by + bh / 2, bw, bh, 'Сыграть ещё раз', '#58c25a', '#2f7a32', 1 + Math.sin(t * 5) * 0.03);
@@ -630,7 +691,9 @@ function drawLoseCard(ctx: CanvasRenderingContext2D, g: Game, ui: UiRects, W: nu
   const buyout = __GAME__ && canRevive && isGame(g) && !g.save.premium ? (PLACEMENTS.revive.amber ?? 0) : 0;
   const coins = g.result?.coins ?? 0;
   const ups = g.result?.levelUps.length ?? 0;
-  const ch = (canRevive ? 330 : 270) + (buyout ? BUYOUT_H + 10 : 0) + (coins > 0 ? 34 : 0) + (g.hasMenu ? 56 : 0) + (ups ? LEVELUP_H + 14 : 0);
+  // в игре «Ещё шанс» — кнопка за ролик: главная, выше остальных
+  const adRevive = canRevive && isGame(g);
+  const ch = (canRevive ? 330 : 270) + (adRevive ? AD_H - 52 : 0) + (buyout ? BUYOUT_H + 10 : 0) + (coins > 0 ? 34 : 0) + (ups ? LEVELUP_H + 14 : 0);
   const s = easeOutBack(k);
   const cx = W / 2;
   const cy = H / 2;
@@ -668,9 +731,11 @@ function drawLoseCard(ctx: CanvasRenderingContext2D, g: Game, ui: UiRects, W: nu
   const bw = cw - 60;
   const bh = 52;
   if (canRevive) {
-    button(ctx, 0, y + bh / 2, bw, bh, isGame(g) && !g.save.premium ? 'Ещё шанс за рекламу' : 'Ещё шанс', '#58c25a', '#2f7a32', 1 + Math.sin(t * 5) * 0.03);
-    if (k >= 1) ui.revive = { x: cx - bw / 2, y: cy + y, w: bw, h: bh };
-    y += bh + 14;
+    const rh = adRevive ? AD_H : bh;
+    if (adRevive) actBtn(ctx, { x: -bw / 2, y, w: bw, h: rh }, 'Ещё шанс', null, g.save.premium ? 'free' : 'ad', ctaPulse(t));
+    else button(ctx, 0, y + bh / 2, bw, bh, 'Ещё шанс', '#58c25a', '#2f7a32', 1 + Math.sin(t * 5) * 0.03);
+    if (k >= 1) ui.revive = { x: cx - bw / 2, y: cy + y, w: bw, h: rh };
+    y += rh + 14;
     if (buyout) {
       const r = { x: -bw / 2, y: y - 2, w: bw, h: BUYOUT_H };
       const can = g.save.amber >= buyout;
@@ -684,13 +749,14 @@ function drawLoseCard(ctx: CanvasRenderingContext2D, g: Game, ui: UiRects, W: nu
       y += BUYOUT_H + 10;
     }
   }
-  button(ctx, 0, y + bh / 2, bw, bh, 'Заново', '#f0a03a', '#a8661c', 1, 21);
-  if (k >= 1) ui.replay = { x: cx - bw / 2, y: cy + y, w: bw, h: bh };
-  if (g.hasMenu) {
-    y += bh + 12;
-    const offer = shopHasOffer(g.save);
-    button(ctx, 0, y + (bh - 6) / 2, bw, bh - 6, offer ? 'В мастерскую: стать сильнее' : 'Карта мира', offer ? '#f0a03a' : '#8a7a62', offer ? '#a8661c' : '#5a4e3c', offer ? 1 + Math.sin(g.time * 6) * 0.03 : 1, 19);
-    if (k >= 1) ui.map = { x: cx - bw / 2, y: cy + y, w: bw, h: bh - 6 };
+  // ряд: квадратная кнопка мастерской и «Заново» на всю оставшуюся ширину
+  const side = sideButton(ctx, g, -bw / 2, y, bh, g.hasMenu ? 'workshop' : null);
+  const rx = -bw / 2 + side;
+  const rw = bw - side;
+  button(ctx, rx + rw / 2, y + bh / 2, rw, bh, 'Заново', '#f0a03a', '#a8661c', canRevive ? 1 : ctaPulse(t), 21);
+  if (k >= 1) {
+    ui.replay = { x: cx + rx, y: cy + y, w: rw, h: bh };
+    if (side) ui.workshop = { x: cx - bw / 2, y: cy + y, w: side - SIDE_GAP, h: bh };
   }
   ctx.restore();
 }
@@ -1005,7 +1071,7 @@ function drawChoice(ctx: CanvasRenderingContext2D, g: Game, ui: UiRects, W: numb
   if (isGame(g) && !ch.rerolled && t > 0.6 && adOffer(g.save, 'reroll').ok) {
     // «Другие бонусы»: один раз за выбор, за рекламу (у премиума сразу)
     const bw = Math.min(250, cw - 40);
-    uiBtn({ ctx, W, H, dpr, t: g.time }, 'cards.reroll', { x: W / 2 - bw / 2, y: y0 + total + 14, w: bw, h: 40 }, g.save.premium ? 'Другие бонусы' : 'Другие бонусы за рекламу', 'ad', () =>
+    uiBtn({ ctx, W, H, dpr, t: g.time }, 'cards.reroll', { x: W / 2 - bw / 2, y: y0 + total + 14, w: bw, h: 40 }, 'Другие бонусы', g.save.premium ? 'free' : 'ad', () =>
       requestAd(g.save, 'reroll', () => {
         ch.cards = ch.source === 'cache' ? rollCacheCards(g) : rollStationCards(g);
         ch.rerolled = true;

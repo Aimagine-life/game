@@ -54,7 +54,7 @@ export class Renderer {
     revive: null,
     cards: [],
     next: null,
-    map: null,
+    workshop: null,
     home: null,
     levels: [],
     shopBtn: null,
