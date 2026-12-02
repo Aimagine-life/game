@@ -48,6 +48,14 @@ export function tone(hex: string, k: number): string {
   return `rgb(${f(n >> 16)},${f((n >> 8) & 255)},${f(n & 255)})`;
 }
 
+/** Смесь двух цветов «#rrggbb»: k = 0 — первый, 1 — второй. */
+export function mix(a: string, b: string, k: number): string {
+  const x = parseInt(a.slice(1), 16);
+  const y = parseInt(b.slice(1), 16);
+  const f = (sh: number): string => Math.round(((x >> sh) & 255) * (1 - k) + ((y >> sh) & 255) * k).toString(16).padStart(2, '0');
+  return `#${f(16)}${f(8)}${f(0)}`;
+}
+
 /**
  * Тело объёмной кнопки в координатах её центра: тень на поверхности, стенка, выпуклая грань с глянцем, контур.
  * Свет в мете один — сверху слева. down — кнопка под пальцем: грань садится на стенку.
@@ -114,15 +122,19 @@ export function solidOrb(ctx: CanvasRenderingContext2D, cx: number, cy: number, 
     ctx.fillStyle = 'rgba(10,8,4,0.26)';
     ctx.fill();
   }
+  // тело целиком — грань плюс стенка под ней — обводится одним контуром: два обведённых круга со сдвигом
+  // читаются как двойное кольцо, а не как толщина
+  ctx.beginPath();
+  ctx.arc(cx, y, R, Math.PI, 0);
+  ctx.arc(cx, y + side, R, 0, Math.PI);
+  ctx.closePath();
+  ctx.fillStyle = tone(fill, -0.36);
+  ctx.fill();
   ctx.lineWidth = lw;
   ctx.strokeStyle = rim;
-  ctx.beginPath();
-  ctx.arc(cx, y + side, R, 0, Math.PI * 2);
-  ctx.fillStyle = tone(fill, -0.34);
-  ctx.fill();
   ctx.stroke();
   ctx.beginPath();
-  ctx.arc(cx, y, R, 0, Math.PI * 2);
+  ctx.arc(cx, y, R - lw * 0.5, 0, Math.PI * 2);
   const g = ctx.createRadialGradient(cx - R * 0.35, y - R * 0.4, R * 0.1, cx, y, R);
   g.addColorStop(0, tone(fill, 0.34));
   g.addColorStop(0.6, fill);
@@ -133,7 +145,6 @@ export function solidOrb(ctx: CanvasRenderingContext2D, cx: number, cy: number, 
     ctx.fillStyle = 'rgba(20,12,4,0.18)';
     ctx.fill();
   }
-  ctx.stroke();
   ctx.beginPath();
   ctx.ellipse(cx - R * 0.18, y - R * 0.5, R * 0.52, R * 0.24, -0.25, 0, Math.PI * 2);
   ctx.fillStyle = 'rgba(255,255,255,0.32)';

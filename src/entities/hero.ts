@@ -43,6 +43,11 @@ export interface Hero {
   /** оружие из арсенала и его отделка (0–3, по уровню прокачки) */
   weapon: WeaponId;
   trim: number;
+  /**
+   * Облик оружия (какой из четырёх рисунков): в игре — от уровня прокачки в мастерской и за забег не меняется.
+   * null — как в рекламном демо: рисунок меняется вместе с мощностью (level).
+   */
+  look: number | null;
   /** перезарядка щита из коры (0 — щит готов) */
   shieldT: number;
   /** щит в руке: 0 — нет (разбит или перк не взят), 1 — поднят; между — анимация появления */
@@ -78,6 +83,7 @@ export function createHero(level: LevelDef, weapon: WeaponId = 'cone', trim = 0)
     hurtT: 0,
     weapon,
     trim,
+    look: null,
     shieldT: 0,
     shieldUp: 0,
     dead: false,

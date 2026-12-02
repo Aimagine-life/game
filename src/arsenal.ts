@@ -561,22 +561,41 @@ export function weaponUpCost(def: WeaponDef, lvl: number): number {
   return Math.round((90 * Math.pow(1.5, lvl - 1) * (1 + def.rarity * 0.35)) / 10) * 10;
 }
 
+/** Уровни оружия, на которых оно получает новый облик и отделку. */
+const LOOK_LEVELS = [3, 6, WEAPON_MAX_LEVEL] as const;
+
 /**
- * Какой ступенью оружие рисуется вне боя (мастерская, плитки, награды): той, с которой бобёр выходит на уровень.
- * Старшие ступени игрок видит только в бою, когда сам до них дошёл, — это интрига. Прокачку в мастерской
- * показывает отделка (trimRank), а не ступень.
+ * Облик оружия — какой из четырёх рисунков у него в лапах, на плитке и на витрине. Облик покупается прокачкой
+ * в мастерской: уровни 1–2 — первый, 3–5 — второй, 6–9 — третий, 10-й — четвёртый. Следующий облик игрок
+ * видит, только когда до него дошёл: это интрига и видимый итог прокачки.
+ * Станции на уровне облик не меняют — они поднимают мощность оружия на время забега (Hero.level).
  */
-export const SHOWN_TIER = 0;
-
-/** Уровни оружия, на которых появляется отделка. */
-const TRIM_LEVELS = [3, 6, WEAPON_MAX_LEVEL] as const;
-
-/** На каком уровне оружие получит следующую отделку; null — вся отделка уже есть. */
-export function nextTrimLevel(lvl: number): number | null {
-  return TRIM_LEVELS.find((l) => l > lvl) ?? null;
+export function weaponLook(lvl: number): 0 | 1 | 2 | 3 {
+  return LOOK_LEVELS.filter((l) => lvl >= l).length as 0 | 1 | 2 | 3;
 }
 
-/** Отделка оружия по уровню: 0 — нет, 1 — бронзовый брелок (с 3-го), 2 — золотой брелок и бант (с 6-го), 3 — ещё и сияние (10-й). */
+/** Облик только что открытого оружия (призы, оружие недели). */
+export const LOOK_NEW = 0;
+
+/** На каком уровне оружие получит следующий облик; null — последний облик уже есть. */
+export function nextLookLevel(lvl: number): number | null {
+  return LOOK_LEVELS.find((l) => l > lvl) ?? null;
+}
+
+/** Как называется мощность оружия после станции на уровне: I — стартовая, дальше II, III, IV. */
+export function powerName(tier: number): string {
+  return `Мощность ${['I', 'II', 'III', 'IV'][tier] ?? tier + 1}`;
+}
+
+/**
+ * Сила оружия в процентах от обычного первого уровня: редкость и прокачка в одном числе.
+ * Обычное — 100%, редкое — 110%, эпическое — 122%, легендарное — 138%; каждый уровень прокачки — ещё +8% урона.
+ */
+export function weaponPower(def: WeaponDef, lvl: number): number {
+  return Math.round(100 * RARITY_K[def.rarity] * (1 + WLV_DMG * (Math.max(1, lvl) - 1)));
+}
+
+/** Отделка оружия появляется вместе с новым обликом: 0 — нет, 1 — бронзовый брелок (с 3-го), 2 — золотой брелок и бант (с 6-го), 3 — ещё и сияние (10-й). */
 export function trimRank(lvl: number): 0 | 1 | 2 | 3 {
-  return TRIM_LEVELS.filter((l) => lvl >= l).length as 0 | 1 | 2 | 3;
+  return weaponLook(lvl);
 }

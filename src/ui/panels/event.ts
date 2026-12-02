@@ -1,6 +1,6 @@
 // Панель «Событие недели»: правило, оружие недели, шкала очков и пять вех с наградами.
 import { COLORS } from '../../config';
-import { WEAPONS, SHOWN_TIER } from '../../arsenal';
+import { LOOK_NEW, WEAPONS } from '../../arsenal';
 import { claimEvent, eventLeft, eventOf, eventReady, trialWeapon } from '../../economy/events';
 import { drawWeaponIcon } from '../../render/icons';
 import { plate, text } from '../../render/util';
@@ -30,7 +30,7 @@ function drawTrial(f: Frame, id: NonNullable<ReturnType<typeof trialWeapon>>, x:
   ctx.lineWidth = 3;
   ctx.strokeStyle = '#c9811c';
   ctx.stroke();
-  drawWeaponIcon(ctx, id, SHOWN_TIER, x + 40, y + h / 2, 48, f.dpr, f.t);
+  drawWeaponIcon(ctx, id, LOOK_NEW, x + 40, y + h / 2, 48, f.dpr, f.t);
   ctx.setTransform(f.dpr, 0, 0, f.dpr, 0, 0);
   text(ctx, `Оружие недели: ${WEAPONS[id].name}`, x + 74, y + 20, 13.5, COLORS.outline, { align: 'left', stroke: null, maxW: w - 86 });
   paragraph(ctx, 'Всю неделю его можно взять в бой в мастерской, даже если оно не открыто.', x + 74, y + 32, w - 86, 11.5, '#6b4a2b', 2);

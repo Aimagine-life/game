@@ -135,10 +135,12 @@ export function drawHero(ctx: CanvasRenderingContext2D, h: Hero, x: number, y: n
   ctx.translate(4, -18 + bob);
   ctx.rotate(ang);
   ctx.translate(-h.recoil * 4, 0);
-  const ws = WEAPON_SCALE[h.level] ?? 1;
+  // рисунок — по облику; в игре станции на уровне рисунок не меняют, зато оружие заметно крупнеет с мощностью
+  const look = h.look ?? h.level;
+  const ws = (WEAPON_SCALE[look] ?? 1) * (h.look === null ? 1 : 1 + 0.07 * h.level);
   ctx.scale(ws, ws);
   const art = WEAPON_ART[h.weapon];
-  const len = art.len[h.level];
+  const len = art.len[look];
   const pen = (): void => {
     ctx.lineWidth = weaponOutline(S * ws);
     ctx.strokeStyle = OUT;
@@ -148,7 +150,7 @@ export function drawHero(ctx: CanvasRenderingContext2D, h: Hero, x: number, y: n
   pen();
   drawTrimBack(ctx, len, h.trim, time);
   ctx.save();
-  art.draw(ctx, { tier: h.level, time, spin: h.spin, heat: Math.min(1, h.recoil) });
+  art.draw(ctx, { tier: look, time, spin: h.spin, heat: Math.min(1, h.recoil) });
   ctx.restore();
   pen();
   drawTrim(ctx, len, h.trim, time);

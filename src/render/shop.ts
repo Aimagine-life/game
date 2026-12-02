@@ -4,7 +4,7 @@
 // Вкладка «Примочки» ставит зоны нажатия через zone()/uiBtn() (src/ui/kit.ts); старые вкладки — через UiRects.
 import { COLORS, FONT } from '../config';
 import type { Game } from '../state';
-import { RARITY_COLORS, RARITY_NAMES, SHOWN_TIER, WEAPONS, WEAPON_IDS, WEAPON_MAX_LEVEL, WLV_DMG, WLV_RATE, nextTrimLevel, tierName, trimRank, weaponUpCost, type WeaponId } from '../arsenal';
+import { RARITY_COLORS, RARITY_NAMES, LOOK_NEW, WEAPONS, WEAPON_IDS, WEAPON_MAX_LEVEL, WLV_RATE, nextLookLevel, tierName, trimRank, weaponLook, weaponPower, weaponUpCost, type WeaponId } from '../arsenal';
 import { LEVEL_DMG, LEVEL_HP, UPGRADES, buyUpgrade, canUnlock, canUnlockEarly, canUpgradeWeapon, earlyPrice, equipWeapon, unlockEarly, unlockWeapon, upgCost, upgradeWeapon, xpNeed, type UpgId } from '../meta';
 import { createHero } from '../entities/hero';
 import { eventLeft, trialWeapon, weaponUsable } from '../economy/events';
@@ -19,8 +19,9 @@ import { fmt } from '../util';
 import { drawHero } from './characters';
 import { drawGadgetIcon, gadgetIconSize } from './gadgets';
 import { drawPerkIcon, drawWeaponIcon } from './icons';
-import { coin, ctaPulse, drawFlat, panelBody, plate, pressTint, solidTile, text, tone } from './util';
+import { coin, ctaPulse, drawFlat, mix, panelBody, plate, pressTint, solidTile, text, tone } from './util';
 import { drawSolid, pedestal } from './solid';
+import { rays, sparkle } from '../ui/fx';
 import type { Rect, UiRects } from './hud';
 
 export type ShopTab = 'arsenal' | 'beaver' | 'gear';
@@ -185,6 +186,8 @@ function drawArsenal(ctx: CanvasRenderingContext2D, g: Game, ui: UiRects, x0: nu
   ctx.fillStyle = bg;
   ctx.fill();
   const shown = owned || trial;
+  // облик — тот, до которого оружие прокачано (у оружия недели — первый)
+  const look = weaponLook(lvl);
   const BEAVER_W = 128;
   // витрина оружия: справа от бобра; у закрытого оружия бобра нет, витрина по центру
   const sx0 = shown ? px + BEAVER_W : px + 8;
@@ -200,7 +203,7 @@ function drawArsenal(ctx: CanvasRenderingContext2D, g: Game, ui: UiRects, x0: nu
     pedestal(ctx, px + 58, top + bandH - 18, 44, '#cfe6b0', '#98bb78');
     const h = createHero(g.level, st.sel, trimRank(lvl));
     h.gear = { ...sv.gear };
-    h.level = SHOWN_TIER;
+    h.look = look;
     h.aimX = 1;
     h.aimY = -0.1;
     h.spin = t * 6;
@@ -211,18 +214,37 @@ function drawArsenal(ctx: CanvasRenderingContext2D, g: Game, ui: UiRects, x0: nu
     drawHero(ctx, h, px + 50, top + bandH - 20, low ? 1.05 : 1.3, dpr, t);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.restore();
-    // оружие как есть: первая ступень и отделка, до которой оно прокачано; поворачивается под светом
-    const trim = trimRank(lvl);
-    drawSolid(ctx, dpr, `weapon:${st.sel}:${trim}`, scx, scy, iw, ih, (c, w, hh) => drawWeaponIcon(c, st.sel, SHOWN_TIER, w / 2, hh / 2, span, dpr, 0, trim), t, { turn: 0.6, depth: 6 });
+    // редкость видно сразу: за редким оружием — мягкое свечение, за эпическим — лучи, за легендарным ещё и искры
+    if (def.rarity > 0) {
+      const rgb = ['', '74,163,224', '176,107,224', '255,190,60'][def.rarity];
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(sx0, top + 2, sw + 6, bandH - 2);
+      ctx.clip();
+      if (def.rarity === 1) {
+        const gl = ctx.createRadialGradient(scx, scy, 4, scx, scy, 74);
+        gl.addColorStop(0, `rgba(${rgb},0.4)`);
+        gl.addColorStop(1, `rgba(${rgb},0)`);
+        ctx.fillStyle = gl;
+        ctx.fillRect(sx0, top, sw + 6, bandH);
+      } else rays(ctx, scx, scy, def.rarity === 3 ? 124 : 104, t, rgb, def.rarity === 3 ? 0.62 : 0.46);
+      ctx.restore();
+    }
+    // оружие в том облике, до которого оно прокачано; поворачивается под светом
+    drawSolid(ctx, dpr, `weapon:${st.sel}:${look}`, scx, scy, iw, ih, (c, w, hh) => drawWeaponIcon(c, st.sel, look, w / 2, hh / 2, span, dpr, 0, look), t, { turn: 0.6, depth: 6 });
+    if (def.rarity === 3) {
+      [[-62, -26, 7], [58, -34, 6], [70, 14, 5], [-48, 22, 5]].forEach(([dx, dy, r], i) => sparkle(ctx, scx + dx, scy + dy, r, Math.max(0, Math.sin(t * 3 + i * 1.7)), '#fff4c2'));
+    }
   } else {
     // закрытое оружие — интрига: только силуэт и знак вопроса, вид откроется после покупки
-    drawFlat(ctx, dpr, { x: scx - iw / 2, y: scy - ih / 2, w: iw, h: ih }, 1, (c, ox, oy) => drawWeaponIcon(c, st.sel, SHOWN_TIER, scx - ox, scy - oy, span, dpr, 0, 0), '#9fb48a');
+    drawFlat(ctx, dpr, { x: scx - iw / 2, y: scy - ih / 2, w: iw, h: ih }, 1, (c, ox, oy) => drawWeaponIcon(c, st.sel, LOOK_NEW, scx - ox, scy - oy, span, dpr, 0, 0), '#9fb48a');
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     text(ctx, '?', scx, scy + Math.sin(t * 2.4) * 2, 44, '#ffffff', { lw: 7, maxW: 60 });
   }
   // редкость — ярлык в углу сцены
   {
-    const label = RARITY_NAMES[def.rarity];
+    const bonus = weaponPower(def, 1) - 100;
+    const label = bonus > 0 ? `${RARITY_NAMES[def.rarity]} · урон +${bonus}%` : RARITY_NAMES[def.rarity];
     ctx.font = `800 11px ${FONT}`;
     const rw = ctx.measureText(label).width + 16;
     plate(ctx, px + inner - rw - 8, top + 8, rw, 18, 9, rarity);
@@ -231,8 +253,8 @@ function drawArsenal(ctx: CanvasRenderingContext2D, g: Game, ui: UiRects, x0: nu
   // название, под ним — ступень и отделка
   const ny = top + bandH + 15;
   text(ctx, def.name, px + 12, ny, 16.5, COLORS.outline, { align: 'left', stroke: null, maxW: inner - 24 });
-  const next = nextTrimLevel(lvl);
-  const note = !shown ? 'вид откроется после покупки' : `${tierName(def, SHOWN_TIER)} · ${trial ? 'оружие недели, на пробу' : next ? `новая отделка — на ${next} уровне` : 'отделка полная'}`;
+  const next = nextLookLevel(lvl);
+  const note = !shown ? `вид откроется после покупки · сила ${weaponPower(def, 1)}%` : `${tierName(def, look)} · ${trial ? 'оружие недели, на пробу' : next ? `новый облик — на ${next} уровне` : 'облик последний, лучше не бывает'}`;
   text(ctx, note, px + 12, ny + 17, 10.5, '#8a9a78', { align: 'left', stroke: null, weight: 800, maxW: inner - 24 });
   stageJoke(ctx, def.joke, def.how, px, inner, ny + 20, top + stageH);
 
@@ -245,7 +267,7 @@ function drawArsenal(ctx: CanvasRenderingContext2D, g: Game, ui: UiRects, x0: nu
       ctx.fillStyle = j < lvl ? (j >= 9 ? '#f0a020' : j >= 5 ? '#ffd23f' : j >= 2 ? '#c98a4a' : '#58ad5a') : '#dccba6';
       ctx.fill();
     }
-    text(ctx, `Ур. ${lvl}: +${Math.round(WLV_DMG * 100 * (lvl - 1))}% урона, +${Math.round(WLV_RATE * 100 * (lvl - 1))}% темпа`, px + 136, yb + 6, 11.5, '#6b4a2b', { align: 'left', stroke: null, weight: 800, maxW: inner - 136 });
+    text(ctx, `Ур. ${lvl} · сила ${weaponPower(def, lvl)}% · темп +${Math.round(WLV_RATE * 100 * (lvl - 1))}%`, px + 136, yb + 6, 11.5, '#6b4a2b', { align: 'left', stroke: null, weight: 800, maxW: inner - 136 });
   } else {
     const need = sv.level < def.needLevel;
     const note = trial ? `Оружие недели: дают подержать ещё ${fmtLeft(eventLeft(sv))}` : need ? `С ${def.needLevel} уровня бобра (сейчас ${sv.level}) или досрочно за янтарь` : 'Можно открыть — и сразу в бой';
@@ -261,7 +283,7 @@ function drawArsenal(ctx: CanvasRenderingContext2D, g: Game, ui: UiRects, x0: nu
     if (lvl >= WEAPON_MAX_LEVEL) actBtn(ctx, r1, 'Максимум', null, 'off', 1);
     else {
       const can = canUpgradeWeapon(sv, st.sel);
-      actBtn(ctx, r1, 'Улучшить', { coins: weaponUpCost(def, lvl) }, can ? 'go' : 'poor', can && sv.weapon === st.sel ? pulse : 1);
+      actBtn(ctx, r1, next === lvl + 1 ? 'Новый облик' : 'Улучшить', { coins: weaponUpCost(def, lvl) }, can ? 'go' : 'poor', can && sv.weapon === st.sel ? pulse : 1);
       ui.shopActs.push({ r: r1, act: 'upgrade' });
     }
     if (sv.weapon === st.sel) actBtn(ctx, r2, 'В лапах', null, 'on', 1);
@@ -323,9 +345,10 @@ function drawArsenal(ctx: CanvasRenderingContext2D, g: Game, ui: UiRects, x0: nu
     const r: Rect = { x: px + (i % cols) * (tileW + GAP), y: yg + Math.floor(i / cols) * (tileH + GAP), w: tileW, h: tileH };
     const wl = sv.wlv[id];
     const sel = id === st.sel;
-    solidTile(ctx, r.x, r.y, r.w, r.h, 11, wl > 0 ? '#f3e2ba' : '#e0d1ae');
+    const rc = RARITY_COLORS[w.rarity];
+    solidTile(ctx, r.x, r.y, r.w, r.h, 11, mix(wl > 0 ? '#f3e2ba' : '#e0d1ae', rc, wl > 0 ? 0.36 : 0.2));
     ctx.lineWidth = sel ? 4 : 2.5;
-    ctx.strokeStyle = sel ? '#f0a020' : RARITY_COLORS[w.rarity];
+    ctx.strokeStyle = sel ? '#f0a020' : mix(rc, '#3b2a1a', 0.25);
     ctx.stroke();
     ctx.save();
     ctx.beginPath();
@@ -333,15 +356,31 @@ function drawArsenal(ctx: CanvasRenderingContext2D, g: Game, ui: UiRects, x0: nu
     ctx.clip();
     const isz = Math.min(r.w, r.h * 1.25) - 8;
     if (wl > 0 || trialWeapon(sv) === id) {
-      const trim = trimRank(wl);
-      drawSolid(ctx, dpr, `weapon:${id}:${trim}`, r.x + r.w / 2, r.y + r.h / 2 - 1, r.w - 4, r.h - 4, (c, w, hh) => drawWeaponIcon(c, id, SHOWN_TIER, w / 2, hh / 2 - 1, isz * 0.86, dpr, 0, trim), t, { turn: sel ? 0.5 : 0, depth: 2.6, shine: sel, shadow: false, phase: i });
+      const lk = weaponLook(wl);
+      drawSolid(ctx, dpr, `weapon:${id}:${lk}`, r.x + r.w / 2, r.y + r.h / 2 - 1, r.w - 4, r.h - 4, (c, w, hh) => drawWeaponIcon(c, id, lk, w / 2, hh / 2 - 1, isz * 0.86, dpr, 0, lk), t, { turn: sel ? 0.5 : 0, depth: 2.6, shine: sel, shadow: false, phase: i });
     }
     else {
       // закрытое оружие — ровный силуэт (рисунок сведён в один слой и залит цветом)
-      drawFlat(ctx, dpr, { x: r.x + 2, y: r.y + 2, w: r.w - 4, h: r.h - 4 }, 1, (c, ox, oy) => drawWeaponIcon(c, id, SHOWN_TIER, r.x + r.w / 2 - ox, r.y + r.h / 2 + 1 - oy, isz, dpr, 0, 0), LOCKED_INK);
+      drawFlat(ctx, dpr, { x: r.x + 2, y: r.y + 2, w: r.w - 4, h: r.h - 4 }, 1, (c, ox, oy) => drawWeaponIcon(c, id, LOOK_NEW, r.x + r.w / 2 - ox, r.y + r.h / 2 + 1 - oy, isz, dpr, 0, 0), mix(LOCKED_INK, rc, 0.22));
     }
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.restore();
+    // камешки редкости: один — обычное, четыре — легендарное
+    for (let j = 0; j <= w.rarity; j++) {
+      const gx = r.x + 9 + j * 7.5;
+      const gy = r.y + r.h - 8.5;
+      ctx.beginPath();
+      ctx.moveTo(gx, gy - 4);
+      ctx.lineTo(gx + 3.4, gy);
+      ctx.lineTo(gx, gy + 4);
+      ctx.lineTo(gx - 3.4, gy);
+      ctx.closePath();
+      ctx.fillStyle = wl > 0 ? tone(rc, 0.15) : mix(rc, '#cdbd98', 0.5);
+      ctx.fill();
+      ctx.lineWidth = 1.3;
+      ctx.strokeStyle = COLORS.outline;
+      ctx.stroke();
+    }
     if (wl > 0) {
       // уровень оружия и отметка «в лапах»
       ctx.beginPath();
@@ -522,6 +561,7 @@ function drawGearTab(f: Frame, g: Game, x0: number, top: number, cw: number, ava
   const by = top + bandH - 8;
   pedestal(ctx, bx, by - 2, 50, '#cfe6b0', '#98bb78');
   const h = createHero(g.level, sv.weapon, trimRank(sv.wlv[sv.weapon]));
+  h.look = weaponLook(sv.wlv[sv.weapon]);
   h.gear = { ...sv.gear };
   if (!owned) h.gear[def.slot] = def.id;
   // пробежка на месте: видно, как развеваются уши, качается талисман и дымит ранец

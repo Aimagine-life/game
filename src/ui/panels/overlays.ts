@@ -2,7 +2,7 @@
 // Каждое перекрывает нажатия под собой (blockZones) и закрывается только своей кнопкой.
 // Появление и уход — через win() (src/ui/window.ts); отрисовка окна получает свои данные аргументом,
 // а не читает очередь: уходящее окно доигрывает, когда в очереди уже следующее.
-import { SHOWN_TIER, WEAPONS } from '../../arsenal';
+import { LOOK_NEW, WEAPONS } from '../../arsenal';
 import { sfx } from '../../audio';
 import { COLORS } from '../../config';
 import { GADGET_BY_ID } from '../../content/gadgets';
@@ -94,7 +94,7 @@ function prizeIcon(f: Frame, p: Prize, x: number, y: number, size: number, scale
   else if (p.kind === 'coins') drawSolid(ctx, dpr, 'coin', x, y, size * 1.1, size * 1.1, (c, w, h) => coin(c, w / 2, h / 2, size * 0.46), t, o);
   else if (p.kind === 'weapon') {
     const id = p.id as keyof typeof WEAPONS;
-    drawSolid(ctx, dpr, `weapon:${id}:0`, x, y, size * 1.7, size * 1.1, (c, w, h) => drawWeaponIcon(c, id, SHOWN_TIER, w / 2, h / 2, size * 1.5, dpr, 0), t, o);
+    drawSolid(ctx, dpr, `weapon:${id}:0`, x, y, size * 1.7, size * 1.1, (c, w, h) => drawWeaponIcon(c, id, LOOK_NEW, w / 2, h / 2, size * 1.5, dpr, 0), t, o);
   } else if (p.kind === 'gadget') {
     drawSolid(ctx, dpr, `gadget:${p.id}`, x, y, size * 1.2, size * 1.2, (c, w, h) => drawGadgetIcon(c, p.id, w / 2, h / 2, size, dpr, 0), t, o);
   } else {

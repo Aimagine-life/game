@@ -8,7 +8,7 @@ import { layoutLevel } from './levels';
 import { ALIVE, updateTrees, witherTree, zoneOf, type Tree } from './entities/trees';
 import { createHero, updateHero, type Hero } from './entities/hero';
 import { updateWeapons, type Field, type Shot, type Zap } from './entities/weapons';
-import { TIERS, trimRank } from './arsenal';
+import { TIERS, trimRank, weaponLook } from './arsenal';
 import { flushLog, logEvent } from './log';
 import { emit } from './bus';
 import { syncMeta } from './economy/session';
@@ -214,6 +214,7 @@ export function createGame(seed: number, W: number, H: number, base: LevelDef, o
     g.bonus = metaBonus(g.save);
     g.hero.weapon = g.save.weapon;
     g.hero.trim = trimRank(g.save.wlv[g.hero.weapon]);
+    g.hero.look = weaponLook(g.save.wlv[g.hero.weapon]);
     g.hero.gear = { ...g.save.gear };
     g.hero.maxHp += g.bonus.hp;
     g.hero.hp = g.hero.maxHp;

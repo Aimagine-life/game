@@ -4,7 +4,7 @@ import { sfx } from '../audio';
 import { addAlly } from './allies';
 import { spawnRing, spawnSparks, spawnText, P_STAR } from './effects';
 import { zoneOf } from './trees';
-import { WEAPONS, tierName, type WeaponId } from '../arsenal';
+import { WEAPONS, tierName, type WeaponId, powerName } from '../arsenal';
 import { logEvent } from '../log';
 
 /** Счётчики взятых перков (стакаются). */
@@ -141,7 +141,8 @@ export function upgradeWeaponAt(g: Game, station: number): boolean {
   const h = g.hero;
   if (h.level >= stationCap(g, station)) return false;
   h.level++;
-  spawnText(g, h.u, h.v, 92, tierName(WEAPONS[h.weapon], h.level) + '!', '#ffe14a', 24, 1.4);
+  // в игре станция поднимает мощность (облик — из мастерской); в рекламном демо меняется само оружие
+  spawnText(g, h.u, h.v, 92, (h.look === null ? tierName(WEAPONS[h.weapon], h.level) : powerName(h.level)) + '!', '#ffe14a', 24, 1.4);
   g.stats.purchases.push('weapon');
   return true;
 }
@@ -233,7 +234,7 @@ export function cardView(g: Game, id: CardId, station: number): CardView {
     const w = WEAPONS[g.hero.weapon];
     const title = id === 'ricochet' ? w.reach.title : id === 'range' ? w.far : w[id];
     const desc = id === 'ricochet' ? w.reach.desc : c.desc;
-    return { title, desc, art: { kind: 'boost', weapon: w.id, tier: g.hero.level, perk: id }, stars: 0, owned: g.perks[id] };
+    return { title, desc, art: { kind: 'boost', weapon: w.id, tier: g.hero.look ?? g.hero.level, perk: id }, stars: 0, owned: g.perks[id] };
   }
   return { title: c.title, desc: c.desc, art: { kind: 'perk', id }, stars: 0, owned: g.perks[id] };
 }
