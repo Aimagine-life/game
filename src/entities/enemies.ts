@@ -22,6 +22,20 @@ import { constrain, damageHero } from './hero';
 import { spawnSparks, spawnSmoke } from './effects';
 import { groundDist } from '../proj';
 
+/**
+ * Числа врагов в CFG заданы по ступеням зоны (у уровня кампании их три). Зон бывает больше (бесконечный забег) —
+ * тогда берётся последняя ступень, а рост силы даёт threat зоны. Индексировать таблицы зоной напрямую нельзя:
+ * за третьей зоной там undefined, и урон по бобру становился NaN.
+ */
+function byZone(arr: readonly number[], zone: number): number {
+  return arr[Math.max(0, Math.min(zone, arr.length - 1))];
+}
+
+/** Множитель урона врагов зоны: угроза уровня × угроза зоны. */
+function threatOf(g: Game, zone: number): number {
+  return g.level.threat * (g.level.zones[zone]?.threat ?? 1);
+}
+
 /** Шишка в полёте: летит из (u0,v0) в (u1,v1), там красный круг. */
 export interface Cone {
   u0: number;
@@ -116,7 +130,7 @@ export function boomerExplode(g: Game, t: Tree): void {
   for (const o of g.stumps) if (near(o)) damageTree(g, o, Math.round(dmg), false, '#ffb347');
   if (g.boss && g.boss.state === ALIVE && groundDist(g.boss.u - t.u, g.boss.v - t.v) < R + 60) damageTree(g, g.boss, Math.round(dmg), false, '#ffb347');
   const h = g.hero;
-  if (groundDist(h.u - t.u, h.v - t.v) < R + CFG.hero.radius * 0.5) damageHero(g, (B.heroDmg[t.zone] ?? 14) * g.level.threat, t.u, t.v, 'boom');
+  if (groundDist(h.u - t.u, h.v - t.v) < R + CFG.hero.radius * 0.5) damageHero(g, byZone(B.heroDmg, t.zone) * threatOf(g, t.zone), t.u, t.v, 'boom');
   spawnSparks(g, t.u, t.v, 20, 14, g.level.biome.fx.boomSparks, 240);
   for (let i = 0; i < 5; i++) spawnSmoke(g, t.u + rr(g.fx, -24, 24), t.v + rr(g.fx, -24, 24), rr(g.fx, 8, 30), rr(g.fx, 10, 16));
   g.shake = Math.max(g.shake, 0.18);
@@ -153,7 +167,7 @@ export function updateEnemies(g: Game, dt: number): void {
             t: 0,
             dur: E.shooter.flight,
             r: E.shooter.radius,
-            dmg: E.shooter.dmg[z] * g.level.threat,
+            dmg: byZone(E.shooter.dmg, z) * threatOf(g, z),
             rot: g.fx() * 6,
           });
         }
@@ -169,7 +183,7 @@ export function updateEnemies(g: Game, dt: number): void {
     } else if (t.kind === K_SLAMMER && d < E.slammer.trigger) {
       t.wind = E.slammer.windup;
       t.atkT = E.slammer.cd + E.slammer.windup;
-      g.slams.push({ u: t.u, v: t.v, t: 0, dur: E.slammer.windup, r: E.slammer.radius, dmg: E.slammer.dmg[z] * g.level.threat, tree: t });
+      g.slams.push({ u: t.u, v: t.v, t: 0, dur: E.slammer.windup, r: E.slammer.radius, dmg: byZone(E.slammer.dmg, z) * threatOf(g, z), tree: t });
       g.tipQueue.push('slammer');
     } else if (t.kind === K_SPAWNER && d < E.spawner.range) {
       let alive = 0;
@@ -231,7 +245,7 @@ export function updateEnemies(g: Game, dt: number): void {
       const dv = h.v - s.v;
       const d = Math.hypot(du, dv) || 1;
       const calm = s.stunT > 0 ? 0 : s.frozenT > 0 ? 0.3 : 1;
-      const sp = active && !h.dead ? CFG.enemies.spawner.speed[s.zone] * calm : 0;
+      const sp = active && !h.dead ? byZone(CFG.enemies.spawner.speed, s.zone) * calm : 0;
       // отскок затухает, затем бег к герою
       s.vu *= Math.exp(-6 * dt);
       s.vv *= Math.exp(-6 * dt);
@@ -242,7 +256,7 @@ export function updateEnemies(g: Game, dt: number): void {
       if (sp > 0) s.walk += dt * 14;
       s.face = du >= 0 ? 1 : -1;
       if (d < SR + CFG.hero.radius + 3 && s.hitCd <= 0 && active && s.stunT <= 0) {
-        damageHero(g, CFG.enemies.spawner.dmg[s.zone] * g.level.threat, s.u, s.v, 'stump');
+        damageHero(g, byZone(CFG.enemies.spawner.dmg, s.zone) * threatOf(g, s.zone), s.u, s.v, 'stump');
         s.hitCd = 0.9;
         s.vu = (-du / d) * 260;
         s.vv = (-dv / d) * 260;

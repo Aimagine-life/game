@@ -264,10 +264,15 @@ function updateCamera(g: Game, dt: number): void {
   const C = CFG.camera;
   const cam = g.cam;
   if (g.phase === 'intro') {
-    // Пролёт к сундуку и обратно.
+    // Пролёт к сундуку и обратно. У бесконечного забега финиша нет — камера стоит на бобре.
     const D = CFG.intro.duration;
     const t = g.introT;
     const a = followTarget(g);
+    if (g.level.endless) {
+      cam.u = a.u;
+      cam.v = a.v;
+      return;
+    }
     const b = { u: g.chest.u - 20, v: g.chest.v };
     const t1 = D * 0.1;
     const t2 = D * 0.42;

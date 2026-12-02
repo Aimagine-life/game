@@ -5,8 +5,10 @@ import type { LevelDef, ZoneDef } from '../levels';
 import type { WorldDef } from './worlds';
 
 /**
- * Дзен: бесконечная тропа без врагов и Поросли. Идёшь, рубишь, копишь, выбираешь бонусы на станциях.
- * Лес понемногу крепчает; забег кончается, когда игрок сам уходит домой. Награда — за пройденные метры.
+ * Дзен: бесконечная тропа на рекорд. Первый участок спокойный, дальше сзади ползёт Поросль и разгоняется
+ * с каждым пройденным метром, а среди деревьев появляются враги — по виду за участок, всё гуще. Лес крепчает,
+ * станции дают усиления. Забег кончается, когда Поросль или лес одолели бобра (можно «Ещё шанс»)
+ * или игрок сам ушёл домой. Награда — за пройденные метры.
  */
 export const ZEN = {
   /** длина тропы, юниты: её хватает на час с лишним, дальше тропа кончается «краем света» */
@@ -34,6 +36,18 @@ export const ZEN = {
   cacheEvery: 3,
   /** дзен открывается после стольких пройденных уровней первого мира */
   unlockAfter: 5,
+  /**
+   * Поросль: стартует далеко позади и разгоняется с пройденным путём (скорость base + perU·u); к ~6 км она
+   * быстрее бобра, так что рекорд упирается в то, как быстро он прорубается.
+   */
+  wall: { startU: -520, speedBase: 24, speedPerU: 0.0036, maxGap: 650, catchUp: 2.4, dps: 30 },
+  /**
+   * Враги: с какого участка появляется каждый вид (стрелок, корнелом, дупло, взрывник), доля таких деревьев
+   * в первом участке вида, прибавка за участок и потолок.
+   */
+  enemies: { from: [1, 2, 4, 6], start: 0.04, step: 0.012, cap: 0.14 },
+  /** прибавка к урону врагов за каждый участок после четвёртого */
+  threatGrowth: 0.12,
 } as const;
 
 /** Пройденные метры по координате вдоль тропы. */
@@ -55,7 +69,17 @@ export function zenLevel(world: WorldDef): LevelDef {
     const [a, b] = ZEN.hpTiers[tier];
     const reward = Math.round(ZEN.rewardTiers[tier] * Math.pow(ZEN.rewardGrowth, i - tier));
     const from = i * ZEN.zone;
-    zones.push({ from, hp: [Math.round(a * grow), Math.round(b * grow)], reward, species: zw[Math.min(i, zw.length - 1)] });
+    const E = ZEN.enemies;
+    const mix = E.from.map((f) => (i >= f ? Math.min(E.cap, E.start + E.step * (i - f)) : 0));
+    zones.push({
+      from,
+      hp: [Math.round(a * grow), Math.round(b * grow)],
+      reward,
+      species: zw[Math.min(i, zw.length - 1)],
+      enemies: { shooter: mix[0], slammer: mix[1], spawner: mix[2], boomer: mix[3] },
+      // первые участки с врагами бьют мягче кампании, с четвёртого — как кампания и дальше больнее
+      threat: i <= 3 ? 0.55 + 0.15 * i : 1 + ZEN.threatGrowth * (i - 3),
+    });
     // станция в начале участка: первая — на середине первого, чтобы успеть накопить
     stations.push({ u: i === 0 ? Math.round(ZEN.zone * 0.5) : from, price: Math.round((reward * ZEN.stationTrees) / 50) * 50 });
     if (i % ZEN.cacheEvery === 1) caches.push([from + Math.round(ZEN.zone * 0.55), i % 2 ? 112 : -112]);
@@ -67,7 +91,7 @@ export function zenLevel(world: WorldDef): LevelDef {
     name: 'Дзен',
     biome: world.biome,
     coins: 0,
-    subtitle: 'Ни врагов, ни Поросли. Только ты, лес и купюры.',
+    subtitle: 'Сзади Поросль, впереди лес. Сохраняй спокойствие.',
     length: L,
     start: { u: 40, v: 0 },
     zones,
@@ -76,7 +100,7 @@ export function zenLevel(world: WorldDef): LevelDef {
       countMax: Math.round((L - 170) * 0.06),
       emptyUntil: 170,
       upperOnlyUntil: 0,
-      enemyFrom: L,
+      enemyFrom: ZEN.zone,
       stationClearing: 118,
     },
     stations,
@@ -85,7 +109,7 @@ export function zenLevel(world: WorldDef): LevelDef {
     caches,
     heroHp: 100,
     threat: 1,
-    wall: null,
+    wall: { ...ZEN.wall },
     endless: { unitsPerMeter: ZEN.unitsPerMeter, coinsPerMeter: ZEN.coinsPerMeter },
   };
 }

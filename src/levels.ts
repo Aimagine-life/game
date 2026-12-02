@@ -14,6 +14,8 @@ export interface ZoneDef {
   species: number[];
   /** доли атакующих деревьев среди деревьев зоны */
   enemies?: { shooter: number; slammer: number; spawner: number; boomer?: number };
+  /** во сколько раз враги этой зоны бьют больнее (бесконечный забег крепчает); по умолчанию 1 */
+  threat?: number;
 }
 
 export interface WallDef {

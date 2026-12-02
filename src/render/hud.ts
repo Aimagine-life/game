@@ -241,8 +241,11 @@ export function drawHud(ctx: CanvasRenderingContext2D, g: Game, input: Input, ui
       const title = g.level.boss ? `Босс · ${g.level.name}` : g.level.endless ? g.level.name : `Уровень ${mapWorld(g).number}-${g.level.number} · ${g.level.name}`;
       text(ctx, title, W / 2, 66, Math.min(22, W / 17), '#ffffff', { lw: 5 });
     }
-    const label = g.level.boss ? 'Цель: победить ' : 'Цель: открыть сундук за ';
-    const val = g.level.boss ? g.level.boss.name : fmt(g.chest.price);
+    // цель уровня: босс, сундук за купюры или — у бесконечного забега, где сундука нет, — рекорд в метрах
+    const zenBest = g.save.stat.zenBest ?? 0;
+    const label = g.level.boss ? 'Цель: победить ' : g.level.endless ? (zenBest > 0 ? 'Цель: побить рекорд ' : 'Цель: уйти как можно дальше') : 'Цель: открыть сундук за ';
+    const val = g.level.boss ? g.level.boss.name : g.level.endless ? (zenBest > 0 ? `${fmt(zenBest)} м` : '') : fmt(g.chest.price);
+    const bill = !g.level.boss && !g.level.endless;
     // Подбираем кегль, чтобы плашка влезла по ширине экрана.
     ctx.font = `900 100px ${FONT}`;
     const unit = (ctx.measureText(label).width + ctx.measureText(val).width) / 100 + 1.3;
@@ -250,14 +253,14 @@ export function drawHud(ctx: CanvasRenderingContext2D, g: Game, input: Input, ui
     ctx.font = `900 ${size}px ${FONT}`;
     const w1 = ctx.measureText(label).width;
     const w2 = ctx.measureText(val).width;
-    const iw = size * 1.3;
+    const iw = bill ? size * 1.3 : 0;
     const total = w1 + iw + w2;
     const pw = total + 36;
     plate(ctx, W / 2 - pw / 2, y - size, pw, size * 2, size, 'rgba(30,22,14,0.8)');
     let x = W / 2 - total / 2;
     text(ctx, label, x, y + 1, size, '#ffffff', { align: 'left', lw: size * 0.2 });
     x += w1;
-    if (!g.level.boss) {
+    if (bill) {
       ctx.save();
       ctx.translate(x + iw / 2, y);
       const bs = size / 14;
@@ -277,7 +280,8 @@ export function drawHud(ctx: CanvasRenderingContext2D, g: Game, input: Input, ui
   }
 
   // Прогресс по уровню: герой, стена, станции, клады, сундук
-  if (g.level.wall && g.phase !== 'intro' && g.phase !== 'menu' && !(g.boss && g.boss.active)) drawProgress(ctx, g, W);
+  // у бесконечного забега финиша нет: вместо полосы до сундука — метры и отставание Поросли (drawMeters)
+  if (g.level.wall && !g.level.endless && g.phase !== 'intro' && g.phase !== 'menu' && !(g.boss && g.boss.active)) drawProgress(ctx, g, W);
   if (g.level.endless && (g.phase === 'play' || g.phase === 'cards' || g.phase === 'info')) drawMeters(ctx, g, W);
   // Полоска здоровья босса
   if (g.boss && g.boss.active && g.phase !== 'menu') drawBossBar(ctx, g, W);
@@ -742,7 +746,8 @@ function drawLoseCard(ctx: CanvasRenderingContext2D, g: Game, ui: UiRects, W: nu
   statRows(
     ctx,
     [
-      ['Пройдено', `${progress}%`, false],
+      // у бесконечного забега пути до финиша нет — считаются метры, как в итоге забега
+      g.level.endless ? ['Пройдено', `${fmt(runMeters(g))} м`, false] : ['Пройдено', `${progress}%`, false],
       ['Время', fmtTime(g.stats.time), false],
       ...lootRows,
     ],
@@ -1193,9 +1198,17 @@ function drawChoice(ctx: CanvasRenderingContext2D, g: Game, ui: UiRects, W: numb
 function drawMeters(ctx: CanvasRenderingContext2D, g: Game, W: number): void {
   const m = runMeters(g);
   const best = Math.max(g.save.stat.zenBest ?? 0, 0);
-  plate(ctx, W / 2 - 74, 64, 148, best > 0 ? 50 : 36, 16, 'rgba(30,22,14,0.8)');
-  text(ctx, `${fmt(m)} м`, W / 2, 83, 22, m > best && best > 0 ? '#ffe14a' : '#ffffff', { lw: 5, maxW: 132 });
-  if (best > 0) text(ctx, m > best ? 'новый рекорд!' : `рекорд ${fmt(best)} м`, W / 2, 103, 11.5, '#d9d2c0', { stroke: null, weight: 800, maxW: 132 });
+  // сколько метров до Поросли: её не видно за краем экрана, а она догоняет
+  const gap = g.level.wall && g.wall.active ? Math.max(0, Math.floor((g.hero.u - g.wall.u) / (g.level.endless?.unitsPerMeter ?? 5))) : -1;
+  const rows = (best > 0 ? 1 : 0) + (gap >= 0 ? 1 : 0);
+  plate(ctx, W / 2 - 80, 64, 160, 36 + rows * 16, 16, 'rgba(30,22,14,0.8)');
+  text(ctx, `${fmt(m)} м`, W / 2, 83, 22, m > best && best > 0 ? '#ffe14a' : '#ffffff', { lw: 5, maxW: 144 });
+  let y = 103;
+  if (best > 0) {
+    text(ctx, m > best ? 'новый рекорд!' : `рекорд ${fmt(best)} м`, W / 2, y, 11.5, '#d9d2c0', { stroke: null, weight: 800, maxW: 144 });
+    y += 16;
+  }
+  if (gap >= 0) text(ctx, `Поросль в ${fmt(gap)} м позади`, W / 2, y, 11.5, gap < 40 ? '#ff7a6a' : '#e6d9ff', { stroke: null, weight: 800, maxW: 144 });
 }
 
 function drawBossBar(ctx: CanvasRenderingContext2D, g: Game, W: number): void {
