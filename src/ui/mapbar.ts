@@ -96,7 +96,8 @@ const leaf: Icon = (ctx, x, y) => {
 
 const MODE_ICONS: Record<string, Icon> = { zen: leaf };
 
-const BUTTONS: MapButton[] = [
+/** Кнопки ряда. Функция, а не константа: вызов MODES.map() на уровне модуля затащил бы режимы в рекламное демо. */
+const buttons = (): MapButton[] => [
   { id: 'daily', label: 'Каждый день', color: '#4aa3e0', icon: calendar, panel: 'daily' },
   { id: 'quests', label: 'Задания', color: '#58ad5a', icon: checklist, panel: 'quests' },
   { id: 'event', label: 'Событие', color: '#b06be0', icon: flag, panel: 'event' },
@@ -111,6 +112,7 @@ export const MAPBAR_H = 68;
 /** Нарисовать ряд кнопок; y — верх ряда. Зоны: map.daily, map.quests, map.event, map.store, map.zen. */
 export function drawMapBar(f: Frame, g: Game, y: number): void {
   const { ctx, W, t } = f;
+  const BUTTONS = buttons();
   const step = Math.min(74, (W - 16) / BUTTONS.length);
   const x0 = W / 2 - (step * (BUTTONS.length - 1)) / 2;
   const R = 22;
