@@ -1,15 +1,11 @@
-// Экран загрузки: ключевой арт во весь экран — бобёр с оружием в лапах на фоне взрыва, из которого разлетаются
-// деревья, купюры и монеты; сверху логотип, снизу полоска загрузки и смешная строка состояния.
-// Показывается при запуске игры (не в рекламном демо), пока прогреваются спрайты; тап после первой секунды
-// пропускает. Состояние — в splash; отрисовка — drawSplash() поверх всего кадра.
+// Экран загрузки: ключевой арт во весь экран (src/assets/splash.webp — бобёр с бластером на пне на фоне взрыва,
+// летящие злые деревья, купюры и монеты), сверху логотип, снизу полоска загрузки и смешная строка состояния.
+// Арт вытянут под самые длинные телефоны и кладётся без полей на любом экране (drawArt). Показывается при запуске
+// игры (не в рекламном демо); тап после первой секунды пропускает. Состояние — в splash; отрисовка — drawSplash().
 import { COLORS } from '../config';
-import { trimRank, weaponLook } from '../arsenal';
-import { createHero } from '../entities/hero';
-import type { Game } from '../state';
 import { zone } from '../ui/kit';
-import { drawHero } from './characters';
-import { drawBill, type SpriteBank } from './sprites';
-import { coin, drawFlat, text } from './util';
+import { drawFlat, text } from './util';
+import artUrl from '../assets/splash.webp';
 
 /** Сколько длится загрузка, с: столько хватает на прогрев спрайтов и чтобы игрок рассмотрел арт. */
 const LOAD_SEC = 2.6;
@@ -46,6 +42,10 @@ const clock = (): number => performance.now() / 1000;
 /** Показать экран загрузки. */
 export function startSplash(): void {
   splash.active = true;
+  if (!art) {
+    art = new Image();
+    art.src = artUrl;
+  }
   // отсчёт — с первого нарисованного кадра: до него браузер ещё грузит и прогревает спрайты
   splash.t0 = 0;
   splash.out = -1;
@@ -66,165 +66,114 @@ function finish(): void {
   if (splash.out < 0) splash.out = clock();
 }
 
-/** Псевдослучайное число 0…1 от целого: разлёт предметов одинаков от кадра к кадру. */
-const rnd = (n: number): number => {
-  const x = Math.sin(n * 127.1 + 311.7) * 43758.5453;
-  return x - Math.floor(x);
-};
+/** Ключевой арт: грузится при запуске экрана загрузки (не на уровне модуля — иначе картинка попала бы в демо). */
+let art: HTMLImageElement | null = null;
+
+/**
+ * Полоса арта (в пикселях картинки), которая должна быть видна на любом экране: от неба над деревьями до низа
+ * пня. Картинка вытянута под самые длинные телефоны (9:19.5) и кладётся «на весь экран» по ширине или высоте;
+ * на экранах пошире сверху и снизу срезается небо и земля, а эта полоса остаётся по центру.
+ */
+const FOCUS = { top: 380, bottom: 1300 };
+/** Кадр для широких экранов (планшет боком, браузер): небо под логотип, бобёр целиком, земля под полоску. */
+const FRAME = { top: 240, bottom: 1340 };
 
 /** Нарисовать экран загрузки поверх всего. */
-export function drawSplash(ctx: CanvasRenderingContext2D, g: Game, bank: SpriteBank, W: number, H: number, dpr: number): void {
+export function drawSplash(ctx: CanvasRenderingContext2D, W: number, H: number, dpr: number): void {
   if (!splash.active) return;
   const now = clock();
-  if (!splash.t0) splash.t0 = now;
-  const t = now - splash.t0;
-  if (t >= LOAD_SEC) finish();
+  // отсчёт — с первого кадра, где арт уже готов: игрок должен успеть его рассмотреть
+  const ready = !!art && art.complete && art.naturalWidth > 0;
+  if (!splash.t0 && ready) splash.t0 = now;
+  const t = splash.t0 ? now - splash.t0 : 0;
+  if (splash.t0 && t >= LOAD_SEC) finish();
   const outK = splash.out < 0 ? 0 : Math.min(1, (now - splash.out) / FADE_SEC);
   if (outK >= 1) {
     splash.active = false;
     return;
   }
-  // уход — одним слоем (правило 4): иначе бобёр и деревья просвечивают сами сквозь себя
-  if (outK > 0) drawFlat(ctx, dpr, { x: 0, y: 0, w: W, h: H }, 1 - outK, (c) => paint(c, g, bank, W, H, dpr, t));
-  else paint(ctx, g, bank, W, H, dpr, t);
+  // уход — одним слоем (правило 4)
+  if (outK > 0) drawFlat(ctx, dpr, { x: 0, y: 0, w: W, h: H }, 1 - outK, (c) => paint(c, W, H, dpr, t, ready));
+  else paint(ctx, W, H, dpr, t, ready);
   // весь экран — одна зона: после первой секунды тап начинает игру, до неё просто поглощается
   zone('splash', { x: 0, y: 0, w: W, h: H }, () => {
     if (splash.t0 && clock() - splash.t0 > SKIP_AFTER) finish();
   });
 }
 
+/**
+ * Арт на весь экран без полей: масштаб «покрыть», полоса FOCUS — по центру; медленный наезд камеры.
+ * Если экран такой широкий, что полоса FOCUS не помещается по высоте, арт ставится целиком по кадру FRAME
+ * по центру, а по бокам — тот же арт, размытый и притемнённый: без полей и без обрезанного бобра.
+ */
+function drawArt(ctx: CanvasRenderingContext2D, img: HTMLImageElement, W: number, H: number, t: number): void {
+  const iw = img.naturalWidth;
+  const ih = img.naturalHeight;
+  const zoom = 1 + 0.035 * Math.min(1, t / LOAD_SEC);
+  const cover = Math.max(W / iw, H / ih);
+  if ((FOCUS.bottom - FOCUS.top) * cover <= H) {
+    const k = cover * zoom;
+    const y = Math.min(0, Math.max(H - ih * k, H / 2 - ((FOCUS.top + FOCUS.bottom) / 2) * k));
+    ctx.drawImage(img, (W - iw * k) / 2, y, iw * k, ih * k);
+    return;
+  }
+  // широкий экран: фон — размытый арт на весь экран
+  ctx.save();
+  ctx.filter = 'blur(14px) brightness(0.55)';
+  ctx.drawImage(img, (W - iw * cover) / 2, H / 2 - ((FOCUS.top + FOCUS.bottom) / 2) * cover, iw * cover, ih * cover);
+  ctx.restore();
+  const k = (H / (FRAME.bottom - FRAME.top)) * zoom;
+  const w = iw * k;
+  const x = (W - w) / 2;
+  const y = H / 2 - ((FRAME.top + FRAME.bottom) / 2) * k;
+  ctx.drawImage(img, x, y, w, ih * k);
+  // мягкие края, чтобы арт не обрывался ступенькой
+  for (const side of [0, 1]) {
+    const ex = side ? x + w : x;
+    const g = ctx.createLinearGradient(ex, 0, ex + (side ? -40 : 40), 0);
+    g.addColorStop(0, 'rgba(20,10,24,0.7)');
+    g.addColorStop(1, 'rgba(20,10,24,0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(side ? ex - 40 : ex, 0, 40, H);
+  }
+}
+
 /** Сам кадр экрана загрузки, непрозрачно; t — секунды с начала. */
-function paint(ctx: CanvasRenderingContext2D, g: Game, bank: SpriteBank, W: number, H: number, dpr: number, t: number): void {
+function paint(ctx: CanvasRenderingContext2D, W: number, H: number, dpr: number, t: number, ready: boolean): void {
   ctx.save();
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-
-  // --- небо на закате ---
+  // пока арт не готов — закатное небо того же цвета
   const sky = ctx.createLinearGradient(0, 0, 0, H);
-  sky.addColorStop(0, '#2b8fe8');
-  sky.addColorStop(0.42, '#ffb347');
-  sky.addColorStop(0.75, '#ff6a3d');
-  sky.addColorStop(1, '#4a2470');
+  sky.addColorStop(0, '#2646aa');
+  sky.addColorStop(0.5, '#ff9a3c');
+  sky.addColorStop(1, '#1a0e1e');
   ctx.fillStyle = sky;
   ctx.fillRect(0, 0, W, H);
-
-  // --- взрыв за бобром: свет, лучи, клубы ---
+  if (ready && art) drawArt(ctx, art, W, H, t);
+  // затемнение сверху под логотип и снизу под полоску: текст читается на любом куске арта
+  const top = ctx.createLinearGradient(0, 0, 0, H * 0.3);
+  top.addColorStop(0, 'rgba(16,24,60,0.45)');
+  top.addColorStop(1, 'rgba(16,24,60,0)');
+  ctx.fillStyle = top;
+  ctx.fillRect(0, 0, W, H * 0.3);
+  const bot = ctx.createLinearGradient(0, H * 0.78, 0, H);
+  bot.addColorStop(0, 'rgba(20,10,24,0)');
+  bot.addColorStop(1, 'rgba(20,10,24,0.85)');
+  ctx.fillStyle = bot;
+  ctx.fillRect(0, H * 0.78, W, H * 0.22);
   const cx = W / 2;
-  const cy = H * 0.56;
-  const R = Math.max(W, H) * 0.75;
-  const glow = ctx.createRadialGradient(cx, cy, 10, cx, cy, R);
-  glow.addColorStop(0, 'rgba(255,250,210,1)');
-  glow.addColorStop(0.18, 'rgba(255,214,90,0.95)');
-  glow.addColorStop(0.45, 'rgba(255,130,50,0.5)');
-  glow.addColorStop(1, 'rgba(255,90,40,0)');
-  ctx.fillStyle = glow;
-  ctx.fillRect(0, 0, W, H);
-  ctx.save();
-  ctx.translate(cx, cy);
-  ctx.rotate(t * 0.15);
-  ctx.fillStyle = 'rgba(255,240,180,0.28)';
-  ctx.beginPath();
-  for (let i = 0; i < 14; i++) {
-    const a = (i * Math.PI * 2) / 14;
-    ctx.moveTo(0, 0);
-    ctx.lineTo(Math.cos(a - 0.09) * R, Math.sin(a - 0.09) * R);
-    ctx.lineTo(Math.cos(a + 0.09) * R, Math.sin(a + 0.09) * R);
-    ctx.closePath();
-  }
-  ctx.fill();
-  ctx.restore();
-  // клубы дыма и огня по краю взрыва
-  for (let i = 0; i < 18; i++) {
-    const a = rnd(i) * Math.PI * 2;
-    const d = W * (0.32 + rnd(i + 40) * 0.22);
-    const r = W * (0.09 + rnd(i + 80) * 0.07) * (1 + 0.06 * Math.sin(t * 2 + i));
-    const x = cx + Math.cos(a) * d;
-    const y = cy + Math.sin(a) * d * 0.7 + 30;
-    ctx.beginPath();
-    ctx.arc(x, y, r, 0, Math.PI * 2);
-    ctx.fillStyle = i % 3 === 0 ? 'rgba(255,214,90,0.85)' : i % 3 === 1 ? 'rgba(255,140,60,0.8)' : 'rgba(150,70,120,0.55)';
-    ctx.fill();
-  }
-
-  // --- разлетаются деревья, купюры и монеты; деревья — того мира, что открыт на карте ---
-  const S = Math.min(W / 393, H / 760);
-  const kinds = g.level.biome.zoneSpecies.flatMap((z) => z.map((w, i) => (w > 0 ? i : -1))).filter((i, j, a) => i >= 0 && a.indexOf(i) === j && bank.trees[i]);
-  for (let i = 0; i < 22; i++) {
-    const life = 2.4 + rnd(i + 7) * 1.6;
-    const p = ((t + rnd(i + 3) * life) % life) / life;
-    const a = -Math.PI / 2 + (rnd(i + 11) - 0.5) * Math.PI * 1.7;
-    const v = (260 + rnd(i + 13) * 260) * S;
-    const x = cx + Math.cos(a) * v * p * 1.4;
-    const y = cy - 20 * S + Math.sin(a) * v * p + 340 * S * p * p;
-    if (y > H + 60 || x < -60 || x > W + 60) continue;
-    const spin = (rnd(i + 17) - 0.5) * 10 * t;
-    const kind = i % 4;
-    ctx.save();
-    ctx.translate(x, y);
-    ctx.rotate(spin);
-    if (kind === 0 && kinds.length) {
-      const sp = bank.trees[kinds[i % kinds.length]][0];
-      const k = 0.55 * S;
-      ctx.scale(k, k);
-      ctx.drawImage(sp.c, -sp.ax, -sp.ay * 0.6, sp.w, sp.h);
-    } else if (kind === 1 || kind === 2) {
-      ctx.scale(1.8 * S, 1.8 * S);
-      drawBill(ctx, 1.4);
-    } else coin(ctx, 0, 0, 11 * S);
-    ctx.restore();
-  }
-
-  // --- бобёр с оружием, которое у него в лапах, палит вверх ---
-  {
-    const sv = g.save;
-    const lvl = sv.wlv[sv.weapon] ?? 1;
-    const h = createHero(g.level, sv.weapon, trimRank(lvl));
-    h.look = weaponLook(lvl);
-    h.gear = { ...sv.gear };
-    h.level = 3;
-    h.aimX = 1;
-    h.aimY = -0.55;
-    h.spin = t * 8;
-    const ph = t % 0.42;
-    if (ph < 0.08) {
-      h.recoil = 1 - ph / 0.08;
-      h.flashT = 0.05 * (1 - ph / 0.08);
-    }
-    const bob = Math.sin(t * 3) * 4 * S;
-    drawHero(ctx, h, cx - 14 * S, H * 0.7 + bob, 2.9 * S, dpr, t);
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  }
-
-  // --- лес на переднем плане: тёмные силуэты по нижнему краю ---
-  if (kinds.length) {
-    for (let i = 0; i < 9; i++) {
-      const vs = bank.trees[kinds[(i * 3) % kinds.length]];
-      const sp = vs[i % vs.length];
-      const k = (0.9 + rnd(i + 21) * 0.5) * S;
-      const x = (i / 8) * W + (rnd(i + 23) - 0.5) * 30;
-      const y = H * 0.86 + rnd(i + 29) * 40 * S;
-      ctx.save();
-      ctx.translate(x, y);
-      ctx.scale(k * (i % 2 ? -1 : 1), k);
-      ctx.drawImage(sp.c, -sp.ax, -sp.ay, sp.w, sp.h);
-      ctx.restore();
-    }
-    const fog = ctx.createLinearGradient(0, H * 0.8, 0, H);
-    fog.addColorStop(0, 'rgba(40,16,60,0)');
-    fog.addColorStop(1, 'rgba(40,16,60,0.85)');
-    ctx.fillStyle = fog;
-    ctx.fillRect(0, H * 0.8, W, H * 0.2);
-  }
 
   // --- логотип: выскакивает и слегка покачивается ---
   {
     const pop = Math.min(1, t / 0.45);
     const k = pop < 1 ? 0.6 + 0.4 * (1 + 2.6 * Math.pow(pop - 1, 3) + 1.6 * Math.pow(pop - 1, 2)) : 1 + Math.sin(t * 2.2) * 0.015;
-    const ly = H * 0.15;
+    // на планшете логотип крупнее, чем на телефоне: растёт и с высотой экрана
+    const size = Math.min(W / 6.2, Math.max(52, H * 0.07));
+    const ly = Math.max(56, H * 0.1);
     ctx.save();
     ctx.translate(cx, ly);
     ctx.scale(k, k);
     ctx.rotate(-0.04);
-    const size = Math.min(58, W / 6.6);
     const lg = ctx.createLinearGradient(0, -size / 2, 0, size / 2);
     lg.addColorStop(0, '#fff3a0');
     lg.addColorStop(0.55, '#ffc93a');
@@ -232,29 +181,30 @@ function paint(ctx: CanvasRenderingContext2D, g: Game, bank: SpriteBank, W: numb
     text(ctx, 'ЛЕСОПРОРЫВ', 0, 0, size, lg, { lw: size * 0.26, maxW: W - 32 });
     ctx.restore();
     // лента под логотипом
-    const rw = Math.min(260, W - 80);
-    const ry = ly + size * 0.78;
+    const rw = Math.min(size * 4.4, W - 80);
+    const ry = ly + size * 0.85;
     ctx.beginPath();
-    ctx.roundRect(cx - rw / 2, ry - 15, rw, 30, 15);
+    const rh = Math.max(30, size * 0.5);
+    ctx.roundRect(cx - rw / 2, ry - rh / 2, rw, rh, rh / 2);
     ctx.fillStyle = '#58ad5a';
     ctx.fill();
     ctx.lineWidth = 2;
     ctx.strokeStyle = COLORS.outline;
     ctx.stroke();
-    text(ctx, 'бобёр против леса', cx, ry + 1, 16, '#ffffff', { lw: 3, maxW: rw - 20 });
+    text(ctx, 'бобёр против леса', cx, ry + 1, Math.max(16, size * 0.27), '#ffffff', { lw: 3, maxW: rw - 20 });
   }
 
   // --- полоска загрузки и строка состояния ---
   {
     const k = Math.min(1, t / LOAD_SEC);
     const prog = 1 - Math.pow(1 - k, 2.2);
-    const bw = Math.min(280, W - 70);
-    const by = H - 70;
+    const bw = Math.min(300, W - 70);
+    const by = H - Math.max(56, H * 0.07);
     const line = splash.order[Math.floor(t / 0.75) % splash.order.length];
-    text(ctx, STATUS[line] + '…', cx, by - 22, 14.5, '#ffffff', { lw: 3, weight: 800, maxW: W - 40 });
+    text(ctx, STATUS[line] + '…', cx, by - 24, 15, '#ffffff', { lw: 3.2, weight: 800, maxW: W - 40 });
     ctx.beginPath();
     ctx.roundRect(cx - bw / 2, by - 9, bw, 18, 9);
-    ctx.fillStyle = 'rgba(30,14,40,0.75)';
+    ctx.fillStyle = 'rgba(30,14,40,0.8)';
     ctx.fill();
     ctx.lineWidth = 1.5;
     ctx.strokeStyle = COLORS.outline;
@@ -268,7 +218,7 @@ function paint(ctx: CanvasRenderingContext2D, g: Game, bank: SpriteBank, W: numb
       ctx.fillStyle = pg;
       ctx.fill();
     }
-    if (t > SKIP_AFTER) text(ctx, 'коснись, чтобы начать', cx, by + 26, 11.5, 'rgba(255,255,255,0.75)', { stroke: null, weight: 700, maxW: W - 40 });
+    if (t > SKIP_AFTER) text(ctx, 'коснись, чтобы начать', cx, by + 26, 12, 'rgba(255,255,255,0.8)', { stroke: null, weight: 700, maxW: W - 40 });
   }
   ctx.restore();
 }

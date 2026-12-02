@@ -346,7 +346,7 @@ export class Renderer {
       // переход между мирами — облака поверх всего, кроме экрана загрузки
       drawClouds(ctx, W, H, dpr);
       // экран загрузки — поверх всего, пока игра прогревается
-      drawSplash(ctx, g, this.bank, W, H, dpr);
+      drawSplash(ctx, W, H, dpr);
     }
   }
 
