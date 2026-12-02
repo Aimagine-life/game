@@ -5,7 +5,7 @@
 import { COLORS, FONT } from '../config';
 import type { Game } from '../state';
 import { RARITY_COLORS, RARITY_NAMES, GRADE_FROM, GRADE_NAMES, LOOK_NEW, WEAPONS, WEAPON_IDS, WEAPON_MAX_LEVEL, tierName, toNextGrade, trimRank, weaponLook, weaponStats, weaponUpCost, type WeaponDef, type WeaponId } from '../arsenal';
-import { LEVEL_DMG, LEVEL_HP, UPGRADES, buyUpgrade, canUnlock, canUnlockEarly, canUpgradeWeapon, earlyPrice, equipWeapon, unlockEarly, unlockWeapon, upgCost, upgradeWeapon, xpNeed, type UpgId, shopOffers } from '../meta';
+import { LEVEL_DMG, LEVEL_HP, UPGRADES, buyUpgrade, canUnlock, canUnlockEarly, canUpgradeWeapon, earlyPrice, equipWeapon, unlockEarly, unlockWeapon, upgCost, upgradeWeapon, xpNeed, type UpgId, shopOffers, weaponOffer } from '../meta';
 import { createHero } from '../entities/hero';
 import { eventLeft, trialWeapon, weaponUsable } from '../economy/events';
 import { fmtLeft } from '../time';
@@ -349,7 +349,7 @@ function drawArsenal(ctx: CanvasRenderingContext2D, g: Game, ui: UiRects, x0: nu
     const sel = id === st.sel;
     const rc = RARITY_COLORS[w.rarity];
     solidTile(ctx, r.x, r.y, r.w, r.h, 11, mix(wl > 0 ? '#f3e2ba' : '#e0d1ae', rc, wl > 0 ? 0.36 : 0.2));
-    ctx.lineWidth = sel ? UI_LINE + 1 : 1;
+    ctx.lineWidth = sel ? 2 : 0.75;
     ctx.strokeStyle = sel ? '#f0a020' : mix(rc, '#3b2a1a', 0.1);
     ctx.stroke();
     ctx.save();
@@ -368,10 +368,9 @@ function drawArsenal(ctx: CanvasRenderingContext2D, g: Game, ui: UiRects, x0: nu
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.restore();
     // на плитке только само оружие (закрытое — силуэтом). Отметок две: галочка — оружие в лапах,
-    // красный значок — новое оружие, которое уже можно открыть. Улучшения значком не метим: при запасе монет
-    // он горел бы на каждой плитке; про улучшение говорит зелёная кнопка у выбранного оружия.
+    // красный значок — здесь можно купить (то же условие, что у значка на вкладке, weaponOffer)
     if (sv.weapon === id) checkMark(ctx, r.x + 10, r.y + 10);
-    if (wl === 0 && canUnlock(sv, id)) badge(ctx, r.x + r.w - 9, r.y + 9, t);
+    if (weaponOffer(sv, id)) badge(ctx, r.x + r.w - 9, r.y + 9, t);
     pressTint(ctx, r.x, r.y, r.w, r.h, 11);
     ui.shopWeapons.push({ r, id });
   });
@@ -699,7 +698,7 @@ function gadgetTile(f: Frame, g: Game, d: GadgetDef, r: Rect, sel: boolean): voi
   const sv = g.save;
   const owned = ownsGadget(sv, d.id);
   solidTile(ctx, r.x, r.y, r.w, r.h, 11, owned ? '#f3e2ba' : '#e0d1ae');
-  ctx.lineWidth = sel ? UI_LINE + 1 : 1;
+  ctx.lineWidth = sel ? 2 : 0.75;
   ctx.strokeStyle = sel ? '#f0a020' : RARITY_COLORS[d.rarity];
   ctx.stroke();
   // у некупленной внизу ценник: иконка чуть выше

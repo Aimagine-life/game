@@ -553,6 +553,28 @@ console.log('Клады');
   await page.close();
 }
 
+// ---------- 6г. Значок на вкладке «Арсенал» ведёт к плитке ----------
+console.log('Значки мастерской');
+{
+  const page = await fresh('?menu=1', { coins: 5000, amber: 0, level: 3, stars: { 'w1-1': 3 }, upg: { hp: 8, speed: 6, cash: 6 }, weapon: 'cone', wlv: { cone: 10, acorn: 2, bow: 3, resin: 1, saw: 1 } });
+  const o = await page.evaluate(() => {
+    const G = window.__game;
+    const s = G.g.save;
+    const M = G.eco.meta;
+    // в лапах — оружие на максимуме, новых по уровню бобра нет; остальное можно улучшить, но значок не нужен
+    return { arsenal: M.shopOffers(s).arsenal, each: G.WEAPON_IDS.filter((id) => M.weaponOffer(s, id)), upgradableOthers: G.WEAPON_IDS.filter((id) => id !== s.weapon && M.canUpgradeWeapon(s, id)).length };
+  });
+  check('значок «Арсенала» горит, только если он есть хотя бы на одной плитке (то же условие)', JSON.stringify(o.arsenal) === JSON.stringify(o.each) && o.arsenal.length === 0 && o.upgradableOthers > 0, JSON.stringify(o));
+  const p = await page.evaluate(() => {
+    const G = window.__game;
+    const s = G.g.save;
+    s.weapon = 'acorn';
+    return G.eco.meta.shopOffers(s).arsenal;
+  });
+  check('оружие в лапах можно улучшить — значок на вкладке и на его плитке', JSON.stringify(p) === JSON.stringify(['acorn']), JSON.stringify(p));
+  await page.close();
+}
+
 // ---------- 7. Кошелёк и сохранение ----------
 console.log('Кошелёк и сохранение');
 {

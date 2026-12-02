@@ -29,10 +29,10 @@ export function weaponOutline(pxPerUnit: number): number {
 
 /**
  * Контур оружия, примочек и призов в мете — на плитках, витрине, в наградах. Тоньше, чем в бою: в мастерской
- * предмет крупный и разглядывается, толстая обводка там выглядит грязно. От 0.8 до 1.6 px на экране.
+ * предмет крупный и разглядывается, толстая обводка там выглядит грязно. От 0.6 до 1.1 px на экране.
  */
 export function iconOutline(pxPerUnit: number): number {
-  return Math.max(0.8, Math.min(1.6, 0.36 * pxPerUnit)) / pxPerUnit;
+  return Math.max(0.6, Math.min(1.1, 0.26 * pxPerUnit)) / pxPerUnit;
 }
 
 /** Масштаб оружия в лапах по ступеням: каждая следующая крупнее. */

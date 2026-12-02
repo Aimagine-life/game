@@ -288,9 +288,18 @@ export interface ShopOffers {
  * значок на вкладке → значок на плитке → зелёная кнопка покупки. Значок, по которому непонятно, куда идти,
  * хуже, чем никакого.
  */
+/**
+ * Есть ли у этого оружия что купить: новое — можно открыть, оружие в лапах — можно улучшить. Улучшение остального
+ * оружия значком не зовём: при запасе монет значок горел бы на каждой плитке и ничего бы не подсказывал.
+ * По этому условию ставится значок и на плитке оружия, и на вкладке «Арсенал», и на кнопке мастерской.
+ */
+export function weaponOffer(s: Save, id: WeaponId): boolean {
+  return canUnlock(s, id) || (id === s.weapon && canUpgradeWeapon(s, id));
+}
+
 export function shopOffers(s: Save): ShopOffers {
   return {
-    arsenal: WEAPON_IDS.filter((id) => canUnlock(s, id) || canUpgradeWeapon(s, id)),
+    arsenal: WEAPON_IDS.filter((id) => weaponOffer(s, id)),
     beaver: UPGRADES.filter((u) => s.upg[u.id] < u.max && s.coins >= upgCost(u, s.upg[u.id])).map((u) => u.id),
     gear: GADGETS.filter((d) => !s.gadgets[d.id] && canPay(s, d.cost)).map((d) => d.id),
   };
