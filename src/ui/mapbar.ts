@@ -93,6 +93,22 @@ const leaf: Icon = (ctx, x, y) => {
   stroke(ctx, 2);
 };
 
+/** Дисковая пила — лесопилка. */
+const saw: Icon = (ctx, x, y) => {
+  ctx.beginPath();
+  for (let i = 0; i < 10; i++) {
+    const a = (i / 10) * Math.PI * 2;
+    ctx.lineTo(x + Math.cos(a) * 8.5, y + Math.sin(a) * 8.5);
+    ctx.lineTo(x + Math.cos(a + 0.2) * 11.5, y + Math.sin(a + 0.2) * 11.5);
+  }
+  ctx.closePath();
+  stroke(ctx, 2.2);
+  ctx.beginPath();
+  ctx.arc(x, y, 3, 0, Math.PI * 2);
+  ctx.fillStyle = '#ffffff';
+  ctx.fill();
+};
+
 const MODE_ICONS: Record<string, Icon> = { zen: leaf };
 
 /** Кнопки ряда. Функция, а не константа: вызов MODES.map() на уровне модуля затащил бы режимы в рекламное демо. */
@@ -101,6 +117,7 @@ const buttons = (): MapButton[] => [
   { id: 'quests', label: 'Задания', color: '#58ad5a', icon: checklist, panel: 'quests' },
   { id: 'event', label: 'Событие', color: '#b06be0', icon: flag, panel: 'event' },
   { id: 'store', label: 'Лавка', color: '#ff9a2e', icon: bag, panel: 'store' },
+  { id: 'mill', label: 'Лесопилка', color: '#c0703a', icon: saw, panel: 'mill' },
   // режимы: значок по id режима, у нового режима без своего значка — лист
   ...MODES.map((m) => ({ id: m.id, label: m.name, color: m.color, icon: MODE_ICONS[m.id] ?? leaf, act: () => mapActions.startMode(m.id) })),
 ];
@@ -108,7 +125,7 @@ const buttons = (): MapButton[] => [
 /** Высота ряда кнопок с подписями. */
 export const MAPBAR_H = 68;
 
-/** Нарисовать ряд кнопок; y — верх ряда. Зоны: map.daily, map.quests, map.event, map.store, map.zen. */
+/** Нарисовать ряд кнопок; y — верх ряда. Зоны: map.daily, map.quests, map.event, map.store, map.mill, map.zen. */
 export function drawMapBar(f: Frame, g: Game, y: number): void {
   const { ctx, W, t } = f;
   const BUTTONS = buttons();

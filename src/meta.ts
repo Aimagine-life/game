@@ -46,6 +46,8 @@ export interface Save {
   bpRolls: number;
   /** сколько сундуков звёзд забрано в каждом мире (src/economy/starchest.ts) */
   starChests: Record<string, number>;
+  /** лесопилка (src/economy/sawmill.ts): уровень, с какого момента копит (мс), что уже лежит на складе */
+  mill: { lvl: number; since: number; bank: number };
   /** уже показанные окна-подсказки (враги, механики) */
   seen: string[];
   /** клады, которые уже отдали янтарь за первое открытие: id уровня → биты по номерам кладов уровня */
@@ -103,6 +105,7 @@ function empty(): Save {
     bp: {},
     bpRolls: 0,
     starChests: {},
+    mill: { lvl: 1, since: 0, bank: 0 },
     chests: {},
     daily: { day: -1, count: 0 },
     quests: { day: -1, list: [], chest: false },
@@ -186,6 +189,10 @@ function loadMeta(s: Save, d: Partial<Save>): void {
   s.clockFixes = Math.floor(num(d.clockFixes) ?? 0);
   s.bp = Object.fromEntries(Object.entries(numMap(d.bp)).filter(([id, n]) => (WEAPON_IDS as readonly string[]).includes(id) && n > 0).map(([id, n]) => [id, Math.floor(n)])) as Save['bp'];
   s.bpRolls = Math.floor(num(d.bpRolls) ?? 0);
+  {
+    const m = (d.mill ?? {}) as Record<string, unknown>;
+    s.mill = { lvl: Math.max(1, Math.floor(num(m.lvl) ?? 1)), since: Math.max(0, num(m.since) ?? 0), bank: Math.max(0, Math.floor(num(m.bank) ?? 0)) };
+  }
   s.starChests = Object.fromEntries(Object.entries(numMap(d.starChests)).filter(([, n]) => n > 0).map(([id, n]) => [id, Math.floor(n)]));
   s.chests = numMap(d.chests);
   // до chests был счётчик loot («сколько кладов уровня отдали янтарь»): считаем, что это были первые по порядку

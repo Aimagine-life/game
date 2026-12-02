@@ -646,6 +646,49 @@ console.log('Сундуки звёзд');
   await page.close();
 }
 
+console.log('Лесопилка');
+{
+  const page = await fresh('?menu=1', { coins: 1000, amber: 0, level: 3 });
+  const o = await page.evaluate(() => {
+    const G = window.__game;
+    const s = G.g.save;
+    const { sawmill: M, time: T } = G.eco;
+    const start = M.millStored(s);
+    const badge0 = G.PANELS.mill.badge(G.g);
+    T.shiftClock(2 * T.HOUR);
+    const two = M.millStored(s);
+    const badge1 = G.PANELS.mill.badge(G.g);
+    // часы назад: ничего не копится и не отнимается сверх того, что было на момент записи
+    T.shiftClock(-5 * T.HOUR);
+    const back = M.millStored(s);
+    T.shiftClock(3 * T.HOUR + 100 * T.HOUR);
+    const capped = M.millStored(s);
+    const cap = M.millCap(s);
+    const c0 = s.coins;
+    const got = M.collectMill(s);
+    const again = M.collectMill(s);
+    const coins = s.coins - c0;
+    // улучшение: монеты списаны, накопленное осталось, выработка выросла
+    T.shiftClock(T.HOUR);
+    const before = M.millStored(s);
+    const rate0 = M.millRate(s);
+    s.coins = 5000;
+    const up = M.upgradeMill(s);
+    const after = M.millStored(s);
+    return { start, badge0, two, badge1, back, capped, cap, got, again, coins, up, before, after, rate0, rate1: M.millRate(s), lvl: s.mill.lvl, coinsLeft: s.coins };
+  });
+  check('лесопилка копит по часам и зажигает значок, когда есть что забрать', o.start === 0 && !o.badge0 && o.two === 2 * o.rate0 && o.badge1, JSON.stringify(o));
+  check('часы перевели назад — склад не растёт', o.back === 0, String(o.back));
+  check('склад не больше вместимости', o.capped === o.cap, JSON.stringify(o));
+  check('забрать: монеты в кошельке, второй раз пусто', o.got?.coins === o.cap && o.coins === o.cap && o.again === null, JSON.stringify(o));
+  check('улучшение: монеты списаны, накопленное на месте, выработка выше', o.up && o.lvl === 2 && o.after === o.before && o.rate1 > o.rate0 && o.coinsLeft === 5000 - 800, JSON.stringify(o));
+  await page.reload();
+  await page.waitForFunction(() => !!window.__game);
+  const kept = await page.evaluate(() => window.__game.g.save.mill);
+  check('лесопилка переживает перезапуск', kept.lvl === 2 && kept.since > 0, JSON.stringify(kept));
+  await page.close();
+}
+
 // ---------- 7. Кошелёк и сохранение ----------
 console.log('Кошелёк и сохранение');
 {

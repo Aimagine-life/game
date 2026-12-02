@@ -4,6 +4,7 @@ import { writeSave, type Save } from '../meta';
 import { dayIndex, now } from '../time';
 import { syncEvent } from './events';
 import { rollQuests } from './quests';
+import { syncMill } from './sawmill';
 
 /** Отметить начало сессии (первая сессия запускает срок стартового набора). */
 export function startSession(s: Save): void {
@@ -49,4 +50,5 @@ export function syncMeta(s: Save): void {
   repairClock(s);
   rollQuests(s);
   syncEvent(s);
+  syncMill(s);
 }

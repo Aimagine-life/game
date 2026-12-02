@@ -22,8 +22,10 @@ import { drawEvent } from './panels/event';
 import { drawOverlays } from './panels/overlays';
 import { drawQuests } from './panels/quests';
 import { drawStore } from './panels/store';
+import { drawSawmill } from './panels/sawmill';
+import { millReady } from '../economy/sawmill';
 
-export type PanelId = 'store' | 'daily' | 'quests' | 'event';
+export type PanelId = 'store' | 'daily' | 'quests' | 'event' | 'mill';
 
 export interface PanelDef {
   id: PanelId;
@@ -37,6 +39,7 @@ export const PANELS: Record<PanelId, PanelDef> = {
   daily: { id: 'daily', draw: drawDaily, badge: (g) => dailyState(g.save).ready },
   quests: { id: 'quests', draw: drawQuests, badge: (g) => questsBadge(g.save) || achievementsBadge(g.save) },
   event: { id: 'event', draw: drawEvent, badge: (g) => eventReady(g.save) >= 0 },
+  mill: { id: 'mill', draw: drawSawmill, badge: (g) => millReady(g.save) },
 };
 
 let open: PanelId | null = null;

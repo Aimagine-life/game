@@ -32,6 +32,7 @@ import * as time from './time';
 import * as gear from './economy/gear';
 import * as blueprints from './economy/blueprints';
 import * as starchest from './economy/starchest';
+import * as sawmill from './economy/sawmill';
 import { shown } from './ui/fx';
 import { GADGETS } from './content/gadgets';
 import { MODES } from './content/modes';
@@ -117,7 +118,7 @@ export function installDevHook(api: DevApi): void {
     },
     emit: (e: GameEvent, n = 1, tag = '') => emit(api.game().save, e, n, tag),
     /** Модули экономики целиком — для тестов меты. */
-    eco: { daily, quests, achievements, events, ads, store, wallet, time, gear, meta, session, blueprints, starchest },
+    eco: { daily, quests, achievements, events, ads, store, wallet, time, gear, meta, session, blueprints, starchest, sawmill },
     /** Эффекты кошелька (для теста «награда долетает до плашки»). */
     fx: { shown },
     /** Реестры меты (для test:content): примочки с рисунками и панели; остальные — в модулях eco. */
