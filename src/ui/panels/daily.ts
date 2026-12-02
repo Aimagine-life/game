@@ -127,8 +127,10 @@ function drawChest(ctx: CanvasRenderingContext2D, x: number, y: number, w: numbe
 
 export function drawDaily(f: Frame, g: Game): void {
   const { ctx } = f;
-  const s = sheet(f, 'Каждый день', 430, closePanel);
   const st = dailyState(g.save);
+  // высота окна — по содержимому: заголовок, календарь, кнопки или строка таймера, сундук
+  const CHEST_H = 130;
+  const s = sheet(f, 'Каждый день', 54 + CELL_H * 2 + GAP + 12 + (st.ready ? 62 : 40) + CHEST_H + 16, closePanel);
   let y = s.top;
 
   // календарь: 4 + 3, седьмая ячейка вдвое шире
@@ -155,7 +157,7 @@ export function drawDaily(f: Frame, g: Game): void {
     y += 40;
   }
 
-  drawChestBlock(f, g, s.px, y, s.inner, Math.min(130, s.bottom - y));
+  drawChestBlock(f, g, s.px, y, s.inner, Math.min(CHEST_H, s.bottom - y));
 }
 
 /** Сундук янтаря по таймеру: рисунок, награда и кнопка (или таймер, или «кончились»). */
