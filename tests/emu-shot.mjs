@@ -38,8 +38,16 @@ if (!pid) {
   process.exit(1);
 }
 adb('forward', `tcp:${PORT}`, `localabstract:webview_devtools_remote_${pid}`);
-const pages = await (await fetch(`http://localhost:${PORT}/json`)).json();
-const target = pages.find((p) => p.type === 'page');
+// сразу после запуска приложения отладчик ещё не отвечает — ждём страницу до 15 секунд
+let target = null;
+for (let i = 0; i < 30 && !target; i++) {
+  try {
+    target = (await (await fetch(`http://localhost:${PORT}/json`)).json()).find((p) => p.type === 'page') ?? null;
+  } catch {
+    /* отладчик ещё не поднялся */
+  }
+  if (!target) await sleep(500);
+}
 if (!target) {
   console.error('У игры нет открытой страницы');
   process.exit(1);
