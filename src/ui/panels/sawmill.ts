@@ -136,10 +136,15 @@ function drawMillScene(ctx: CanvasRenderingContext2D, x: number, y: number, w: n
   ctx.lineWidth = UI_LINE;
   ctx.stroke();
   text(ctx, '«Опилки и сыновья»', sx + sw / 2, sy - sh * 0.3 + 9.5, 10.5, '#5a3a1c', { stroke: null, weight: 800, maxW: signW - 8 });
-  // бревно едет по ленте в ворота
+  // бревно едет по ленте и уходит в стену сарая: рисуется только справа от стены, иначе оно оказывалось
+  // поверх сарая, будто плывёт перед ним
   const lx = x + w * 0.62 - ((t * 22) % (w * 0.22));
   ctx.fillStyle = '#6b6f75';
   ctx.fillRect(sx + sw, gy - 6, w * 0.22, 4);
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(sx + sw + 1, y, w, h);
+  ctx.clip();
   ctx.beginPath();
   ctx.roundRect(lx, gy - 18, 44, 12, 6);
   ctx.fillStyle = '#9a6234';
@@ -152,6 +157,7 @@ function drawMillScene(ctx: CanvasRenderingContext2D, x: number, y: number, w: n
   ctx.fillStyle = '#e8c08a';
   ctx.fill();
   ctx.stroke();
+  ctx.restore();
   // штабель досок справа: растёт со складом
   const px = x + w * 0.66;
   const pw = w * 0.28;
