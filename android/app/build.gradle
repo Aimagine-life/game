@@ -27,13 +27,13 @@ android {
     }
     buildTypes {
         // Блок рекламы за награду. Отладка — демо-блок Яндекса (тестовые ролики, денег нет).
-        // Релиз — настоящий блок из кабинета РСЯ (приложение «Лесопрорыв», ID 20564758);
+        // Релиз — настоящий блок из кабинета РСЯ (приложение «Бобробой», ID 20565898);
         // другой блок: gradlew assembleRelease -PyandexRewardedId=R-M-XXXXXX-Y. ID не секрет: он и так лежит в APK.
         debug {
             buildConfigField "String", "YANDEX_REWARDED_ID", '"demo-rewarded-yandex"'
         }
         release {
-            buildConfigField "String", "YANDEX_REWARDED_ID", "\"${findProperty('yandexRewardedId') ?: 'R-M-20564758-1'}\""
+            buildConfigField "String", "YANDEX_REWARDED_ID", "\"${findProperty('yandexRewardedId') ?: 'R-M-20565898-1'}\""
             minifyEnabled true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }
