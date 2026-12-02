@@ -30,6 +30,7 @@
   },
   "dependencies": {
     "@capacitor/android": "^9.0.0",
-    "@capacitor/core": "^9.0.0"
+    "@capacitor/core": "^9.0.0",
+    "phaser": "4.2.1"
   }
 }
