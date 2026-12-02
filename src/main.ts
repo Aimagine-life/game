@@ -12,7 +12,7 @@ import { shopTap, openShop } from './render/shop';
 import { startSplash } from './render/splash';
 import { cloudSwap } from './render/clouds';
 import { tapZones } from './ui/kit';
-import { requestAd, setAdProvider } from './economy/ads';
+import { adHooks, requestAd, setAdProvider } from './economy/ads';
 import { yandexAds } from './economy/yandexAds';
 import { uiBusy } from './ui/panels';
 import { startSession, syncMeta } from './economy/session';
@@ -310,6 +310,8 @@ if (__GAME__) {
     const world = [...WORLDS].reverse().find((w) => worldUnlocked(g.save, w)) ?? WORLDS[0];
     restart(null, mode.build(world));
   };
+  // пока идёт реклама, звук молчит (игра при этом стоит на паузе через uiBusy)
+  adHooks.air = (on) => sfx.hold(on);
   mapActions.showWorld = (i) => {
     const world = WORLDS[i];
     if (!world) return;

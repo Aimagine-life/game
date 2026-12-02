@@ -13,6 +13,8 @@ class Sfx {
   private last: Record<string, number> = {};
   private offline = false;
   muted = false;
+  /** звук остановлен целиком, пока идёт реклама (hold) */
+  private held = false;
 
   /** Для теста: писать звук в OfflineAudioContext вместо колонок. */
   attachOffline(ctx: OfflineAudioContext): void {
@@ -36,7 +38,7 @@ class Sfx {
 
   unlock(): void {
     if (this.ctx) {
-      if (this.ctx.state === 'suspended') void this.ctx.resume();
+      if (this.ctx.state === 'suspended' && !this.held) void this.ctx.resume();
       return;
     }
     const AC: typeof AudioContext | undefined =
@@ -80,6 +82,18 @@ class Sfx {
     const t = this.ctx.currentTime;
     this.sfxBus.gain.setTargetAtTime(this.vol.sfx, t, 0.02);
     this.musicBus.gain.setTargetAtTime(this.vol.music, t, 0.02);
+  }
+
+  /**
+   * Остановить весь звук (идёт реклама) или вернуть. Контекст замирает целиком: музыка продолжит с того же места.
+   * Повторный вызов с тем же значением ничего не делает.
+   */
+  hold(on: boolean): void {
+    if (on === this.held) return;
+    this.held = on;
+    if (!this.ctx) return;
+    if (on) void this.ctx.suspend();
+    else void this.ctx.resume();
   }
 
   setMuted(m: boolean): void {

@@ -18,6 +18,7 @@ import { DIM, endWindows, win } from '../ui/window';
 import { drawFx } from '../ui/fx';
 import { drawSplash } from './splash';
 import { drawClouds } from './clouds';
+import { adState } from '../economy/ads';
 import { SpriteBank, drawBill } from './sprites';
 import { drawAlly, drawCache, drawChest, drawHero, drawStump } from './characters';
 import { allyLocal, perkLocal, weaponLocal, weaponSpan } from './icons';
@@ -353,6 +354,13 @@ export class Renderer {
       drawFx(sc);
       // переход между мирами — облака поверх всего, кроме экрана загрузки
       drawClouds(ctx, W, H, dpr);
+      // идёт реклама: холст закрыт целиком, чтобы игра не проглядывала по краям ролика (вырез экрана, панель)
+      if (adState.onAir) {
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        ctx.fillStyle = '#000000';
+        ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height);
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      }
       // экран загрузки — поверх всего, пока игра прогревается
       drawSplash(ctx, W, H, dpr);
     }

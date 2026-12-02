@@ -179,6 +179,33 @@ console.log('Реклама за награду');
 }
 
 // ---------- 4. Второй шанс в бою: без сети награды нет, игра не ломается ----------
+console.log('Игра на паузе, пока идёт реклама');
+{
+  const page = await fresh('?level=w1-2', { coins: 0, level: 1, stars: { 'w1-1': 3 }, seen: ['shooter', 'slammer', 'spawner', 'boomer', 'wall', 'cache', 'waves'] });
+  await page.evaluate(() => window.__game.skipIntro());
+  await page.waitForTimeout(200);
+  const o = await page.evaluate(async () => {
+    const G = window.__game;
+    const A = G.eco.ads;
+    const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+    // поставщик как настоящий SDK: ролик показывает сам, окна-заглушки нет, ответ приходит позже
+    let done = null;
+    A.setAdProvider({ name: 'native', ready: () => true, show: (d) => (done = d) });
+    A.requestAd(G.g.save, 'chest', () => {});
+    const onAir = A.adState.onAir;
+    const t0 = G.g.time;
+    await sleep(400);
+    const t1 = G.g.time;
+    done(true, false);
+    A.setAdProvider(A.mockAds);
+    const after = A.adState.onAir;
+    await sleep(300);
+    return { onAir, stood: t1 === t0, after, runs: G.g.time > t1 };
+  });
+  check('пока идёт реклама, бой стоит; после неё идёт дальше', o.onAir && o.stood && !o.after && o.runs, JSON.stringify(o));
+  await page.close();
+}
+
 console.log('Второй шанс за рекламу');
 {
   const page = await fresh('?level=w1-6', { coins: 0, level: 1, xp: 0, stars: {}, upg: {}, seen: ['shooter', 'slammer', 'spawner', 'boomer', 'wall', 'cache', 'waves'] });

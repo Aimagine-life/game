@@ -94,7 +94,7 @@ export function showNotice(title: string, text: string): void {
 
 /** Открыта панель или служебное окно: карта и бой под ними нажатий не получают. */
 export function uiBusy(): boolean {
-  return splashBusy() || cloudBusy() || open !== null || rewardQueue.length > 0 || noticeQueue.length > 0 || adState.phase !== 'idle' || storeState.pending !== null;
+  return splashBusy() || cloudBusy() || open !== null || rewardQueue.length > 0 || noticeQueue.length > 0 || adState.phase !== 'idle' || adState.onAir || storeState.pending !== null;
 }
 
 /** Нарисовать открытую панель и служебные окна поверх. Вызывается после остального интерфейса. */

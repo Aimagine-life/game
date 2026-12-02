@@ -58,7 +58,10 @@ export function yandexAds(): AdProvider | null {
     ready: () => loaded,
     show: (done) => {
       loaded = false;
-      cap.nativePromise(PLUGIN, 'showRewarded').then(
+      // ролик — через кадр: холст успевает закраситься (renderer, adState.onAir), и игра не проглядывает
+      // по краям ролика, где он не закрывает экран (вырез камеры, системная панель)
+      const later = (fn: () => void): void => void requestAnimationFrame(() => requestAnimationFrame(fn));
+      later(() => cap.nativePromise(PLUGIN, 'showRewarded').then(
         (r) => {
           const res = r as { shown?: boolean; rewarded?: boolean };
           done(res.rewarded === true, res.shown !== true);
@@ -68,7 +71,7 @@ export function yandexAds(): AdProvider | null {
           done(false, true);
           load();
         },
-      );
+      ));
     },
   };
 }

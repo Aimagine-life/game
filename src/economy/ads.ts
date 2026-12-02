@@ -60,7 +60,12 @@ export const adState: {
   forceFail: boolean;
   /** тесты: тестовая реклама «досматривается» мгновенно */
   instant: boolean;
-} = { phase: 'idle', reason: 'unavailable', placement: null, t0: 0, done: null, forceFail: false, instant: false };
+  /**
+   * Ролик на экране — у любого поставщика, от вызова show() до ответа. Пока он идёт, игра стоит на паузе,
+   * звук остановлен, а холст закрыт (src/main.ts, src/render/renderer.ts): из-под ролика ничего не видно и не слышно.
+   */
+  onAir: boolean;
+} = { phase: 'idle', reason: 'unavailable', placement: null, t0: 0, done: null, forceFail: false, instant: false, onAir: false };
 
 /**
  * Тестовая реклама: окно-заглушка с отсчётом. Стоит по умолчанию, пока не подключён настоящий рекламный SDK,
@@ -77,6 +82,12 @@ export const mockAds: AdProvider = {
 };
 
 let provider: AdProvider = mockAds;
+
+/**
+ * Что сделать, когда ролик встаёт на экран и уходит (main.ts ставит сюда остановку звука). Зовётся сразу,
+ * а не из кадра: под роликом настоящего SDK WebView может перестать рисовать кадры, а звук при этом идёт.
+ */
+export const adHooks: { air: (on: boolean) => void } = { air: () => {} };
 
 /** Подключить настоящий рекламный SDK (вызывается один раз при старте, если SDK есть). */
 export function setAdProvider(p: AdProvider): void {
@@ -139,7 +150,11 @@ export function requestAd(s: Save, id: PlacementId, onReward: () => void): void 
     logEvent('adFail', { placement: id, provider: provider.name });
     return;
   }
+  adState.onAir = true;
+  adHooks.air(true);
   provider.show((watched, failed) => {
+    adState.onAir = false;
+    adHooks.air(false);
     adState.done = null;
     if (watched) {
       adState.phase = 'idle';
