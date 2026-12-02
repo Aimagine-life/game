@@ -36,7 +36,12 @@ export type ChapterEvent =
   | { at: number; kind: 'miniboss' }
   | { at: number; kind: 'boss' }
   | { at: number; kind: 'surge'; dur: number }
-  | { at: number; kind: 'notice'; text: string };
+  | { at: number; kind: 'notice'; text: string }
+  /**
+   * Волна-стена: n врагов одним строем с края (сверху, слева, справа) или кольцом вокруг бобра. За 2 с до неё —
+   * красная полоса-предупреждение. Так у референса: волны с одного края и пустые окна между ними.
+   */
+  | { at: number; kind: 'wave'; foe: string; n: number; side: 'top' | 'left' | 'right' | 'ring'; warn: string };
 
 export interface ChapterDef {
   id: string;
@@ -61,29 +66,39 @@ export const CHAPTERS: ChapterDef[] = [
     id: 'c1',
     name: 'Опушка',
     length: 480,
+    // фон — редкая мелочь, главное давление дают волны-стены (ниже, в events) с передышками между ними
     density: [
       [0, 12],
-      [60, 40],
-      [180, 70],
-      [300, 110],
-      [420, 160],
-      [480, 180],
+      [60, 30],
+      [180, 45],
+      [300, 65],
+      [420, 85],
+      [480, 95],
     ],
     roster: [
       { foe: 'sapling', from: 0, weight: 6 },
       { foe: 'oak', from: 45, weight: 2 },
-      { foe: 'cone', from: 150, weight: 2 },
-      { foe: 'bush', from: 270, weight: 3 },
+      { foe: 'cone', from: 60, weight: 2 },
+      { foe: 'bush', from: 95, weight: 3 },
       { foe: 'resin', from: 300, weight: 2 },
     ],
     hpGrowth: 0.2,
     events: [
-      { at: 90, kind: 'elite', foe: 'oak', n: 1 },
-      { at: 150, kind: 'notice', text: 'Ели научились кидаться шишками. Уходи с красного круга!' },
+      { at: 60, kind: 'notice', text: 'Ели научились кидаться шишками. Уходи с красного круга!' },
+      { at: 95, kind: 'notice', text: 'Кусты бегают рывками. Не стой у них на пути.' },
+      { at: 120, kind: 'wave', foe: 'sapling', n: 45, side: 'top', warn: 'Лес идёт стеной!' },
+      { at: 150, kind: 'wave', foe: 'sapling', n: 28, side: 'left', warn: 'Слева пни!' },
+      { at: 180, kind: 'elite', foe: 'oak', n: 1 },
+      { at: 210, kind: 'wave', foe: 'bush', n: 26, side: 'right', warn: 'Справа кусты!' },
       { at: 240, kind: 'miniboss' },
-      { at: 270, kind: 'notice', text: 'Кусты бегают рывками. Не стой у них на пути.' },
+      { at: 290, kind: 'wave', foe: 'sapling', n: 60, side: 'top', warn: 'Лес идёт стеной!' },
+      { at: 300, kind: 'notice', text: 'Смоляки взрываются. Добивай издалека!' },
+      { at: 330, kind: 'wave', foe: 'oak', n: 18, side: 'ring', warn: 'Окружают!' },
       { at: 360, kind: 'elite', foe: 'bush', n: 2 },
+      { at: 400, kind: 'wave', foe: 'sapling', n: 50, side: 'left', warn: 'Слева пни!' },
+      { at: 420, kind: 'wave', foe: 'resin', n: 24, side: 'right', warn: 'Справа смоляки!' },
       { at: 450, kind: 'surge', dur: 30 },
+      { at: 460, kind: 'wave', foe: 'sapling', n: 70, side: 'top', warn: 'Последняя волна!' },
       { at: 480, kind: 'boss' },
     ],
     growth: { speed: 14, maxGap: 520, dps: 30 },

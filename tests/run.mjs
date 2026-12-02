@@ -20,7 +20,7 @@ const check = (name, ok, info = '') => {
 
 await page.goto('http://localhost:5191/run.html?speed=8&god=1');
 await page.waitForFunction(() => !!window.__run, null, { timeout: 30000 });
-const seen = { mini: false, boss: false, lvlAt60: 0, firstLvl: -1 };
+const seen = { mini: false, boss: false, lvlAt60: 0, firstLvl: -1, lvl3: -1 };
 let s = null;
 for (let i = 0; i < 1200; i++) {
   s = await page.evaluate(() => {
@@ -32,6 +32,7 @@ for (let i = 0; i < 1200; i++) {
     return { t: s.t, phase: s.phase, lvl: s.lvl, boss: s.boss ? s.boss.name : null, kills: s.kills };
   });
   if (s.lvl > 1 && seen.firstLvl < 0) seen.firstLvl = s.t;
+  if (s.lvl > 2 && seen.lvl3 < 0) seen.lvl3 = s.t;
   if (s.t >= 60 && !seen.lvlAt60) seen.lvlAt60 = s.lvl;
   if (s.boss === 'Корневой Страж') seen.mini = true;
   if (s.boss === 'Гнилой Дуб') seen.boss = true;
@@ -40,7 +41,9 @@ for (let i = 0; i < 1200; i++) {
 }
 console.log('Глава 1 на Phaser');
 check('первый уровень за первые 10 секунд', seen.firstLvl >= 0 && seen.firstLvl <= 10, `${seen.firstLvl.toFixed(1)} с`);
-check('к минуте 5+ уровней', seen.lvlAt60 >= 5, String(seen.lvlAt60));
+// у референса (запись Survivor.io, глава 1) первые три уровня — за 33 с, дальше раз в 25–50 с
+check('к минуте 4+ уровня', seen.lvlAt60 >= 4, String(seen.lvlAt60));
+check('третий уровень за первые 40 секунд', seen.lvl3 >= 0 && seen.lvl3 <= 40, `${seen.lvl3.toFixed(1)} с`);
 check('мини-босс выходит', seen.mini);
 check('босс выходит', seen.boss);
 check('глава заканчивается победой над боссом', s?.phase === 'won', JSON.stringify(s));

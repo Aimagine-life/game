@@ -69,6 +69,8 @@ export class RunScene extends Phaser.Scene {
   private marks: Mark[] = [];
   private stick: { x: number; y: number; px: number; py: number } | null = null;
   private stickG!: Phaser.GameObjects.Graphics;
+  /** красные кольца под элитой и боссами (как у референса: видно издалека, кого бить) */
+  private ringG!: Phaser.GameObjects.Graphics;
   state!: RunState;
   /** ускорение для тестов (?speed=) */
   speedK = 1;
@@ -107,6 +109,7 @@ export class RunScene extends Phaser.Scene {
     this.walls = this.add.graphics().setDepth(-9e6);
     this.growthG = this.add.graphics().setDepth(9e5);
     this.stickG = this.add.graphics().setScrollFactor(0).setDepth(2e6);
+    this.ringG = this.add.graphics().setDepth(-7.5e6);
 
     const ha = this.registry.get('heroAnchor') as { x: number; y: number };
     this.hero = this.physics.add.sprite(0, 0, 'hero0').setOrigin(ha.x, ha.y).setScale((1 / BAKE) * 1.15);
@@ -242,7 +245,7 @@ export class RunScene extends Phaser.Scene {
   }
 
   /** Враг входит из-за края экрана: сверху чаще, с боков, иногда снизу (но не из Поросли). */
-  spawnFoe(def: FoeDef, opts: { elite?: boolean; big?: 'mini' | 'boss' } = {}): Foe | null {
+  spawnFoe(def: FoeDef, opts: { elite?: boolean; big?: 'mini' | 'boss'; at?: { x: number; y: number } } = {}): Foe | null {
     const v = this.cameras.main.worldView;
     const r = Math.random();
     let x: number;
@@ -256,6 +259,10 @@ export class RunScene extends Phaser.Scene {
     } else {
       x = Phaser.Math.Between(v.left, v.right);
       y = Math.min(v.bottom + 40, this.growthY - 40);
+    }
+    if (opts.at) {
+      x = opts.at.x;
+      y = opts.at.y;
     }
     let f = this.foes.getFirstDead(false) as Foe | null;
     const key = opts.big === 'boss' ? this.art.boss : opts.big === 'mini' ? this.art.enemy.slammer : def.art === 'runner' ? this.art.runner : this.art.enemy[def.art];
@@ -305,6 +312,30 @@ export class RunScene extends Phaser.Scene {
       const c = this.add.circle(f.x, f.y - 12, 16, 0xcfe8a8, 0.8).setDepth(8e5);
       this.tweens.add({ targets: c, scale: 1.8, alpha: 0, duration: 300, onComplete: () => c.destroy() });
       f.disableBody(true, true);
+    }
+  }
+
+  /** Волна-стена: строй врагов за краем экрана (или кольцо вокруг бобра), все сразу идут на него. */
+  private wave(def: FoeDef, n: number, side: 'top' | 'left' | 'right' | 'ring'): void {
+    if (this.state.phase === 'won' || this.state.phase === 'lost') return;
+    const v = this.cameras.main.worldView;
+    for (let i = 0; i < n; i++) {
+      const k = (i + 0.5) / n;
+      let at: { x: number; y: number };
+      if (side === 'ring') {
+        const a = k * Math.PI * 2;
+        at = { x: this.hero.x + Math.cos(a) * 330, y: this.hero.y + Math.sin(a) * 260 };
+      } else if (side === 'top') {
+        const row = i % 2;
+        at = { x: -CW / 2 + 30 + (CW - 60) * ((i * 0.5) % (n / 2)) / (n / 2), y: v.top - 40 - row * 36 };
+      } else {
+        const row = i % 2;
+        const x = side === 'left' ? Math.max(-CW / 2 + 16, v.left - 30) - row * 30 : Math.min(CW / 2 - 16, v.right + 30) + row * 30;
+        at = { x, y: v.top + 60 + (Math.min(v.bottom, this.growthY - 80) - v.top - 60) * k };
+      }
+      at.x = Phaser.Math.Clamp(at.x, -CW / 2 + 16, CW / 2 - 16);
+      if (at.y > this.growthY - 30) continue;
+      this.spawnFoe(def, { at });
     }
   }
 
@@ -598,7 +629,7 @@ export class RunScene extends Phaser.Scene {
       this.hero.setVelocity(0, 0);
       return;
     }
-    st.t += dt;
+    if (!this.arena) st.t += dt;
     if (this.pending > 0) {
       this.pending--;
       st.phase = 'pick';
@@ -655,6 +686,9 @@ export class RunScene extends Phaser.Scene {
         const f = this.spawnFoe(FOES.oak, { big: 'boss' });
         if (f) st.boss = { name: this.ch.boss.name, hp: f.hpNow, max: f.hpMax };
         ui.toast(`${this.ch.boss.name}! Последний бой главы`);
+      } else if (e.kind === 'wave') {
+        ui.warn(e.warn);
+        this.time.delayedCall(2000 / this.speedK, () => this.wave(FOES[e.foe], e.n, e.side));
       } else if (e.kind === 'surge') {
         this.surgeUntil = st.t + e.dur;
         ui.toast('Лес пошёл стеной!');
@@ -676,6 +710,7 @@ export class RunScene extends Phaser.Scene {
 
     // враги
     const v = this.cameras.main.worldView;
+    this.ringG.clear();
     for (const o of this.foes.getChildren()) {
       const f = o as Foe;
       if (!f.active) continue;
@@ -717,6 +752,11 @@ export class RunScene extends Phaser.Scene {
       f.setVelocity(vx, vy);
       f.setFlipX(dx < 0);
       f.setDepth(f.y);
+      if (f.elite || f.big) {
+        const R = f.big ? 70 : 30;
+        this.ringG.lineStyle(4, 0xff3b30, 0.9).strokeEllipse(f.x, f.y, R * 2, R * 1.2);
+        this.ringG.fillStyle(0xff3b30, 0.18).fillEllipse(f.x, f.y, R * 2, R * 1.2);
+      }
       // касание
       if (this.groundDist(dx, dy) < (f.big ? 50 : 22)) this.hurt(f.big ? 20 : f.def.touch);
       // бросок шишки

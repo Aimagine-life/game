@@ -107,6 +107,17 @@ export class RunUI extends Phaser.Scene {
     this.tweens.add({ targets: lbl, alpha: 0, delay: 2600, duration: 400, onComplete: () => lbl.destroy() });
   }
 
+  /** Предупреждение о волне: красная полоса с треугольником поперёк экрана, мигает и уходит. */
+  warn(text: string): void {
+    const y = this.H * 0.3;
+    const bar = this.add.rectangle(this.W / 2, y, this.W, 40, 0xc0392b, 0.88);
+    const t = this.add.text(this.W / 2, y, `⚠  ${text}`, style(19, '#ffffff', true, this.W - 24)).setOrigin(0.5);
+    const g = [bar, t];
+    g.forEach((o) => o.setAlpha(0));
+    this.tweens.add({ targets: g, alpha: 1, duration: 140, yoyo: true, repeat: 2, hold: 220 });
+    this.tweens.add({ targets: g, alpha: 0, delay: 1900, duration: 300, onComplete: () => g.forEach((o) => o.destroy()) });
+  }
+
   private closeModal(): void {
     for (const o of this.modal) o.destroy();
     this.modal = [];
