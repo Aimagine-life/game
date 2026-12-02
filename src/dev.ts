@@ -14,7 +14,7 @@ import { BIOMES, BOSS_PATTERNS, ENEMY_ROLES } from './content/biomes';
 import { WORLDS, worldUnlocked } from './content/worlds';
 import { LEVELS } from './levels';
 import { listZones } from './ui/kit';
-import { closePanel, openPanel, type PanelId, PANELS } from './ui/panels';
+import { closePanel, openPanel, type PanelId, PANELS, showReward } from './ui/panels';
 import { grant, type Reward } from './economy/wallet';
 import { adState } from './economy/ads';
 import { storeState } from './economy/store';
@@ -30,6 +30,7 @@ import * as store from './economy/store';
 import * as wallet from './economy/wallet';
 import * as time from './time';
 import * as gear from './economy/gear';
+import { shown } from './ui/fx';
 import { GADGETS } from './content/gadgets';
 import { MODES } from './content/modes';
 import { hasGadgetArt } from './render/gadgets';
@@ -97,6 +98,8 @@ export function installDevHook(api: DevApi): void {
     zones: () => listZones(),
     /** Экономика: выдать награду, сдвинуть часы игры (мс), заставить рекламу «не загружаться». */
     grant: (r: Reward) => grant(api.game().save, r, 'dev'),
+    /** Выдать награду и показать окно «Получено» (для снимков и проверки эффектов). */
+    reward: (r: Reward, title = 'Награда') => showReward(title, grant(api.game().save, r, 'dev')),
     shiftClock: (ms: number) => shiftClock(ms),
     adFail: (on: boolean) => {
       adState.forceFail = on;
@@ -113,6 +116,8 @@ export function installDevHook(api: DevApi): void {
     emit: (e: GameEvent, n = 1, tag = '') => emit(api.game().save, e, n, tag),
     /** Модули экономики целиком — для тестов меты. */
     eco: { daily, quests, achievements, events, ads, store, wallet, time, gear, meta, session },
+    /** Эффекты кошелька (для теста «награда долетает до плашки»). */
+    fx: { shown },
     /** Реестры меты (для test:content): примочки с рисунками и панели; остальные — в модулях eco. */
     GADGETS,
     hasGadgetArt,

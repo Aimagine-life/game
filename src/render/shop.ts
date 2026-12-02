@@ -4,7 +4,7 @@
 // Вкладка «Примочки» ставит зоны нажатия через zone()/uiBtn() (src/ui/kit.ts); старые вкладки — через UiRects.
 import { COLORS, FONT } from '../config';
 import type { Game } from '../state';
-import { RARITY_COLORS, RARITY_NAMES, TIERS, WEAPONS, WEAPON_IDS, WEAPON_MAX_LEVEL, WLV_DMG, WLV_RATE, tierName, trimRank, weaponUpCost, type WeaponId } from '../arsenal';
+import { RARITY_COLORS, RARITY_NAMES, SHOWN_TIER, WEAPONS, WEAPON_IDS, WEAPON_MAX_LEVEL, WLV_DMG, WLV_RATE, nextTrimLevel, tierName, trimRank, weaponUpCost, type WeaponId } from '../arsenal';
 import { LEVEL_DMG, LEVEL_HP, UPGRADES, buyUpgrade, canUnlock, canUnlockEarly, canUpgradeWeapon, earlyPrice, equipWeapon, unlockEarly, unlockWeapon, upgCost, upgradeWeapon, xpNeed, type UpgId } from '../meta';
 import { createHero } from '../entities/hero';
 import { eventLeft, trialWeapon, weaponUsable } from '../economy/events';
@@ -42,8 +42,6 @@ export interface ShopState {
 
 const COLS = 5;
 const GAP = 6;
-/** оружие в плитках коллекции показано на этой ступени — уже нарядное, но ещё узнаваемое */
-const TILE_TIER = 2;
 /** цвет силуэта закрытого оружия на плитке */
 const LOCKED_INK = '#b3a283';
 /** ТЕСТОВАЯ ЛАЗЕЙКА (убрать перед релизом): столько быстрых тапов по монетам дают CHEAT_COINS монет */
@@ -90,8 +88,6 @@ export function drawShop(ctx: CanvasRenderingContext2D, g: Game, ui: UiRects, W:
   const st = g.shop;
   const t = g.time;
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  ctx.fillStyle = 'rgba(10,14,8,0.66)';
-  ctx.fillRect(0, 0, W, H);
 
   const cw = Math.min(384, W - 14);
   // сверху остаётся место под кнопку звука
@@ -185,11 +181,10 @@ function drawArsenal(ctx: CanvasRenderingContext2D, g: Game, ui: UiRects, x0: nu
   ctx.fill();
   // самое длинное оружие на старшей ступени дотягивается до TEXT_X — название начинается правее
   const TEXT_X = 196;
-  const tier = Math.floor(t / 1.5) % TIERS;
   if (owned || trial) {
     const h = createHero(g.level, st.sel, trimRank(lvl));
     h.gear = { ...sv.gear };
-    h.level = tier;
+    h.level = SHOWN_TIER;
     h.aimX = 1;
     h.aimY = -0.1;
     h.spin = t * 6;
@@ -205,23 +200,11 @@ function drawArsenal(ctx: CanvasRenderingContext2D, g: Game, ui: UiRects, x0: nu
     drawHero(ctx, h, bx - 8, by, 1.5, dpr, t);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.restore();
-    // ступени, которые оружие проходит на уровне
-    for (let i = 0; i < TIERS; i++) {
-      ctx.beginPath();
-      ctx.arc(bx - 18 + i * 12, top + bandH + 1, i === tier ? 4 : 2.6, 0, Math.PI * 2);
-      ctx.fillStyle = i === tier ? def.colors[i] : '#a9c48c';
-      ctx.fill();
-      if (i === tier) {
-        ctx.lineWidth = 1.6;
-        ctx.strokeStyle = COLORS.outline;
-        ctx.stroke();
-      }
-    }
   } else {
     // закрытое оружие — интрига: только силуэт и знак вопроса, вид и ступени откроются после покупки
     const sw = TEXT_X - 30;
     const cy = top + bandH / 2 + 4;
-    drawFlat(ctx, dpr, { x: px + 8, y: top + 6, w: sw + 8, h: bandH - 4 }, 1, (c, ox, oy) => drawWeaponIcon(c, st.sel, 0, px + 12 + sw / 2 - ox, cy - oy, sw, dpr, 0, 0), '#9fb48a');
+    drawFlat(ctx, dpr, { x: px + 8, y: top + 6, w: sw + 8, h: bandH - 4 }, 1, (c, ox, oy) => drawWeaponIcon(c, st.sel, SHOWN_TIER, px + 12 + sw / 2 - ox, cy - oy, sw, dpr, 0, 0), '#9fb48a');
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     const bob = Math.sin(t * 2.4) * 2;
     text(ctx, '?', px + 12 + sw / 2, cy + bob, 44, '#ffffff', { lw: 7, maxW: 60 });
@@ -231,8 +214,10 @@ function drawArsenal(ctx: CanvasRenderingContext2D, g: Game, ui: UiRects, x0: nu
   const tw = inner - TEXT_X - 10;
   const nameLines = stageTitle(ctx, RARITY_NAMES[def.rarity], RARITY_COLORS[def.rarity], def.name, tx, top, tw);
   if (owned || trial) {
-    text(ctx, tierName(def, tier), tx, top + 46 + nameLines.length * 18, 11.5, '#8a6a3b', { align: 'left', stroke: null, weight: 800, maxW: tw });
-    text(ctx, 'так растёт на уровне', tx, top + 60 + nameLines.length * 18, 10, '#9aa888', { align: 'left', stroke: null, weight: 700, maxW: tw });
+    // на бобре — оружие как есть: с чем он выйдет на уровень и с отделкой, до которой оно прокачано
+    const next = nextTrimLevel(lvl);
+    text(ctx, tierName(def, SHOWN_TIER), tx, top + 46 + nameLines.length * 18, 11.5, '#8a6a3b', { align: 'left', stroke: null, weight: 800, maxW: tw });
+    text(ctx, trial ? 'оружие недели, на пробу' : next ? `новая отделка — на ${next} уровне` : 'отделка полная', tx, top + 60 + nameLines.length * 18, 10, '#9aa888', { align: 'left', stroke: null, weight: 700, maxW: tw });
   } else text(ctx, 'вид откроется после покупки', tx, top + 46 + nameLines.length * 18, 10.5, '#9aa888', { align: 'left', stroke: null, weight: 700, maxW: tw });
 
   stageJoke(ctx, def.joke, def.how, px, inner, top + bandH, top + stageH);
@@ -336,10 +321,10 @@ function drawArsenal(ctx: CanvasRenderingContext2D, g: Game, ui: UiRects, x0: nu
     ctx.roundRect(r.x + 2, r.y + 2, r.w - 4, r.h - 4, 9);
     ctx.clip();
     const isz = Math.min(r.w, r.h * 1.25) - 8;
-    if (wl > 0 || trialWeapon(sv) === id) drawWeaponIcon(ctx, id, TILE_TIER, r.x + r.w / 2, r.y + r.h / 2 + 1, isz, dpr, t, trimRank(wl));
+    if (wl > 0 || trialWeapon(sv) === id) drawWeaponIcon(ctx, id, SHOWN_TIER, r.x + r.w / 2, r.y + r.h / 2 + 1, isz, dpr, t, trimRank(wl));
     else {
       // закрытое оружие — ровный силуэт (рисунок сведён в один слой и залит цветом)
-      drawFlat(ctx, dpr, { x: r.x + 2, y: r.y + 2, w: r.w - 4, h: r.h - 4 }, 1, (c, ox, oy) => drawWeaponIcon(c, id, TILE_TIER, r.x + r.w / 2 - ox, r.y + r.h / 2 + 1 - oy, isz, dpr, 0, 0), LOCKED_INK);
+      drawFlat(ctx, dpr, { x: r.x + 2, y: r.y + 2, w: r.w - 4, h: r.h - 4 }, 1, (c, ox, oy) => drawWeaponIcon(c, id, SHOWN_TIER, r.x + r.w / 2 - ox, r.y + r.h / 2 + 1 - oy, isz, dpr, 0, 0), LOCKED_INK);
     }
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.restore();

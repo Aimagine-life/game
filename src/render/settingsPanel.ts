@@ -29,8 +29,6 @@ export function drawGear(ctx: CanvasRenderingContext2D, cx: number, cy: number):
 /** Нарисовать панель и заполнить зоны нажатия (дорожки бегунков и «Готово»). */
 export function drawSettings(ctx: CanvasRenderingContext2D, ui: UiRects, W: number, H: number, dpr: number): void {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  ctx.fillStyle = 'rgba(10,14,8,0.66)';
-  ctx.fillRect(0, 0, W, H);
   const cw = Math.min(340, W - 28);
   const ch = 286;
   const x0 = W / 2 - cw / 2;

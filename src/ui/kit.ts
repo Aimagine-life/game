@@ -5,7 +5,10 @@ import { COLORS, FONT } from '../config';
 import { WEAPONS } from '../arsenal';
 import { GADGET_BY_ID } from '../content/gadgets';
 import type { Reward } from '../economy/wallet';
-import { PRESS_SINK, coin, isPressed, plate, text } from '../render/util';
+import { PRESS_SINK, amberIcon, coin, isPressed, plate, text } from '../render/util';
+import { bump, shown, walletTarget } from './fx';
+
+export { amberIcon };
 import { fmt } from '../util';
 
 export interface Rect {
@@ -32,6 +35,12 @@ interface Zone {
 }
 
 let zones: Zone[] = [];
+/** идёт отрисовка уходящего окна (src/ui/window.ts): оно только рисуется, зон не ставит и чужих не снимает */
+let muted = false;
+
+export function muteZones(on: boolean): void {
+  muted = on;
+}
 
 /** Начало кадра интерфейса: зоны прошлого кадра больше не действуют. */
 export function resetZones(): void {
@@ -40,11 +49,13 @@ export function resetZones(): void {
 
 /** Открылось окно поверх всего: то, что под ним, нажать нельзя. */
 export function blockZones(): void {
+  if (muted) return;
   zones = [];
 }
 
 /** Зарегистрировать зону нажатия. id нужен тестам и журналу; у зон одного кадра id разные. */
 export function zone(id: string, r: Rect, fn: () => void): void {
+  if (muted) return;
   zones.push({ id, r, fn });
 }
 
@@ -66,31 +77,6 @@ export function listZones(): { id: string; r: Rect }[] {
 }
 
 // ---------- значки ----------
-/** Янтарь — твёрдая валюта: гранёная оранжевая капля. */
-export function amberIcon(ctx: CanvasRenderingContext2D, x: number, y: number, r: number): void {
-  ctx.beginPath();
-  ctx.moveTo(x, y - r);
-  ctx.lineTo(x + r * 0.82, y - r * 0.18);
-  ctx.lineTo(x + r * 0.5, y + r * 0.86);
-  ctx.lineTo(x - r * 0.5, y + r * 0.86);
-  ctx.lineTo(x - r * 0.82, y - r * 0.18);
-  ctx.closePath();
-  ctx.fillStyle = '#ff9a2e';
-  ctx.fill();
-  ctx.lineWidth = Math.max(1.4, r * 0.2);
-  ctx.lineJoin = 'round';
-  ctx.strokeStyle = COLORS.outline;
-  ctx.stroke();
-  ctx.beginPath();
-  ctx.moveTo(x, y - r * 0.62);
-  ctx.lineTo(x + r * 0.42, y - r * 0.1);
-  ctx.lineTo(x, y + r * 0.3);
-  ctx.lineTo(x - r * 0.42, y - r * 0.1);
-  ctx.closePath();
-  ctx.fillStyle = '#ffd27a';
-  ctx.fill();
-}
-
 /** Значок «за рекламу»: экранчик с треугольником. */
 export function adIcon(ctx: CanvasRenderingContext2D, x: number, y: number, r: number): void {
   ctx.beginPath();
@@ -240,14 +226,13 @@ export interface Sheet {
 }
 
 /**
- * Окно панели: затемнение, карточка, заголовок и крестик. Высота h — желаемая, на низком экране ужимается.
+ * Окно панели: карточка, заголовок и крестик. Высота h — желаемая, на низком экране ужимается.
  * onClose — что сделать по крестику (и только по нему: тап мимо окна ничего не закрывает).
+ * Затемнение экрана, появление и уход — дело win() из src/ui/window.ts: окно рисуется внутри него.
  */
 export function sheet(f: Frame, title: string, h: number, onClose: (() => void) | null): Sheet {
   const { ctx, W, H } = f;
   ctx.setTransform(f.dpr, 0, 0, f.dpr, 0, 0);
-  ctx.fillStyle = 'rgba(10,14,8,0.68)';
-  ctx.fillRect(0, 0, W, H);
   const w = Math.min(384, W - 14);
   const hh = Math.min(H - 70, h);
   const x = W / 2 - w / 2;
@@ -280,13 +265,27 @@ export function sheet(f: Frame, title: string, h: number, onClose: (() => void) 
   return { x, y, w, h: hh, top: y + 54, bottom: y + hh - 14, px: x + 14, inner: w - 28 };
 }
 
-/** Плашка валюты: значок и число. Возвращает прямоугольник (если нужна зона нажатия). */
+/**
+ * Плашка валюты: значок и число. Возвращает прямоугольник (если нужна зона нажатия).
+ * Число — то, что уже «долетело» (src/ui/fx.ts), значок подпрыгивает на каждый прилёт.
+ * Янтарь — главная ценность: камень крупнее плашки и золотая кайма.
+ */
 export function currencyPlate(ctx: CanvasRenderingContext2D, kind: 'coins' | 'amber', n: number, right: number, y: number, w = 96): Rect {
   const r: Rect = { x: right - w, y, w, h: 30 };
-  plate(ctx, r.x, r.y, r.w, r.h, 15, 'rgba(30,22,14,0.88)');
-  if (kind === 'coins') coin(ctx, r.x + 15, r.y + 15, 9.5);
-  else amberIcon(ctx, r.x + 15, r.y + 15, 10);
-  text(ctx, fmt(n), r.x + 30, r.y + 16, 16, kind === 'coins' ? '#ffe14a' : '#ffb85a', { align: 'left', lw: 3.5, maxW: w - 38 });
+  const amber = kind === 'amber';
+  plate(ctx, r.x, r.y, r.w, r.h, 15, amber ? 'rgba(52,30,10,0.92)' : 'rgba(30,22,14,0.88)');
+  if (amber) {
+    ctx.beginPath();
+    ctx.roundRect(r.x + 1, r.y + 1, r.w - 2, r.h - 2, 14);
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = '#ffb84a';
+    ctx.stroke();
+  }
+  const k = bump(kind);
+  if (amber) amberIcon(ctx, r.x + 14, r.y + 15, 13.5 * k);
+  else coin(ctx, r.x + 15, r.y + 15, 9.5 * k);
+  if (!muted) walletTarget(kind, r.x + 15, r.y + 15);
+  text(ctx, fmt(shown(kind, n)), r.x + (amber ? 33 : 30), r.y + 16, amber ? 17 : 16, amber ? '#ffd27a' : '#ffe14a', { align: 'left', lw: 3.5, maxW: w - (amber ? 42 : 38) });
   return r;
 }
 

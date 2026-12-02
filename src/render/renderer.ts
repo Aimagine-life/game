@@ -14,6 +14,8 @@ import { drawSettings } from './settingsPanel';
 import { settings } from '../settings';
 import { resetZones } from '../ui/kit';
 import { drawPanels } from '../ui/panels';
+import { DIM, endWindows, win } from '../ui/window';
+import { drawFx } from '../ui/fx';
 import { SpriteBank, drawBill } from './sprites';
 import { drawAlly, drawCache, drawChest, drawHero, drawStump } from './characters';
 import { allyLocal, perkLocal, weaponLocal, weaponSpan } from './icons';
@@ -345,8 +347,15 @@ export class Renderer {
     if (__GAME__) resetZones();
     drawHud(ctx, g, input, this.ui, this.bank, dpr);
     // панели и служебные окна (реклама, покупка, «получено») — поверх всего, кроме настроек
-    if (__GAME__) drawPanels({ ctx, W, H, dpr, t: performance.now() / 1000 }, g);
-    if (settings.open) drawSettings(ctx, this.ui, W, H, dpr);
+    if (__GAME__) {
+      const sc = { ctx, W, H, dpr };
+      drawPanels({ ...sc, t: performance.now() / 1000 }, g);
+      // настройки открываются только в игре (в рекламном демо на их месте кнопка звука)
+      if (settings.open) win(sc, 'settings', DIM, (c) => drawSettings(c, this.ui, W, H, dpr));
+      // уходящие окна доигрывают, эффекты наград летят поверх всего
+      endWindows(sc);
+      drawFx(sc);
+    }
   }
 
   private drawBoss(g: Game, x: number, y: number, S: number, dpr: number, time: number): void {

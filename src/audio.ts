@@ -374,6 +374,16 @@ class Sfx {
     this.tone('triangle', 160, 70, 0.1, 0.08);
   }
 
+  /** Янтарь в награде: хрустальный перезвон вверх и долгий верхний тон. */
+  gem(): void {
+    if (!this.gate('gem', 300)) return;
+    [1318.5, 1568, 2093, 2637].forEach((f, i) => {
+      this.tone('sine', f, f, 0.22, 0.075, 0.1 + i * 0.075);
+      this.tone('triangle', f * 2, f * 2, 0.1, 0.02, 0.1 + i * 0.075);
+    });
+    this.tone('sine', 3136, 3136, 0.5, 0.05, 0.42);
+  }
+
   card(): void {
     if (!this.gate('card', 200)) return;
     [659.25, 880, 1174.66].forEach((f, i) => this.tone('sine', f, f, 0.14, 0.07, i * 0.05));

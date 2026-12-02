@@ -193,6 +193,56 @@ export function coin(ctx: CanvasRenderingContext2D, x: number, y: number, r: num
   ctx.fill();
 }
 
+/**
+ * Янтарь — твёрдая валюта: огранённый камень. Грани видны с радиуса около 6; мельче — силуэт и блик,
+ * иначе на мелком значке всё сливается (правило оформления 3).
+ */
+export function amberIcon(ctx: CanvasRenderingContext2D, x: number, y: number, r: number): void {
+  const P = (px: number, py: number): [number, number] => [x + px * r, y + py * r];
+  const top = P(0, -1);
+  const rs = P(0.82, -0.18);
+  const br = P(0.5, 0.86);
+  const bl = P(-0.5, 0.86);
+  const ls = P(-0.82, -0.18);
+  const tt = P(0, -0.6);
+  const tr = P(0.4, -0.1);
+  const tb = P(0, 0.34);
+  const tl = P(-0.4, -0.1);
+  const poly = (pts: [number, number][], fill: string): void => {
+    ctx.beginPath();
+    ctx.moveTo(pts[0][0], pts[0][1]);
+    for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]);
+    ctx.closePath();
+    ctx.fillStyle = fill;
+    ctx.fill();
+  };
+  const body: [number, number][] = [top, rs, br, bl, ls];
+  poly(body, '#ff9a2e');
+  if (r >= 6) {
+    poly([top, tt, tl, ls], '#ffb347');
+    poly([top, rs, tr, tt], '#ff9f2c');
+    poly([ls, tl, tb, bl], '#f58414');
+    poly([rs, br, tb, tr], '#e86c0a');
+    poly([bl, tb, br], '#d85e06');
+  }
+  poly([tt, tr, tb, tl], '#ffd27a');
+  if (r >= 6) poly([tt, P(0.2, -0.24), P(-0.2, -0.24)], '#fff1c4');
+  ctx.beginPath();
+  ctx.moveTo(body[0][0], body[0][1]);
+  for (let i = 1; i < body.length; i++) ctx.lineTo(body[i][0], body[i][1]);
+  ctx.closePath();
+  ctx.lineWidth = Math.max(1.4, r * 0.17);
+  ctx.lineJoin = 'round';
+  ctx.strokeStyle = COLORS.outline;
+  ctx.stroke();
+  if (r >= 6) {
+    ctx.fillStyle = 'rgba(255,255,255,0.85)';
+    ctx.beginPath();
+    ctx.ellipse(x - r * 0.34, y - r * 0.4, r * 0.13, r * 0.07, -0.9, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
 /** Плашка (скруглённый прямоугольник без обводки). */
 export function plate(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number, fill: string): void {
   ctx.beginPath();

@@ -12,7 +12,9 @@ import { eventReady } from '../economy/events';
 import { questsBadge } from '../economy/quests';
 import { logEvent } from '../log';
 import type { Game } from '../state';
+import { hold } from './fx';
 import { blockZones, type Frame } from './kit';
+import { DIM, win } from './window';
 import { drawDaily } from './panels/daily';
 import { drawEvent } from './panels/event';
 import { drawOverlays } from './panels/overlays';
@@ -53,20 +55,35 @@ export function currentPanel(): PanelId | null {
 
 // ---------- окно «Получено» ----------
 /** Очередь наград к показу: игрок видит, что именно получил, и забирает кнопкой. */
-export const rewardQueue: { title: string; reward: Reward }[] = [];
+export interface RewardItem {
+  /** номер окна: у каждой награды своё появление и свой уход */
+  id: number;
+  title: string;
+  reward: Reward;
+}
+export const rewardQueue: RewardItem[] = [];
+let seq = 0;
 
 /** Показать окно «Получено». Пустая награда не показывается. */
 export function showReward(title: string, reward: Reward | null): void {
   if (!reward || !rewardText(reward)) return;
-  rewardQueue.push({ title, reward });
+  rewardQueue.push({ id: ++seq, title, reward });
+  // награда уже в кошельке, но плашки покажут её, когда монеты и янтарь долетят из окна (src/ui/fx.ts)
+  hold('coins', reward.coins ?? 0);
+  hold('amber', reward.amber ?? 0);
   sfx.purchase();
 }
 
 /** Очередь коротких сообщений игроку (заголовок, текст, кнопка «Понятно»). */
-export const noticeQueue: { title: string; text: string }[] = [];
+export interface NoticeItem {
+  id: number;
+  title: string;
+  text: string;
+}
+export const noticeQueue: NoticeItem[] = [];
 
 export function showNotice(title: string, text: string): void {
-  noticeQueue.push({ title, text });
+  noticeQueue.push({ id: ++seq, title, text });
   sfx.card();
 }
 
@@ -78,8 +95,9 @@ export function uiBusy(): boolean {
 /** Нарисовать открытую панель и служебные окна поверх. Вызывается после остального интерфейса. */
 export function drawPanels(f: Frame, g: Game): void {
   if (open) {
+    const id = open;
     blockZones();
-    PANELS[open].draw(f, g);
+    win(f, `panel:${id}`, DIM, (ctx) => PANELS[id].draw({ ...f, ctx }, g));
   }
   drawOverlays(f, g);
 }

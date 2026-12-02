@@ -14,6 +14,7 @@ import { PLACEMENTS, adOffer, buyOut, requestAd } from '../economy/ads';
 import { grant } from '../economy/wallet';
 import { MAPBAR_H, drawMapBar, mapActions } from '../ui/mapbar';
 import { openPanel } from '../ui/panels';
+import { DIM, win } from '../ui/window';
 import type { VolumeKind } from '../settings';
 import type { Input } from '../input';
 import { sfx } from '../audio';
@@ -125,7 +126,7 @@ export function drawHud(ctx: CanvasRenderingContext2D, g: Game, input: Input, ui
   ui.settingsClose = null;
   if (__GAME__ && g.phase === 'menu') {
     drawMap(ctx, g, ui, W, H, dpr);
-    if (g.panel === 'shop') drawShop(ctx, g, ui, W, H, dpr);
+    if (g.panel === 'shop') win({ ctx, W, H, dpr }, 'shop', DIM, (c) => drawShop(c, g, ui, W, H, dpr));
   }
 
   // Счётчик денег (правый верх)

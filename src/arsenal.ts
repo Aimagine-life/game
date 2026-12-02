@@ -561,7 +561,22 @@ export function weaponUpCost(def: WeaponDef, lvl: number): number {
   return Math.round((90 * Math.pow(1.5, lvl - 1) * (1 + def.rarity * 0.35)) / 10) * 10;
 }
 
+/**
+ * Какой ступенью оружие рисуется вне боя (мастерская, плитки, награды): той, с которой бобёр выходит на уровень.
+ * Старшие ступени игрок видит только в бою, когда сам до них дошёл, — это интрига. Прокачку в мастерской
+ * показывает отделка (trimRank), а не ступень.
+ */
+export const SHOWN_TIER = 0;
+
+/** Уровни оружия, на которых появляется отделка. */
+const TRIM_LEVELS = [3, 6, WEAPON_MAX_LEVEL] as const;
+
+/** На каком уровне оружие получит следующую отделку; null — вся отделка уже есть. */
+export function nextTrimLevel(lvl: number): number | null {
+  return TRIM_LEVELS.find((l) => l > lvl) ?? null;
+}
+
 /** Отделка оружия по уровню: 0 — нет, 1 — бронзовый брелок (с 3-го), 2 — золотой брелок и бант (с 6-го), 3 — ещё и сияние (10-й). */
 export function trimRank(lvl: number): 0 | 1 | 2 | 3 {
-  return lvl >= WEAPON_MAX_LEVEL ? 3 : lvl >= 6 ? 2 : lvl >= 3 ? 1 : 0;
+  return TRIM_LEVELS.filter((l) => lvl >= l).length as 0 | 1 | 2 | 3;
 }

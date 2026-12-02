@@ -460,6 +460,30 @@ console.log('Примочки и оружие недели');
   await page.close();
 }
 
+// ---------- 6б. Окно «Получено»: награда долетает до плашки ----------
+console.log('Окно награды');
+{
+  const page = await fresh();
+  const r0 = await page.evaluate(() => {
+    const G = window.__game;
+    const s = G.g.save;
+    const before = { amber: s.amber, coins: s.coins };
+    G.reward({ amber: 25, coins: 300 }, 'Проверка');
+    return { before, real: { amber: s.amber, coins: s.coins }, shown: { amber: G.fx.shown('amber', s.amber), coins: G.fx.shown('coins', s.coins) } };
+  });
+  check('награда уже в кошельке, но плашки показывают прежнее число, пока окно открыто', r0.real.amber === r0.before.amber + 25 && r0.real.coins === r0.before.coins + 300 && r0.shown.amber === r0.before.amber && r0.shown.coins === r0.before.coins, JSON.stringify(r0));
+  await page.waitForTimeout(500);
+  const okTap = await tapZone(page, 'reward.ok');
+  await page.waitForTimeout(1800);
+  const r1 = await page.evaluate(() => {
+    const G = window.__game;
+    const s = G.g.save;
+    return { amber: s.amber, shownAmber: G.fx.shown('amber', s.amber), coins: s.coins, shownCoins: G.fx.shown('coins', s.coins), busy: G.zones().some((z) => z.id === 'reward.ok') };
+  });
+  check('после «Забрать» награда долетает: плашки показывают настоящее число, окно закрыто', okTap && !r1.busy && r1.shownAmber === r1.amber && r1.shownCoins === r1.coins, JSON.stringify(r1));
+  await page.close();
+}
+
 // ---------- 7. Кошелёк и сохранение ----------
 console.log('Кошелёк и сохранение');
 {
