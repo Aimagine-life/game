@@ -63,6 +63,9 @@ dependencies {
     implementation "androidx.core:core-splashscreen:$coreSplashScreenVersion"
     implementation project(':capacitor-android')
     implementation 'com.yandex.android:mobileads:8.7.0'
+    // VK Реклама через медиацию Яндекса (In-App Bidding). Версия адаптера привязана к версии mobileads:
+    // 5.51.2.x требует mobileads [8.7.0, 8.8.0) и сам тянет mytarget-sdk. Обновляя mobileads, обновить и адаптер.
+    implementation 'com.yandex.ads.mediation:mobileads-mytarget:5.51.2.3'
     testImplementation "junit:junit:$junitVersion"
     androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
     androidTestImplementation "androidx.test.espresso:espresso-core:$androidxEspressoCoreVersion"
