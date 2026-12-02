@@ -5,7 +5,7 @@
 import { COLORS, FONT } from '../config';
 import type { Game } from '../state';
 import { RARITY_COLORS, RARITY_NAMES, GRADE_FROM, GRADE_NAMES, LOOK_NEW, WEAPONS, WEAPON_IDS, WEAPON_MAX_LEVEL, tierName, toNextGrade, trimRank, weaponLook, weaponStats, weaponUpCost, type WeaponDef, type WeaponId } from '../arsenal';
-import { LEVEL_DMG, LEVEL_HP, UPGRADES, buyUpgrade, canUnlock, canUnlockEarly, canUpgradeWeapon, earlyPrice, equipWeapon, unlockEarly, unlockWeapon, upgCost, upgradeWeapon, xpNeed, type UpgId, shopOffers, weaponOffer } from '../meta';
+import { LEVEL_DMG, LEVEL_HP, UPGRADES, assembleWeapon, buyUpgrade, canUnlock, canUnlockEarly, canUpgradeWeapon, earlyPrice, equipWeapon, unlockEarly, unlockWeapon, upgCost, upgradeWeapon, xpNeed, type UpgId, shopOffers, weaponOffer } from '../meta';
 import { createHero } from '../entities/hero';
 import { eventLeft, trialWeapon, weaponUsable } from '../economy/events';
 import { fmtLeft } from '../time';
@@ -21,12 +21,14 @@ import { drawGadgetIcon, gadgetIconSize } from './gadgets';
 import { drawPerkIcon, drawWeaponIcon } from './icons';
 import { coin, ctaPulse, mix, panelBody, plate, pressTint, solidTile, text, UI_LINE, UI_TEXT_LW } from './util';
 import { drawSilhouette, drawSolid, pedestal } from './solid';
+import { blueprintIcon } from './blueprint';
+import { BP_UNLOCK, bpHave, bpNeed, canAssemble } from '../economy/blueprints';
 import { rays, sparkle } from '../ui/fx';
 import type { Rect, UiRects } from './hud';
 
 export type ShopTab = 'arsenal' | 'beaver' | 'gear';
 const TAB_NAMES: Record<ShopTab, string> = { arsenal: 'Арсенал', beaver: 'Бобёр', gear: 'Примочки' };
-export type ShopAct = 'unlock' | 'early' | 'store' | 'upgrade' | 'equip';
+export type ShopAct = 'unlock' | 'early' | 'store' | 'upgrade' | 'equip' | 'assemble';
 
 /** Состояние открытой мастерской (живёт в Game.shop). */
 export interface ShopState {
@@ -270,9 +272,16 @@ function drawArsenal(ctx: CanvasRenderingContext2D, g: Game, ui: UiRects, x0: nu
     const note = trial ? `Оружие недели: дают подержать ещё ${fmtLeft(eventLeft(sv))}` : need ? `С ${def.needLevel} уровня бобра (сейчас ${sv.level}) или досрочно за янтарь` : 'Можно открыть — и сразу в бой';
     text(ctx, note, px, yb + 6, 11.5, trial ? '#7a3fb0' : need ? '#a05a3a' : '#2f6a32', { align: 'left', stroke: null, weight: 800, maxW: inner });
   }
-  // характеристики: у закрытого — какими будут сразу после покупки (это и зовёт его открыть)
-  statRow(ctx, px, yb + (owned ? 26 : 20), inner, def, Math.max(1, lvl), RARITY_COLORS[def.rarity]);
+  // характеристики: у закрытого — какими будут сразу после покупки (это и зовёт его открыть),
+  // у открытого — «было → станет» после следующего улучшения
+  statRow(ctx, px, yb + (owned ? 26 : 20), inner, def, Math.max(1, lvl), RARITY_COLORS[def.rarity], owned && lvl < WEAPON_MAX_LEVEL ? lvl + 1 : 0);
   yb += owned ? 56 : 50;
+  // чертежи: сколько есть из нужных на улучшение (у закрытого — на сборку)
+  const bpN = bpNeed(sv, st.sel);
+  if (bpN > 0) {
+    bpBar(ctx, dpr, px, yb - 4, inner, st.sel, bpHave(sv, st.sel), bpN, owned ? 'на улучшение' : 'соберёшь бесплатно', t);
+    yb += 26;
+  }
   const bh = 50;
   const pulse = ctaPulse(t);
   if (owned) {
@@ -302,7 +311,11 @@ function drawArsenal(ctx: CanvasRenderingContext2D, g: Game, ui: UiRects, x0: nu
         ui.shopActs.push({ r: r2, act: 'equip' });
       }
     }
-    if (sv.level < def.needLevel) {
+    if (canAssemble(sv, st.sel)) {
+      // чертежей хватает — оружие собирается бесплатно, даже если бобёр до него не дорос
+      actBtn(ctx, r, 'Собрать', { note: `из ${BP_UNLOCK} чертежей` }, 'go', pulse);
+      ui.shopActs.push({ r, act: 'assemble' });
+    } else if (sv.level < def.needLevel) {
       // бобёр не дорос: за монеты рано, но можно досрочно за янтарь
       const can = canUnlockEarly(sv, st.sel);
       actBtn(ctx, r, trial ? 'Досрочно' : 'Открыть досрочно', earlyPrice(st.sel), can ? 'amber' : 'poor', can ? pulse : 1);
@@ -383,27 +396,79 @@ const STAT_MAX = (() => {
 })();
 
 /** Характеристики оружия тремя шкалами: сила, темп, дальность. Особый эффект описан строкой «что делает». */
-function statRow(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, def: WeaponDef, lvl: number, color: string): void {
+function statRow(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, def: WeaponDef, lvl: number, color: string, next = 0): void {
   const st = weaponStats(def, lvl);
-  const cols: [string, string, number][] = [
-    ['Сила', `${st.power}%`, st.power / STAT_MAX.power],
-    ['Темп', `${st.rate.toFixed(1)}/с`, st.rate / STAT_MAX.rate],
-    ['Дальность', String(Math.round(st.range)), st.range / STAT_MAX.range],
+  const nx = next ? weaponStats(def, next) : null;
+  const fmtRate = (r: number): string => `${r.toFixed(1)}/с`;
+  const cols: [string, string, string, number, number][] = [
+    ['Сила', `${st.power}%`, nx ? `${nx.power}%` : '', st.power / STAT_MAX.power, (nx?.power ?? 0) / STAT_MAX.power],
+    ['Темп', fmtRate(st.rate), nx ? fmtRate(nx.rate) : '', st.rate / STAT_MAX.rate, (nx?.rate ?? 0) / STAT_MAX.rate],
+    ['Дальность', String(Math.round(st.range)), nx ? String(Math.round(nx.range)) : '', st.range / STAT_MAX.range, (nx?.range ?? 0) / STAT_MAX.range],
   ];
   const cw = (w - 2 * 10) / 3;
-  cols.forEach(([label, val, k], i) => {
+  cols.forEach(([label, val, nval, k, nk], i) => {
     const cx = x + i * (cw + 10);
-    text(ctx, label, cx, y + 5, 10.5, '#8a7a62', { align: 'left', stroke: null, weight: 800, maxW: cw * 0.6 });
-    text(ctx, val, cx + cw, y + 5, 12, COLORS.outline, { align: 'right', stroke: null, maxW: cw * 0.45 });
+    // прибавка после улучшения: зелёное «→ станет» и светлый хвост на шкале
+    const up = !!nval && nval !== val;
+    text(ctx, label, cx, y + 5, 10.5, '#8a7a62', { align: 'left', stroke: null, weight: 800, maxW: cw * (up ? 0.36 : 0.6) });
+    text(ctx, up ? `${val}→${nval}` : val, cx + cw, y + 5, 12, up ? '#2f7a32' : COLORS.outline, { align: 'right', stroke: null, maxW: cw * (up ? 0.62 : 0.45) });
     ctx.beginPath();
     ctx.roundRect(cx, y + 13, cw, 7, 3.5);
     ctx.fillStyle = '#dccba6';
     ctx.fill();
+    if (up) {
+      ctx.beginPath();
+      ctx.roundRect(cx, y + 13, Math.max(7, cw * Math.min(1, nk)), 7, 3.5);
+      ctx.fillStyle = '#8fd47a';
+      ctx.fill();
+    }
     ctx.beginPath();
     ctx.roundRect(cx, y + 13, Math.max(7, cw * Math.min(1, k)), 7, 3.5);
     ctx.fillStyle = color;
     ctx.fill();
   });
+}
+
+/**
+ * Полоса чертежей: значок чертежа, шкала «есть из нужных» и что они дадут. Набралось — шкала зелёная и блестит.
+ */
+function bpBar(ctx: CanvasRenderingContext2D, dpr: number, x: number, y: number, w: number, id: WeaponId, have: number, need: number, goal: string, t: number): void {
+  const full = have >= need;
+  blueprintIcon(ctx, id, x + 13, y + 11, 18, dpr);
+  const bx = x + 32;
+  const bw = w - 32;
+  const bh = 18;
+  ctx.beginPath();
+  ctx.roundRect(bx, y + 2, bw, bh, bh / 2);
+  ctx.fillStyle = '#dccba6';
+  ctx.fill();
+  const k = Math.min(1, have / need);
+  if (k > 0) {
+    ctx.beginPath();
+    ctx.roundRect(bx, y + 2, Math.max(bh, bw * k), bh, bh / 2);
+    ctx.fillStyle = full ? '#58ad5a' : '#3f86d4';
+    ctx.fill();
+    if (full) {
+      // по полной шкале пробегает блик
+      ctx.save();
+      ctx.clip();
+      const sx = bx + ((t * 0.6) % 1.4) * bw * 1.2 - bw * 0.2;
+      const gl = ctx.createLinearGradient(sx - 30, 0, sx + 30, 0);
+      gl.addColorStop(0, 'rgba(255,255,255,0)');
+      gl.addColorStop(0.5, 'rgba(255,255,255,0.45)');
+      gl.addColorStop(1, 'rgba(255,255,255,0)');
+      ctx.fillStyle = gl;
+      ctx.fillRect(bx, y + 2, bw, bh);
+      ctx.restore();
+    }
+  }
+  ctx.lineWidth = UI_LINE;
+  ctx.strokeStyle = '#a8916a';
+  ctx.beginPath();
+  ctx.roundRect(bx, y + 2, bw, bh, bh / 2);
+  ctx.stroke();
+  const label = full ? `Чертежи ${have}/${need} — готово` : `Чертежи ${have}/${need} · ${goal}`;
+  text(ctx, label, bx + bw / 2, y + 11.5, 11, '#ffffff', { lw: UI_TEXT_LW, maxW: bw - 14 });
 }
 
 /** Цвета грейдов на шкале прокачки: от простого к высшему. */
@@ -771,6 +836,7 @@ export function shopTap(g: Game, ui: UiRects, x: number, y: number): boolean {
     else if (a.act === 'early') bought(unlockEarly(sv, st.sel));
     else if (a.act === 'store') openPanel('store');
     else if (a.act === 'upgrade') bought(upgradeWeapon(sv, st.sel));
+    else if (a.act === 'assemble') bought(assembleWeapon(sv, st.sel));
     else if (equipWeapon(sv, st.sel, weaponUsable(sv, st.sel))) sfx.card();
     return false;
   }

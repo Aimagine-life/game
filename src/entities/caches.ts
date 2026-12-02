@@ -38,7 +38,8 @@ function loot(g: Game, c: Cache): void {
   const first = !g.level.endless && !((s.chests[id] ?? 0) & bit);
   const amber = first ? L.amber : 0;
   if (first) s.chests[id] = (s.chests[id] ?? 0) | bit;
-  grant(s, amber ? { coins, amber } : { coins }, `loot:${id}`);
+  const got = grant(s, amber ? { coins, amber, bpAny: CFG.loot.bp } : { coins, bpAny: CFG.loot.bp }, `loot:${id}`);
+  g.loot.bp += Object.values(got.bp ?? {}).reduce((a, b) => a + (b ?? 0), 0);
   g.loot.coins += coins;
   g.loot.amber += amber;
   emit(s, 'cache');

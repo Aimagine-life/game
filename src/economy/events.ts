@@ -24,9 +24,9 @@ export interface EventDef {
 }
 
 const MILESTONES = (k: number, last: Reward): EventDef['milestones'] => [
-  { pts: 100 * k, reward: { coins: 200 } },
+  { pts: 100 * k, reward: { coins: 200, bpAny: 5 } },
   { pts: 300 * k, reward: { amber: 5 } },
-  { pts: 700 * k, reward: { coins: 600 } },
+  { pts: 700 * k, reward: { coins: 600, bpAny: 12 } },
   { pts: 1300 * k, reward: { amber: 15 } },
   { pts: 2200 * k, reward: last },
 ];

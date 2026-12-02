@@ -7,11 +7,11 @@ import { addRewards, grant, type Reward } from './wallet';
 /** Семь наград по кругу; седьмая — главная. */
 export const CALENDAR: Reward[] = [
   { coins: 100 },
-  { coins: 150 },
+  { coins: 150, bpAny: 6 },
   { amber: 5 },
-  { coins: 250 },
+  { coins: 250, bpAny: 8 },
   { coins: 350 },
-  { amber: 10 },
+  { amber: 10, bpAny: 12 },
   { coins: 600, amber: 25 },
 ];
 

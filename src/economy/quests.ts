@@ -18,16 +18,16 @@ export interface QuestDef {
 
 /** Набор заданий. Ни одно не требует смотреть рекламу или платить. */
 export const QUESTS: QuestDef[] = [
-  { id: 'trees_s', text: (n) => `Сруби ${fmt(n)} ${plural(n, 'дерево', 'дерева', 'деревьев')}`, event: 'tree', goal: 80, reward: { coins: 120 } },
+  { id: 'trees_s', text: (n) => `Сруби ${fmt(n)} ${plural(n, 'дерево', 'дерева', 'деревьев')}`, event: 'tree', goal: 80, reward: { coins: 120, bpAny: 4 } },
   { id: 'trees_l', text: (n) => `Сруби ${fmt(n)} ${plural(n, 'дерево', 'дерева', 'деревьев')}`, event: 'tree', goal: 200, reward: { coins: 250 } },
-  { id: 'wins_s', text: (n) => `Пройди ${fmt(n)} ${plural(n, 'уровень', 'уровня', 'уровней')}`, event: 'win', goal: 2, reward: { coins: 150 } },
+  { id: 'wins_s', text: (n) => `Пройди ${fmt(n)} ${plural(n, 'уровень', 'уровня', 'уровней')}`, event: 'win', goal: 2, reward: { coins: 150, bpAny: 4 } },
   { id: 'wins_l', text: (n) => `Пройди ${fmt(n)} ${plural(n, 'уровень', 'уровня', 'уровней')}`, event: 'win', goal: 4, reward: { coins: 300 } },
-  { id: 'bills', text: (n) => `Собери ${fmt(n)} ${plural(n, 'купюру', 'купюры', 'купюр')}`, event: 'bills', goal: 20000, reward: { coins: 180 } },
+  { id: 'bills', text: (n) => `Собери ${fmt(n)} ${plural(n, 'купюру', 'купюры', 'купюр')}`, event: 'bills', goal: 20000, reward: { coins: 180, bpAny: 4 } },
   { id: 'stations', text: (n) => `Оплати ${fmt(n)} ${plural(n, 'станцию', 'станции', 'станций')}`, event: 'station', goal: 6, reward: { coins: 150 } },
-  { id: 'caches', text: (n) => `Открой ${fmt(n)} ${plural(n, 'клад', 'клада', 'кладов')}`, event: 'cache', goal: 3, reward: { coins: 200 } },
+  { id: 'caches', text: (n) => `Открой ${fmt(n)} ${plural(n, 'клад', 'клада', 'кладов')}`, event: 'cache', goal: 3, reward: { coins: 200, bpAny: 4 } },
   { id: 'stars', text: (n) => `Заработай ${fmt(n)} ${plural(n, 'звезду', 'звезды', 'звёзд')}`, event: 'stars', goal: 5, reward: { coins: 220 } },
   { id: 'perfect', text: () => 'Пройди уровень без единой царапины', event: 'perfect', goal: 1, reward: { amber: 3 } },
-  { id: 'zen', text: (n) => `Пройди ${fmt(n)} ${plural(n, 'метр', 'метра', 'метров')} в дзене`, event: 'zen', goal: 600, reward: { coins: 200 } },
+  { id: 'zen', text: (n) => `Пройди ${fmt(n)} ${plural(n, 'метр', 'метра', 'метров')} в дзене`, event: 'zen', goal: 600, reward: { coins: 200, bpAny: 4 } },
   { id: 'upgrade', text: () => 'Улучши любое оружие', event: 'weaponUp', goal: 1, reward: { coins: 150 } },
 ];
 

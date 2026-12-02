@@ -556,7 +556,7 @@ console.log('Клады');
 // ---------- 6г. Значок на вкладке «Арсенал» ведёт к плитке ----------
 console.log('Значки мастерской');
 {
-  const page = await fresh('?menu=1', { coins: 5000, amber: 0, level: 3, stars: { 'w1-1': 3 }, upg: { hp: 8, speed: 6, cash: 6 }, weapon: 'cone', wlv: { cone: 10, acorn: 2, bow: 3, resin: 1, saw: 1 } });
+  const page = await fresh('?menu=1', { coins: 5000, amber: 0, level: 3, stars: { 'w1-1': 3 }, upg: { hp: 8, speed: 6, cash: 6 }, weapon: 'cone', wlv: { cone: 10, acorn: 2, bow: 3, resin: 1, saw: 1 }, bp: { acorn: 30, bow: 30, resin: 30, saw: 30 } });
   const o = await page.evaluate(() => {
     const G = window.__game;
     const s = G.g.save;
@@ -575,6 +575,46 @@ console.log('Значки мастерской');
   await page.close();
 }
 
+console.log('Чертежи');
+{
+  const page = await fresh('?menu=1', { coins: 5000, level: 2, weapon: 'cone', wlv: { cone: 3, acorn: 1 } });
+  const o = await page.evaluate(() => {
+    const G = window.__game;
+    const s = G.g.save;
+    const { wallet: W, meta: M, blueprints: B } = G.eco;
+    // чертежи случайного оружия: достаются кому-то из арсенала и видны в выданном
+    const any = W.grant(s, { bpAny: 6 }, 'test');
+    const anyIds = Object.keys(any.bp ?? {});
+    const anyOk = anyIds.length === 1 && any.bp[anyIds[0]] === 6 && s.bp[anyIds[0]] >= 6;
+    // улучшение: монет хватает, чертежей нет — нельзя; дали — можно, чертежи списаны
+    s.bp = {};
+    const noBp = M.canUpgradeWeapon(s, 'cone');
+    const need = B.bpNeed(s, 'cone');
+    W.grant(s, { bp: { cone: need + 2 } }, 'test');
+    const up = M.upgradeWeapon(s, 'cone');
+    // сборка: закрытое оружие не по уровню, 10 чертежей — собирается, в лапах
+    W.grant(s, { bp: { eraser: 10 } }, 'test');
+    const offer = M.weaponOffer(s, 'eraser');
+    const asm = M.assembleWeapon(s, 'eraser');
+    const again = M.assembleWeapon(s, 'eraser');
+    // выбор чьи чертежи выпали детерминирован счётчиком бросков
+    const a = { ...s, bp: {}, bpRolls: 5 };
+    const b = { ...s, bp: {}, bpRolls: 5 };
+    const same = B.pickBlueprint(a) === B.pickBlueprint(b);
+    return { anyOk, noBp, up, cone: s.wlv.cone, coneBp: s.bp.cone, offer, asm, again, eraser: s.wlv.eraser, eraserBp: s.bp.eraser, weapon: s.weapon, same };
+  });
+  check('чертежи случайного оружия ложатся конкретному оружию и видны в выданном', o.anyOk, JSON.stringify(o));
+  check('без чертежей оружие не улучшить, даже при монетах', o.noBp === false);
+  check('улучшение списывает нужные чертежи', o.up && o.cone === 4 && o.coneBp === 2, JSON.stringify(o));
+  check('10 чертежей закрытого оружия: значок, сборка бесплатно, сразу в лапах, второй раз нельзя', o.offer && o.asm && !o.again && o.eraser === 1 && o.eraserBp === 0 && o.weapon === 'eraser', JSON.stringify(o));
+  check('чьи чертежи выпали — детерминировано', o.same);
+  await page.reload();
+  await page.waitForFunction(() => !!window.__game);
+  const kept = await page.evaluate(() => ({ bp: window.__game.g.save.bp, rolls: window.__game.g.save.bpRolls }));
+  check('чертежи и счётчик бросков переживают перезапуск', kept.bp.cone === 2 && kept.rolls >= 1, JSON.stringify(kept));
+  await page.close();
+}
+
 // ---------- 7. Кошелёк и сохранение ----------
 console.log('Кошелёк и сохранение');
 {
@@ -590,7 +630,7 @@ console.log('Кошелёк и сохранение');
     return { got, dup, poor, paid, coins: s.coins, amber: s.amber };
   });
   check('выдача: валюты, оружие, примочки; несуществующее отбрасывается', w.got.coins === 500 && w.got.amber === 20 && w.got.weapon === 'acorn' && w.got.gadgets.length === 1);
-  check('повторное оружие и примочка превращаются в монеты', !w.dup.weapon && !w.dup.gadgets && w.dup.coins > 0, `компенсация ${w.dup.coins}`);
+  check('повторное оружие превращается в его чертежи, повторная примочка — в монеты', !w.dup.weapon && !w.dup.gadgets && w.dup.coins > 0 && w.dup.bp?.acorn === 10, `компенсация ${w.dup.coins}, чертежи ${JSON.stringify(w.dup.bp)}`);
   check('трата: не хватает — ничего не списано; хватает — списано', !w.poor && w.paid && w.amber === 15);
   await page.reload();
   await page.waitForFunction(() => !!window.__game);

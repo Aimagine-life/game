@@ -2,13 +2,14 @@
 // Каждое перекрывает нажатия под собой (blockZones) и закрывается только своей кнопкой.
 // Появление и уход — через win() (src/ui/window.ts); отрисовка окна получает свои данные аргументом,
 // а не читает очередь: уходящее окно доигрывает, когда в очереди уже следующее.
-import { LOOK_NEW, WEAPONS } from '../../arsenal';
+import { LOOK_NEW, WEAPONS, type WeaponId } from '../../arsenal';
 import { sfx } from '../../audio';
 import { COLORS } from '../../config';
 import { GADGET_BY_ID } from '../../content/gadgets';
 import { MOCK_AD_SEC, adState, dismissAdFail, finishMockAd } from '../../economy/ads';
 import { PRODUCT_BY_ID, finishMockPurchase, priceOf, storeState, type Product } from '../../economy/store';
 import type { Reward } from '../../economy/wallet';
+import { blueprintIcon } from '../../render/blueprint';
 import { drawGadgetIcon } from '../../render/gadgets';
 import { drawWeaponIcon } from '../../render/icons';
 import { drawSolid } from '../../render/solid';
@@ -59,7 +60,7 @@ function drawNotice(f: Frame, item: NoticeItem): void {
 }
 
 // ---------- «Получено» ----------
-type PrizeKind = Currency | 'weapon' | 'gadget' | 'premium';
+type PrizeKind = Currency | 'weapon' | 'gadget' | 'premium' | 'bp';
 
 interface Prize {
   kind: PrizeKind;
@@ -75,6 +76,7 @@ function prizesOf(r: Reward): Prize[] {
   if (r.weapon) out.push({ kind: 'weapon', n: 0, id: r.weapon, label: WEAPONS[r.weapon].name });
   for (const id of r.gadgets ?? []) out.push({ kind: 'gadget', n: 0, id, label: GADGET_BY_ID[id]?.name ?? id });
   if (r.premium) out.push({ kind: 'premium', n: 0, id: '', label: 'Бобёр-премиум' });
+  for (const [id, n] of Object.entries(r.bp ?? {}) as [WeaponId, number][]) if (n > 0) out.push({ kind: 'bp', n, id, label: `чертежи: ${WEAPONS[id].short}` });
   if (r.coins) out.push({ kind: 'coins', n: r.coins, id: '', label: 'монеты' });
   return out;
 }
@@ -92,7 +94,10 @@ function prizeIcon(f: Frame, p: Prize, x: number, y: number, size: number, scale
   const o = { turn, scale, depth: Math.max(2.5, size * 0.09), shadow: false };
   if (p.kind === 'amber') drawSolid(ctx, dpr, 'amber', x, y, size * 1.1, size * 1.1, (c, w, h) => amberIcon(c, w / 2, h / 2, size / 2), t, o);
   else if (p.kind === 'coins') drawSolid(ctx, dpr, 'coin', x, y, size * 1.1, size * 1.1, (c, w, h) => coin(c, w / 2, h / 2, size * 0.46), t, o);
-  else if (p.kind === 'weapon') {
+  else if (p.kind === 'bp') {
+    const id = p.id as WeaponId;
+    drawSolid(ctx, dpr, `bpsheet:${id}`, x, y, size * 1.5, size * 1.2, (c, w, h) => blueprintIcon(c, id, w / 2, h / 2, size * 0.8, dpr), t, o);
+  } else if (p.kind === 'weapon') {
     const id = p.id as keyof typeof WEAPONS;
     drawSolid(ctx, dpr, `weapon:${id}:0`, x, y, size * 1.7, size * 1.1, (c, w, h) => drawWeaponIcon(c, id, LOOK_NEW, w / 2, h / 2, size * 1.5, dpr, 0), t, o);
   } else if (p.kind === 'gadget') {

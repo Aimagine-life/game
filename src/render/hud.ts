@@ -1,3 +1,4 @@
+import { WEAPONS, type WeaponId } from '../arsenal';
 import { CFG, COLORS, FONT } from '../config';
 import { hintTarget, revive, runMeters, type Game } from '../state';
 import { hasHp } from '../entities/hero';
@@ -6,7 +7,6 @@ import { drawAllyIcon, drawPerkIcon, drawWeaponIcon } from './icons';
 import { LEVELS } from '../levels';
 import { WORLDS, worldUnlocked, type WorldDef } from '../content/worlds';
 import { LEVEL_DMG, LEVEL_HP, shopHasOffer, unlocked, xpNeed, type UpgId } from '../meta';
-import type { WeaponId } from '../arsenal';
 import { drawShop, type ShopAct, type ShopTab } from './shop';
 import { drawGear } from './settingsPanel';
 import { actBtn, currencyPlate, redBadge, uiBtn, zone } from '../ui/kit';
@@ -437,6 +437,13 @@ function lootRow(g: Game): [string, string, boolean][] {
   return [['Клады', `${opened} из ${g.caches.length}`, false]];
 }
 
+/** Строка итога про чертежи за забег: сколько и чьи (уже в мастерской). */
+function bpRow(g: Game): [string, string, boolean][] {
+  const bp = Object.entries(g.result?.bp ?? {}) as [WeaponId, number][];
+  if (!bp.length) return [];
+  return [['Чертежи', bp.map(([id, n]) => `+${n} ${WEAPONS[id].short}`).join(', '), false]];
+}
+
 /** «#rrggbb» с прозрачностью — для заливок, цвет которых приходит из реестра. */
 function hexA(hex: string, a: number): string {
   const n = parseInt(hex.slice(1), 16);
@@ -582,6 +589,7 @@ function drawWinCard(ctx: CanvasRenderingContext2D, g: Game, ui: UiRects, dpr: n
         // купюры уровня превращаются в монеты: чем больше нарубил, тем больше получил
         ['Собрано купюр', `${fmt(g.earned)} → +${res?.bills ?? 0} монет`, false],
         ...lootRow(g),
+        ...bpRow(g),
       ]
     : [
         ['Заработано', fmt(g.earned), true],

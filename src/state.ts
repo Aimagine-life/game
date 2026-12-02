@@ -98,7 +98,7 @@ export interface Game {
   /** монеты за уровень уже удвоены (за рекламу) */
   doubled: boolean;
   /** что забег принёс из кладов (для карточки итога); в кошелёк это попадает сразу, при открытии */
-  loot: { coins: number; amber: number };
+  loot: { coins: number; amber: number; bp: number };
   shake: number;
   /** короткое напоминание над игрой (после окна-подсказки) */
   tip: { text: string; t: number } | null;
@@ -183,7 +183,7 @@ export function createGame(seed: number, W: number, H: number, base: LevelDef, o
     lostT: 0,
     revived: false,
     doubled: false,
-    loot: { coins: 0, amber: 0 },
+    loot: { coins: 0, amber: 0, bp: 0 },
     shake: 0,
     tip: null,
     info: null,
@@ -401,6 +401,11 @@ export function update(g: Game, dt: number): void {
   updateCamera(g, dt);
 }
 
+/** Чертежи за итог забега: n штук случайного оружия (чьи — решает pickBlueprint), сразу в сохранение. */
+function runBlueprints(g: Game, n: number): LevelResult['bp'] {
+  return n > 0 ? grant(g.save, { bpAny: n }, `level:${g.level.id}`).bp : undefined;
+}
+
 /** Пройденные метры бесконечного забега. */
 export function runMeters(g: Game): number {
   const E = g.level.endless;
@@ -432,7 +437,8 @@ export function finishLevel(g: Game, win: boolean): void {
     const xp = Math.max(0, Math.round(g.stats.trees * g.bonus.xpK) - g.xpGiven);
     g.levelUps.push(...addXp(s, xp));
     g.xpGiven += xp;
-    g.result = { win: true, stars: 0, coins: g.coinsGiven, bills: 0, best, xp: g.xpGiven, levelUps: g.levelUps.slice() };
+    const B = CFG.blueprints;
+    g.result = { win: true, stars: 0, coins: g.coinsGiven, bills: 0, best, xp: g.xpGiven, levelUps: g.levelUps.slice(), bp: runBlueprints(g, Math.min(B.zenMax, Math.floor(m / B.zenPer))) };
     emit(s, 'zen', m, id);
     writeSave(s);
     return;
@@ -451,7 +457,7 @@ export function finishLevel(g: Game, win: boolean): void {
     const xp = Math.max(0, Math.round((g.stats.trees + 25 * stars) * g.bonus.xpK) - g.xpGiven);
     g.levelUps.push(...addXp(s, xp));
     g.xpGiven += xp;
-    g.result = { win: true, stars, coins: coins + g.coinsGiven, bills, best, xp: g.xpGiven, levelUps: g.levelUps.slice() };
+    g.result = { win: true, stars, coins: coins + g.coinsGiven, bills, best, xp: g.xpGiven, levelUps: g.levelUps.slice(), bp: runBlueprints(g, CFG.blueprints.base + stars + (first ? CFG.blueprints.first : 0)) };
     emit(s, 'win', 1, id);
     emit(s, 'stars', stars, id);
     if (g.level.boss) emit(s, 'boss', 1, g.level.boss.name);
@@ -464,7 +470,7 @@ export function finishLevel(g: Game, win: boolean): void {
     const xp = Math.max(0, Math.round(g.stats.trees * g.bonus.xpK) - g.xpGiven);
     g.levelUps.push(...addXp(s, xp));
     g.xpGiven += xp;
-    g.result = { win: false, stars: 0, coins: g.coinsGiven, bills: 0, best: false, xp: g.xpGiven, levelUps: g.levelUps.slice() };
+    g.result = { win: false, stars: 0, coins: g.coinsGiven, bills: 0, best: false, xp: g.xpGiven, levelUps: g.levelUps.slice(), bp: runBlueprints(g, CFG.blueprints.lose) };
     emit(s, 'lose', 1, id);
   }
   writeSave(s);

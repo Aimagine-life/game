@@ -2,6 +2,8 @@
 // Сохраняется в этом браузере (localStorage); без хранилища игра работает, но не помнит прогресс.
 import type { LevelDef } from './levels';
 import { emit } from './bus';
+import { logEvent } from './log';
+import { BP_UNLOCK, bpHave, bpNeed, canAssemble } from './economy/blueprints';
 import { canPay, grant, pay } from './economy/wallet';
 import { GADGETS, GADGET_BY_ID, GADGET_SLOTS, gearFx, type GadgetSlot } from './content/gadgets';
 import { WEAPONS, WEAPON_IDS, WEAPON_MAX_LEVEL, WLV_DMG, WLV_RATE, weaponUpCost, type WeaponId } from './arsenal';
@@ -39,6 +41,9 @@ export interface Save {
   /** оружие в лапах и уровни оружия (0 — ещё не открыто, 1–10 — прокачка) */
   weapon: WeaponId;
   wlv: Record<WeaponId, number>;
+  /** чертежи оружия (src/economy/blueprints.ts) и счётчик бросков, по которому выбирается, чьи чертежи выпали */
+  bp: Partial<Record<WeaponId, number>>;
+  bpRolls: number;
   /** уже показанные окна-подсказки (враги, механики) */
   seen: string[];
   /** клады, которые уже отдали янтарь за первое открытие: id уровня → биты по номерам кладов уровня */
@@ -93,6 +98,8 @@ function empty(): Save {
     firstSeen: 0,
     sessions: 0,
     clockFixes: 0,
+    bp: {},
+    bpRolls: 0,
     chests: {},
     daily: { day: -1, count: 0 },
     quests: { day: -1, list: [], chest: false },
@@ -174,6 +181,8 @@ function loadMeta(s: Save, d: Partial<Save>): void {
   s.firstSeen = num(d.firstSeen) ?? 0;
   s.sessions = Math.floor(num(d.sessions) ?? 0);
   s.clockFixes = Math.floor(num(d.clockFixes) ?? 0);
+  s.bp = Object.fromEntries(Object.entries(numMap(d.bp)).filter(([id, n]) => (WEAPON_IDS as readonly string[]).includes(id) && n > 0).map(([id, n]) => [id, Math.floor(n)])) as Save['bp'];
+  s.bpRolls = Math.floor(num(d.bpRolls) ?? 0);
   s.chests = numMap(d.chests);
   // до chests был счётчик loot («сколько кладов уровня отдали янтарь»): считаем, что это были первые по порядку
   for (const [id, n] of Object.entries(numMap((d as { loot?: unknown }).loot))) if (s.chests[id] === undefined && n > 0) s.chests[id] = (1 << Math.min(8, Math.floor(n))) - 1;
@@ -256,12 +265,27 @@ export function unlockEarly(s: Save, id: WeaponId): boolean {
 
 export function canUpgradeWeapon(s: Save, id: WeaponId): boolean {
   const lvl = s.wlv[id];
-  return lvl > 0 && lvl < WEAPON_MAX_LEVEL && s.coins >= weaponUpCost(WEAPONS[id], lvl);
+  return lvl > 0 && lvl < WEAPON_MAX_LEVEL && s.coins >= weaponUpCost(WEAPONS[id], lvl) && bpHave(s, id) >= bpNeed(s, id);
+}
+
+/** Собрать закрытое оружие из чертежей (бесплатно, даже если бобёр до него не дорос) и взять в лапы. */
+export function assembleWeapon(s: Save, id: WeaponId): boolean {
+  if (!canAssemble(s, id)) return false;
+  s.bp[id] = bpHave(s, id) - BP_UNLOCK;
+  s.wlv[id] = 1;
+  s.weapon = id;
+  logEvent('assemble', { id });
+  emit(s, 'weaponUnlock', 1, id);
+  writeSave(s);
+  return true;
 }
 
 /** Поднять уровень оружия; true — куплено. */
 export function upgradeWeapon(s: Save, id: WeaponId): boolean {
-  if (!canUpgradeWeapon(s, id) || !pay(s, { coins: weaponUpCost(WEAPONS[id], s.wlv[id]) }, `weaponUp:${id}`)) return false;
+  if (!canUpgradeWeapon(s, id)) return false;
+  const need = bpNeed(s, id);
+  if (!pay(s, { coins: weaponUpCost(WEAPONS[id], s.wlv[id]) }, `weaponUp:${id}`)) return false;
+  s.bp[id] = bpHave(s, id) - need;
   s.wlv[id]++;
   emit(s, 'weaponUp', 1, id);
   writeSave(s);
@@ -294,7 +318,7 @@ export interface ShopOffers {
  * По этому условию ставится значок и на плитке оружия, и на вкладке «Арсенал», и на кнопке мастерской.
  */
 export function weaponOffer(s: Save, id: WeaponId): boolean {
-  return canUnlock(s, id) || (id === s.weapon && canUpgradeWeapon(s, id));
+  return canUnlock(s, id) || canAssemble(s, id) || (id === s.weapon && canUpgradeWeapon(s, id));
 }
 
 export function shopOffers(s: Save): ShopOffers {
@@ -395,6 +419,8 @@ export interface LevelResult {
   xp: number;
   /** новые уровни бобра за этот забег */
   levelUps: number[];
+  /** чертежи за итог забега: чьи и сколько */
+  bp?: Partial<Record<WeaponId, number>>;
 }
 
 /**

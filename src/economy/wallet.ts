@@ -6,7 +6,8 @@ import { GADGET_BY_ID } from '../content/gadgets';
 import { emit } from '../bus';
 import { logEvent } from '../log';
 import { addXp, writeSave, type Save } from '../meta';
-import { fmt } from '../util';
+import { fmt, plural } from '../util';
+import { BP_DUPLICATE, pickBlueprint } from './blueprints';
 
 /** Что можно выдать. Одна запись может содержать несколько полей. */
 export interface Reward {
@@ -19,6 +20,10 @@ export interface Reward {
   gadgets?: string[];
   /** включить «Бобёр-премиум» */
   premium?: boolean;
+  /** чертежи конкретного оружия */
+  bp?: Partial<Record<WeaponId, number>>;
+  /** столько чертежей случайного оружия (чьи — решает pickBlueprint при выдаче) */
+  bpAny?: number;
 }
 
 export interface Cost {
@@ -36,8 +41,14 @@ const DUP_GADGET_COINS = 300;
 export function grant(s: Save, r: Reward, source: string): Reward {
   const got: Reward = {};
   let coins = r.coins ?? 0;
+  const bp: Partial<Record<WeaponId, number>> = { ...(r.bp ?? {}) };
+  if (r.bpAny && r.bpAny > 0) {
+    const id = pickBlueprint(s);
+    bp[id] = (bp[id] ?? 0) + Math.round(r.bpAny);
+  }
   if (r.weapon) {
-    if (s.wlv[r.weapon] > 0) coins += Math.round(WEAPONS[r.weapon].price / 2);
+    // повторное оружие превращается в его чертежи
+    if (s.wlv[r.weapon] > 0) bp[r.weapon] = (bp[r.weapon] ?? 0) + BP_DUPLICATE;
     else {
       s.wlv[r.weapon] = 1;
       got.weapon = r.weapon;
@@ -64,6 +75,11 @@ export function grant(s: Save, r: Reward, source: string): Reward {
   if (r.xp) {
     addXp(s, Math.round(r.xp));
     got.xp = Math.round(r.xp);
+  }
+  for (const [id, n] of Object.entries(bp) as [WeaponId, number][]) {
+    if (!WEAPONS[id] || !(n > 0)) continue;
+    s.bp[id] = (s.bp[id] ?? 0) + Math.round(n);
+    (got.bp ??= {})[id] = Math.round(n);
   }
   if (r.premium && !s.premium) {
     s.premium = true;
@@ -97,6 +113,8 @@ export function addRewards(a: Reward, b: Reward): Reward {
     weapon: a.weapon ?? b.weapon,
     gadgets: [...(a.gadgets ?? []), ...(b.gadgets ?? [])].length ? [...(a.gadgets ?? []), ...(b.gadgets ?? [])] : undefined,
     premium: a.premium || b.premium || undefined,
+    bp: a.bp || b.bp ? { ...(a.bp ?? {}), ...Object.fromEntries(Object.entries(b.bp ?? {}).map(([k, v]) => [k, (v ?? 0) + (a.bp?.[k as WeaponId] ?? 0)])) } : undefined,
+    bpAny: (a.bpAny ?? 0) + (b.bpAny ?? 0) || undefined,
   };
 }
 
@@ -108,6 +126,8 @@ export function rewardText(r: Reward): string {
   if (r.weapon) parts.push(WEAPONS[r.weapon].name);
   for (const id of r.gadgets ?? []) parts.push(GADGET_BY_ID[id]?.name ?? id);
   if (r.premium) parts.push('Бобёр-премиум');
+  for (const [id, n] of Object.entries(r.bp ?? {}) as [WeaponId, number][]) if (n) parts.push(`${n} ${plural(n, 'чертёж', 'чертежа', 'чертежей')}: ${WEAPONS[id].name}`);
+  if (r.bpAny) parts.push(`${r.bpAny} ${plural(r.bpAny, 'чертёж', 'чертежа', 'чертежей')}`);
   if (r.xp) parts.push(`${fmt(r.xp)} опыта`);
   return parts.join(', ');
 }
