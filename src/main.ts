@@ -8,7 +8,7 @@ import { mapActions } from './ui/mapbar';
 import { choose } from './entities/perks';
 import { dropMine, MINE_KINDS } from './entities/mines';
 import { loadSave, unlocked } from './meta';
-import { shopTap } from './render/shop';
+import { shopTap, openShop } from './render/shop';
 import { tapZones } from './ui/kit';
 import { requestAd } from './economy/ads';
 import { uiBusy } from './ui/panels';
@@ -91,8 +91,7 @@ function goMap(): void {
 /** С карточки победы или поражения — в мастерскую (она открывается поверх карты мира). */
 function toWorkshop(): void {
   goMap();
-  g.panel = 'shop';
-  g.shop.sel = g.save.weapon;
+  openShop(g);
 }
 
 /** Нажатие экранной кнопки, которое сработает при отпускании пальца (так видно, что кнопка нажалась). */
@@ -197,8 +196,7 @@ function menuTap(x: number, y: number): void {
     return;
   }
   if (hit(ui.shopBtn, x, y)) {
-    g.panel = 'shop';
-    g.shop.sel = g.save.weapon;
+    openShop(g);
     sfx.card();
     return;
   }

@@ -5,7 +5,7 @@
 import { COLORS, FONT } from '../config';
 import type { Game } from '../state';
 import { RARITY_COLORS, RARITY_NAMES, LOOK_NEW, WEAPONS, WEAPON_IDS, WEAPON_MAX_LEVEL, WLV_RATE, nextLookLevel, tierName, trimRank, weaponLook, weaponPower, weaponUpCost, type WeaponId } from '../arsenal';
-import { LEVEL_DMG, LEVEL_HP, UPGRADES, buyUpgrade, canUnlock, canUnlockEarly, canUpgradeWeapon, earlyPrice, equipWeapon, unlockEarly, unlockWeapon, upgCost, upgradeWeapon, xpNeed, type UpgId } from '../meta';
+import { LEVEL_DMG, LEVEL_HP, UPGRADES, buyUpgrade, canUnlock, canUnlockEarly, canUpgradeWeapon, earlyPrice, equipWeapon, unlockEarly, unlockWeapon, upgCost, upgradeWeapon, xpNeed, type UpgId, shopOffers } from '../meta';
 import { createHero } from '../entities/hero';
 import { eventLeft, trialWeapon, weaponUsable } from '../economy/events';
 import { fmtLeft } from '../time';
@@ -85,6 +85,27 @@ function lock(ctx: CanvasRenderingContext2D, x: number, y: number, s: number): v
 }
 
 /** Нарисовать мастерскую поверх карты мира и заполнить зоны нажатия. */
+/**
+ * Открыть мастерскую. Если есть что купить, она открывается сразу на этом: игрок пришёл по красному значку
+ * и должен увидеть, о чём он. Порядок: новое оружие → оружие в лапах → прочее оружие → бобёр → примочки.
+ */
+export function openShop(g: Game): void {
+  const sv = g.save;
+  const st = g.shop;
+  const o = shopOffers(sv);
+  g.panel = 'shop';
+  st.sel = sv.weapon;
+  const fresh = o.arsenal.find((id) => sv.wlv[id] === 0);
+  if (fresh || o.arsenal.length) {
+    st.tab = 'arsenal';
+    st.sel = fresh ?? (o.arsenal.includes(sv.weapon) ? sv.weapon : o.arsenal[0]);
+  } else if (o.beaver.length) st.tab = 'beaver';
+  else if (o.gear.length) {
+    st.tab = 'gear';
+    st.gsel = o.gear[0];
+  }
+}
+
 export function drawShop(ctx: CanvasRenderingContext2D, g: Game, ui: UiRects, W: number, H: number, dpr: number): void {
   const sv = g.save;
   const st = g.shop;
@@ -110,6 +131,7 @@ export function drawShop(ctx: CanvasRenderingContext2D, g: Game, ui: UiRects, W:
   // вкладки
   const tabY = y0 + 54;
   const tabs = Object.keys(TAB_NAMES) as ShopTab[];
+  const offers = shopOffers(sv);
   const tabW = (cw - 24 - GAP * (tabs.length - 1)) / tabs.length;
   tabs.forEach((id, i) => {
     const r: Rect = { x: x0 + 12 + i * (tabW + GAP), y: tabY, w: tabW, h: 34 };
@@ -133,6 +155,8 @@ export function drawShop(ctx: CanvasRenderingContext2D, g: Game, ui: UiRects, W:
       ctx.fill();
     }
     text(ctx, TAB_NAMES[id], r.x + r.w / 2, r.y + r.h / 2 + 1, 16, on ? '#ffffff' : '#8a6a3b', on ? { lw: 4, maxW: r.w - 16 } : { stroke: null, maxW: r.w - 16 });
+    // на вкладке, где есть что купить, — тот же красный значок, что на кнопке мастерской
+    if (offers[id].length) badge(ctx, r.x + r.w - 7, r.y + 5, t);
     pressTint(ctx, r.x, r.y, r.w, r.h, 12);
     ui.shopTabs.push({ r, id });
   });
@@ -283,12 +307,12 @@ function drawArsenal(ctx: CanvasRenderingContext2D, g: Game, ui: UiRects, x0: nu
     if (lvl >= WEAPON_MAX_LEVEL) actBtn(ctx, r1, 'Максимум', null, 'off', 1);
     else {
       const can = canUpgradeWeapon(sv, st.sel);
-      actBtn(ctx, r1, next === lvl + 1 ? 'Новый облик' : 'Улучшить', { coins: weaponUpCost(def, lvl) }, can ? 'go' : 'poor', can && sv.weapon === st.sel ? pulse : 1);
+      actBtn(ctx, r1, next === lvl + 1 ? 'Новый облик' : 'Улучшить', { coins: weaponUpCost(def, lvl) }, can ? 'go' : 'poor', can ? pulse : 1);
       ui.shopActs.push({ r: r1, act: 'upgrade' });
     }
     if (sv.weapon === st.sel) actBtn(ctx, r2, 'В лапах', null, 'on', 1);
     else {
-      actBtn(ctx, r2, 'Взять', null, 'pick', pulse);
+      actBtn(ctx, r2, 'Взять', null, 'pick', lvl < WEAPON_MAX_LEVEL && canUpgradeWeapon(sv, st.sel) ? 1 : pulse);
       ui.shopActs.push({ r: r2, act: 'equip' });
     }
   } else {
@@ -392,6 +416,7 @@ function drawArsenal(ctx: CanvasRenderingContext2D, g: Game, ui: UiRects, x0: nu
       ctx.stroke();
       text(ctx, String(wl), r.x + r.w - 10, r.y + r.h - 9.5, 10.5, '#ffffff', { lw: 2.5, maxW: 13 });
       if (sv.weapon === id) checkMark(ctx, r.x + 10, r.y + 10);
+      if (canUpgradeWeapon(sv, id)) badge(ctx, r.x + r.w - 9, r.y + 9, t);
     } else {
       lock(ctx, r.x + r.w - 12, r.y + r.h - 11, 0.8);
       if (canUnlock(sv, id)) badge(ctx, r.x + r.w - 9, r.y + 9, t);
@@ -401,7 +426,7 @@ function drawArsenal(ctx: CanvasRenderingContext2D, g: Game, ui: UiRects, x0: nu
   });
 }
 
-/** Зелёный значок «можно купить». */
+/** Красный значок «здесь можно купить»: один и тот же на кнопке мастерской, вкладке и плитке. */
 function badge(ctx: CanvasRenderingContext2D, x: number, y: number, t: number): void {
   const k = 1 + Math.sin(t * 7) * 0.12;
   ctx.beginPath();
@@ -655,6 +680,7 @@ function gadgetTile(f: Frame, g: Game, d: GadgetDef, r: Rect, sel: boolean): voi
   ctx.restore();
   if (wearsGadget(sv, d.id)) checkMark(ctx, r.x + 10, r.y + 10);
   if (chip) priceChip(ctx, d.cost, r, canBuyGadget(sv, d.id));
+  if (canBuyGadget(sv, d.id)) badge(ctx, r.x + r.w - 9, r.y + 9, t);
   pressTint(ctx, r.x, r.y, r.w, r.h, 11);
   zone(`gear.tile.${d.id}`, r, () => {
     if (gearSel(g).id !== d.id) sfx.card();

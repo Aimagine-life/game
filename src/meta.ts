@@ -270,11 +270,30 @@ export function equipWeapon(s: Save, id: WeaponId, usable = s.wlv[id] > 0): bool
   return true;
 }
 
+/** Что в мастерской можно купить прямо сейчас, по вкладкам. */
+export interface ShopOffers {
+  arsenal: WeaponId[];
+  beaver: UpgId[];
+  gear: string[];
+}
+
+/**
+ * Что можно купить прямо сейчас. Один источник для всей цепочки подсказок: значок на кнопке мастерской →
+ * значок на вкладке → значок на плитке → зелёная кнопка покупки. Значок, по которому непонятно, куда идти,
+ * хуже, чем никакого.
+ */
+export function shopOffers(s: Save): ShopOffers {
+  return {
+    arsenal: WEAPON_IDS.filter((id) => canUnlock(s, id) || canUpgradeWeapon(s, id)),
+    beaver: UPGRADES.filter((u) => s.upg[u.id] < u.max && s.coins >= upgCost(u, s.upg[u.id])).map((u) => u.id),
+    gear: GADGETS.filter((d) => !s.gadgets[d.id] && canPay(s, d.cost)).map((d) => d.id),
+  };
+}
+
 /** Есть ли в мастерской что купить прямо сейчас (для значка на кнопке). */
 export function shopHasOffer(s: Save): boolean {
-  if (UPGRADES.some((u) => s.upg[u.id] < u.max && s.coins >= upgCost(u, s.upg[u.id]))) return true;
-  if (WEAPON_IDS.some((id) => canUnlock(s, id) || canUpgradeWeapon(s, id))) return true;
-  return GADGETS.some((d) => !!d.cost && !s.gadgets[d.id] && canPay(s, d.cost));
+  const o = shopOffers(s);
+  return o.arsenal.length + o.beaver.length + o.gear.length > 0;
 }
 
 /** Множители и прибавки от мастерской для забега. */

@@ -840,15 +840,16 @@ function drawMap(ctx: CanvasRenderingContext2D, g: Game, ui: UiRects, W: number,
   });
   ctx.stroke();
   ctx.restore();
-  // над последним уровнем — что дальше: следующий мир или «скоро»
+  // над последним уровнем — что дальше. Плашка нужна, только пока впереди закрыто: следующий мир ещё не открыт
+  // или его ещё нет. Открылся — плашки нет: в него ведут «Дальше» после босса и стрелка в шапке.
   {
     const y = Y(46);
-    if (y > L.viewTop - 60 && y < L.viewTop + L.viewH + 60) {
+    const next = WORLDS[wi + 1];
+    if (!(next && worldUnlocked(sv, next)) && y > L.viewTop - 60 && y < L.viewTop + L.viewH + 60) {
       const bw = Math.min(300, W - 40);
-      const next = WORLDS[wi + 1];
       plate(ctx, W / 2 - bw / 2, y - 34, bw, 68, 20, 'rgba(60,40,90,0.9)');
       text(ctx, next ? `Мир ${next.number} · ${next.name}` : 'Новый мир', W / 2, y - 9, 18, '#e9ddff', { lw: 4, maxW: bw - 24 });
-      text(ctx, !next ? 'скоро' : worldUnlocked(sv, next) ? 'открыт — жми стрелку вверху' : 'откроется после босса', W / 2, y + 15, 14, '#b9a6e6', { stroke: null, weight: 800, maxW: bw - 24 });
+      text(ctx, next ? 'откроется после босса' : 'скоро', W / 2, y + 15, 14, '#b9a6e6', { stroke: null, weight: 800, maxW: bw - 24 });
     }
   }
   // узлы
