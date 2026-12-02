@@ -91,8 +91,11 @@ export function setStoreProvider(p: StoreProvider): void {
  * для игроков заглушка выдала бы товар бесплатно. Пока биллинг магазина не подключён, лавки у игрока нет.
  */
 export function storeOpen(): boolean {
-  return __DEV_HOOK__ || provider !== mockStore;
+  return !storeFlags.closed && (__DEV_HOOK__ || provider !== mockStore);
 }
+
+/** Тесты и скриншоты: показать игру такой, какой её видит игрок без подключённого биллинга. */
+export const storeFlags = { closed: false };
 
 export function storeProviderName(): string {
   return provider.name;
