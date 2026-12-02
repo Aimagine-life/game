@@ -17,6 +17,7 @@ import { drawPanels } from '../ui/panels';
 import { DIM, endWindows, win } from '../ui/window';
 import { drawFx } from '../ui/fx';
 import { drawSplash } from './splash';
+import { drawClouds } from './clouds';
 import { SpriteBank, drawBill } from './sprites';
 import { drawAlly, drawCache, drawChest, drawHero, drawStump } from './characters';
 import { allyLocal, perkLocal, weaponLocal, weaponSpan } from './icons';
@@ -342,6 +343,8 @@ export class Renderer {
       // уходящие окна доигрывают, эффекты наград летят поверх всего
       endWindows(sc);
       drawFx(sc);
+      // переход между мирами — облака поверх всего, кроме экрана загрузки
+      drawClouds(ctx, W, H, dpr);
       // экран загрузки — поверх всего, пока игра прогревается
       drawSplash(ctx, g, this.bank, W, H, dpr);
     }

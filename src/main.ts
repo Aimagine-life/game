@@ -10,6 +10,7 @@ import { castWave, WAVE_KINDS } from './entities/waves';
 import { loadSave, unlocked } from './meta';
 import { shopTap, openShop } from './render/shop';
 import { startSplash } from './render/splash';
+import { cloudSwap } from './render/clouds';
 import { tapZones } from './ui/kit';
 import { requestAd, setAdProvider } from './economy/ads';
 import { yandexAds } from './economy/yandexAds';
@@ -167,7 +168,13 @@ function uiTap(x: number, y: number): void {
   }
   if (g.phase === 'intro') skipIntro(g);
   else if (g.phase === 'won') {
-    if (hit(ui.next, x, y) && level.next) restart(null, LEVELS[level.next]);
+    if (hit(ui.next, x, y) && level.next) {
+      const nx = LEVELS[level.next];
+      // в новый мир — через облака
+      const w = __GAME__ && nx.world !== level.world ? WORLDS.find((q) => q.id === nx.world) : undefined;
+      if (w) cloudSwap(() => restart(null, nx), `Мир ${w.number}`, w.name);
+      else restart(null, nx);
+    }
     else if (hit(ui.workshop, x, y)) toWorkshop();
     else if (hit(ui.replay, x, y)) restart();
   } else if (g.phase === 'lost') {
@@ -306,9 +313,12 @@ if (__GAME__) {
   mapActions.showWorld = (i) => {
     const world = WORLDS[i];
     if (!world) return;
-    level = frontLevel(g.save, world);
-    goMap();
-    sfx.card();
+    sfx.gust();
+    // мир меняется под облаками
+    cloudSwap(() => {
+      level = frontLevel(g.save, world);
+      goMap();
+    }, `Мир ${world.number}`, world.name);
   };
   // начало сессии: счётчик заходов, задания дня, событие недели
   startSession(g.save);
