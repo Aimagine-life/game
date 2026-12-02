@@ -169,7 +169,7 @@ function paint(ctx: CanvasRenderingContext2D, W: number, H: number, dpr: number,
     const k = pop < 1 ? 0.6 + 0.4 * (1 + 2.6 * Math.pow(pop - 1, 3) + 1.6 * Math.pow(pop - 1, 2)) : 1 + Math.sin(t * 2.2) * 0.015;
     // на планшете логотип крупнее, чем на телефоне: растёт и с высотой экрана
     const size = Math.min(W / 6.2, Math.max(52, H * 0.07));
-    const ly = Math.max(56, H * 0.1);
+    const ly = Math.max(56, H * 0.1) + size * 0.45;
     ctx.save();
     ctx.translate(cx, ly);
     ctx.scale(k, k);
@@ -178,11 +178,13 @@ function paint(ctx: CanvasRenderingContext2D, W: number, H: number, dpr: number,
     lg.addColorStop(0, '#fff3a0');
     lg.addColorStop(0.55, '#ffc93a');
     lg.addColorStop(1, '#ff8a1e');
-    text(ctx, 'ЛЕСОПРОРЫВ', 0, 0, size, lg, { lw: size * 0.26, maxW: W - 32 });
+    // название в две строки: так оно крупнее, чем одной длинной строкой
+    text(ctx, 'БЕРЕЖЁМ', 0, -size * 0.5, size, lg, { lw: size * 0.26, maxW: W - 32 });
+    text(ctx, 'ПРИРОДУ', 0, size * 0.5, size, lg, { lw: size * 0.26, maxW: W - 32 });
     ctx.restore();
-    // лента под логотипом
+    // лента под логотипом: сарказм названия раскрывается здесь
     const rw = Math.min(size * 4.4, W - 80);
-    const ry = ly + size * 0.85;
+    const ry = ly + size * 1.4;
     ctx.beginPath();
     const rh = Math.max(30, size * 0.5);
     ctx.roundRect(cx - rw / 2, ry - rh / 2, rw, rh, rh / 2);
