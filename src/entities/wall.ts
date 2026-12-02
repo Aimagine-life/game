@@ -39,7 +39,7 @@ export function updateWall(g: Game, dt: number): void {
   const B = g.level.boss;
   if (B) w.u = Math.min(w.u, B.u - B.arena - 170);
 
-  // Поглощает деревья, пни, купюры и тайники позади фронта.
+  // Поглощает деревья, пни, купюры и клады позади фронта.
   const trees = g.trees;
   for (let i = lowerBound(trees, w.u - 60); i < trees.length; i++) {
     const t = trees[i];

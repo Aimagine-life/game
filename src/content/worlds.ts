@@ -1,4 +1,4 @@
-// Реестр миров: биом, план из 15 уровней (угрозы, Поросль, тайники, боссы) и числа сложности.
+// Реестр миров: биом, план из 15 уровней (угрозы, Поросль, клады, боссы) и числа сложности.
 // Все уровни строит один построитель buildLevel; карта, тесты и движок берут миры только отсюда.
 // Новый мир — запись в WORLDS (и биом в src/content/biomes/, если он новый).
 import type { BossDef, LevelDef, WallDef, ZoneDef } from '../levels';
@@ -251,11 +251,11 @@ for (const s of SPECS) {
   WORLDS.push({ ...s, levels: s.plan.map((_, i) => `${s.id}-${i + 1}`), first: prev ? prev.first + prev.plan.length : 1 });
 }
 
-/** Собрать уровень n (1…15) мира из строки плана: раскладка зон, станций, тайников, цены. */
+/** Собрать уровень n (1…15) мира из строки плана: раскладка зон, станций, кладов, цены. */
 export function buildLevel(world: WorldDef, n: number, lengthK = 1): LevelDef {
   const row = world.plan[n - 1];
   const T = world.tune;
-  // lengthK растягивает или сжимает уровень целиком: зоны, станции, тайники и сундук стоят в долях длины
+  // lengthK растягивает или сжимает уровень целиком: зоны, станции, клады и сундук стоят в долях длины
   const L = Math.round(row.len * lengthK);
   const f = T.hp * (1 + T.hpStep * (n - 1)); // деревья понемногу крепчают к концу мира
   const hp = (a: number, b: number): [number, number] => [Math.round(a * f), Math.round(b * f)];

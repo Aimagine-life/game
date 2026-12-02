@@ -481,9 +481,12 @@ export function drawStump(ctx: CanvasRenderingContext2D, st: Stump, x: number, y
   BIOMES[st.variant].stump.draw(ctx, OUTLINE_PX / k, sw, -Math.abs(sw) * 1.5);
 }
 
-/** Тайник: ящик со светящимся «?». */
+/**
+ * Клад: пузатый горшок с золотом под тряпицей. Нарочно не сундук: сундук — цель уровня в конце тропы,
+ * и два похожих предмета игрок путал бы. Закрытый зовёт лучами и искрами; открытый пуст, тряпица рядом.
+ */
 export function drawCache(ctx: CanvasRenderingContext2D, c: Cache, x: number, y: number, S0: number, dpr: number, time: number): void {
-  // клад крупнее обычных предметов на тропе: это событие, его должно быть видно издалека
+  // клад крупнее обычных предметов на тропе: его должно быть видно издалека
   const S = S0 * 1.5;
   ctx.setTransform(dpr * S, 0, 0, dpr * S, dpr * x, dpr * y);
   ctx.lineJoin = 'round';
@@ -494,10 +497,10 @@ export function drawCache(ctx: CanvasRenderingContext2D, c: Cache, x: number, y:
   };
   pen();
   const since = c.opened ? c.t - c.openT : -1;
-  // закрытый клад зовёт: лучи за ним, искры вокруг, раз в пару секунд подпрыгивает
   if (!c.opened) {
+    // лучи за закрытым кладом
     ctx.save();
-    ctx.translate(0, -16);
+    ctx.translate(0, -18);
     ctx.rotate(time * 0.5);
     ctx.fillStyle = 'rgba(255,222,110,0.42)';
     ctx.beginPath();
@@ -513,100 +516,98 @@ export function drawCache(ctx: CanvasRenderingContext2D, c: Cache, x: number, y:
   } else if (since < 1.1) {
     // столб света в момент открытия
     const k = since / 1.1;
-    const w = 26 * (1 - k * 0.5);
-    const g = ctx.createLinearGradient(0, -20, 0, -150);
+    const w = 24 * (1 - k * 0.5);
+    const g = ctx.createLinearGradient(0, -28, 0, -160);
     g.addColorStop(0, `rgba(255,236,150,${0.85 * (1 - k)})`);
     g.addColorStop(1, 'rgba(255,236,150,0)');
     ctx.fillStyle = g;
     ctx.beginPath();
-    ctx.moveTo(-w / 2, -20);
-    ctx.lineTo(-w, -150);
-    ctx.lineTo(w, -150);
-    ctx.lineTo(w / 2, -20);
+    ctx.moveTo(-w / 2, -28);
+    ctx.lineTo(-w, -160);
+    ctx.lineTo(w, -160);
+    ctx.lineTo(w / 2, -28);
     ctx.closePath();
     ctx.fill();
   }
   ctx.fillStyle = 'rgba(20,40,10,0.26)';
-  groundEllipse(ctx, 0, 0, 21);
+  groundEllipse(ctx, 0, 0, 20);
   ctx.fill();
   const hop = c.opened ? 0 : Math.max(0, Math.sin(time * 3.1)) ** 6 * 5;
   ctx.translate(0, -hop);
-  // сундук: дощатый короб с золотыми полосами и замком
-  const body = (): void => rrect(ctx, -19, -22, 38, 22, 3);
-  body();
-  fs(ctx, '#b06c34');
-  ctx.strokeStyle = '#7a4520';
-  ctx.lineWidth = 1.3;
+  // пузо горшка
   ctx.beginPath();
-  for (const yy of [-15, -8]) {
-    ctx.moveTo(-17, yy);
-    ctx.lineTo(17, yy);
+  ctx.moveTo(-9, -27);
+  ctx.bezierCurveTo(-26, -22, -24, -1, -10, -1);
+  ctx.lineTo(10, -1);
+  ctx.bezierCurveTo(24, -1, 26, -22, 9, -27);
+  ctx.closePath();
+  fs(ctx, '#c8703c');
+  // узор по пузу и блик
+  ctx.lineWidth = 1.6;
+  ctx.strokeStyle = '#f0c060';
+  ctx.beginPath();
+  for (let i = -3; i <= 3; i++) {
+    ctx.moveTo(i * 5 - 2.5, -11);
+    ctx.lineTo(i * 5, -15);
+    ctx.lineTo(i * 5 + 2.5, -11);
   }
   ctx.stroke();
+  ctx.fillStyle = 'rgba(255,255,255,0.3)';
+  ell(ctx, -12, -17, 3.2, 6);
+  ctx.fill();
   pen();
-  for (const xx of [-13, 9]) {
-    rrect(ctx, xx, -22, 4.5, 22, 1);
-    fs(ctx, '#f4c430');
-  }
-  body();
-  ctx.stroke();
+  // горло и венчик
+  rrect(ctx, -10, -32, 20, 6, 2);
+  fs(ctx, '#a85a2c');
+  rrect(ctx, -12.5, -35, 25, 5, 2.2);
+  fs(ctx, '#d98a52');
   if (c.opened) {
-    // нутро: золото горкой, первые мгновения оно сияет
-    rrect(ctx, -17, -27, 34, 7, 2);
-    fs(ctx, '#3a2210');
-    ctx.fillStyle = '#ffd23f';
-    for (const [cx, cy, r] of [[-9, -25, 5], [0, -27, 6], [9, -25, 5], [-4, -23, 4], [5, -23, 4]]) {
-      ell(ctx, cx, cy, r, r * 0.62);
-      ctx.fill();
-      ctx.stroke();
-    }
+    // пустое нутро, тряпица валяется рядом
+    ell(ctx, 0, -33, 9.5, 2.6);
+    ctx.fillStyle = '#3a2210';
+    ctx.fill();
     if (since < 1.6) {
       ctx.globalAlpha *= 1 - since / 1.6;
-      ell(ctx, 0, -27, 20, 9);
+      ell(ctx, 0, -34, 15, 7);
       ctx.fillStyle = '#fff6c2';
       ctx.fill();
       ctx.globalAlpha /= 1 - since / 1.6;
     }
-    // крышка откинута назад
-    ctx.save();
-    ctx.translate(-19, -24);
-    ctx.rotate(-1.05 * Math.min(1, since / 0.18));
     ctx.beginPath();
-    ctx.roundRect(0, -11, 38, 11, [7, 7, 2, 2]);
-    fs(ctx, '#c98244');
-    for (const xx of [6, 28]) {
-      rrect(ctx, xx, -11, 4.5, 11, 1);
-      fs(ctx, '#f4c430');
-    }
-    ctx.restore();
+    ctx.moveTo(18, -3);
+    ctx.quadraticCurveTo(24, -10, 31, -4);
+    ctx.quadraticCurveTo(33, 0, 27, 1);
+    ctx.lineTo(19, 1);
+    ctx.closePath();
+    fs(ctx, '#e8dcc0');
     return;
   }
-  // крышка: выпуклая, с золотой кромкой
+  // тряпица на горле, перевязана верёвкой; из-под неё пробивается золото
   ctx.beginPath();
-  ctx.roundRect(-20, -34, 40, 13, [9, 9, 2, 2]);
-  fs(ctx, '#c98244');
-  for (const xx of [-13, 9]) {
-    rrect(ctx, xx, -34, 4.5, 13, 1);
-    fs(ctx, '#f4c430');
+  ctx.moveTo(-14, -32);
+  ctx.quadraticCurveTo(-13, -45, 0, -45);
+  ctx.quadraticCurveTo(13, -45, 14, -32);
+  ctx.quadraticCurveTo(7, -29, 0, -31);
+  ctx.quadraticCurveTo(-7, -29, -14, -32);
+  ctx.closePath();
+  fs(ctx, '#e8dcc0');
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = '#8a6a3b';
+  ctx.beginPath();
+  ctx.moveTo(-12.5, -34);
+  ctx.quadraticCurveTo(0, -31, 12.5, -34);
+  ctx.stroke();
+  pen();
+  for (const [cx, cy] of [[-17, -31], [17, -30]]) {
+    ell(ctx, cx, cy, 3.4, 2.4);
+    fs(ctx, '#ffd23f');
   }
-  rrect(ctx, -20, -23.5, 40, 4, 1.5);
-  fs(ctx, '#f4c430');
-  // замок
-  rrect(ctx, -4.5, -25, 9, 9, 2);
-  fs(ctx, '#ffe680');
-  ctx.beginPath();
-  ctx.arc(0, -21, 1.6, 0, Math.PI * 2);
-  ctx.fillStyle = OUT;
-  ctx.fill();
-  // блик на крышке и искры вокруг
-  ctx.fillStyle = 'rgba(255,255,255,0.45)';
-  rrect(ctx, -16, -32, 12, 3, 1.5);
-  ctx.fill();
+  // искры вокруг
   ctx.fillStyle = '#fff6c2';
   for (let i = 0; i < 4; i++) {
     const tw = Math.max(0, Math.sin(time * 3.4 + i * 1.9));
-    const sx = [-26, 24, -14, 20][i];
-    const sy = [-36, -40, -52, -14][i];
+    const sx = [-27, 25, -15, 21][i];
+    const sy = [-38, -42, -54, -14][i];
     const r = 5 * tw;
     if (r < 0.6) continue;
     ctx.beginPath();

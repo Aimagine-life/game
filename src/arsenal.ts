@@ -574,6 +574,19 @@ export function weaponLook(lvl: number): 0 | 1 | 2 | 3 {
   return LOOK_LEVELS.filter((l) => lvl >= l).length as 0 | 1 | 2 | 3;
 }
 
+/**
+ * Грейд оружия — тот же облик, названный для игрока: I, II, III, IV. С какого уровня начинается каждый грейд.
+ * Шкала прокачки в мастерской разбита на грейды, чтобы было видно, сколько улучшений осталось до нового облика.
+ */
+export const GRADE_FROM = [1, ...LOOK_LEVELS] as const;
+export const GRADE_NAMES = ['I', 'II', 'III', 'IV'] as const;
+
+/** Сколько улучшений осталось до следующего грейда (нового облика); 0 — грейд высший. */
+export function toNextGrade(lvl: number): number {
+  const next = LOOK_LEVELS.find((l) => l > lvl);
+  return next ? next - lvl : 0;
+}
+
 /** Облик только что открытого оружия (призы, оружие недели). */
 export const LOOK_NEW = 0;
 

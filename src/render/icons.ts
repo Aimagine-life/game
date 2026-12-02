@@ -1,4 +1,5 @@
 // Иллюстрации для плиток выбора и площадок: оружие, енот-напарник, перки.
+import { WAVES } from '../entities/waves';
 import { COLORS, OUTLINE_PX } from '../config';
 import type { Ally } from '../entities/allies';
 import type { PerkId } from '../entities/perks';
@@ -376,11 +377,13 @@ export function perkLocal(ctx: CanvasRenderingContext2D, id: PerkId, pxPerUnit: 
       }
       break;
     }
-    case 'waveBlast':
+    case 'waveFire':
     case 'waveFrost':
-    case 'waveShock':
-    case 'waveVoid': {
-      const col = { waveBlast: '#ff7a3d', waveFrost: '#7ad8ff', waveShock: '#ffe14a', waveVoid: '#c77dff' }[id];
+    case 'waveSpikes':
+    case 'waveWind':
+    case 'waveRocks':
+    case 'waveMeteor': {
+      const col = WAVES[id].color;
       // три дуги фронта, уходящие вправо: чем дальше, тем крупнее
       for (let i = 0; i < 3; i++) {
         const x = -14 + i * 11 + Math.sin(time * 6 + i) * 1.2;
@@ -396,10 +399,10 @@ export function perkLocal(ctx: CanvasRenderingContext2D, id: PerkId, pxPerUnit: 
       }
       ctx.lineWidth = lw;
       ctx.strokeStyle = OUT;
-      // знак волны слева: пламя, снежинка, молния или тёмная сфера
+      // знак волны слева: по нему её и отличают
       ctx.save();
       ctx.translate(-13, 3);
-      if (id === 'waveBlast') {
+      if (id === 'waveFire') {
         ctx.beginPath();
         ctx.moveTo(-6, 8);
         ctx.quadraticCurveTo(-8, -3, 0, -11);
@@ -414,43 +417,57 @@ export function perkLocal(ctx: CanvasRenderingContext2D, id: PerkId, pxPerUnit: 
         ctx.fillStyle = '#ffe14a';
         ctx.fill();
       } else if (id === 'waveFrost') {
-        ctx.lineWidth = lw * 1.6;
-        ctx.strokeStyle = OUT;
-        for (let i = 0; i < 3; i++) {
-          const a2 = (i * Math.PI) / 3;
-          ctx.beginPath();
-          ctx.moveTo(Math.cos(a2) * -9, Math.sin(a2) * -9);
-          ctx.lineTo(Math.cos(a2) * 9, Math.sin(a2) * 9);
-          ctx.stroke();
+        for (const [w2, c2] of [[lw * 1.6, OUT], [lw * 0.8, '#e8fbff']] as [number, string][]) {
+          ctx.lineWidth = w2;
+          ctx.strokeStyle = c2;
+          for (let i = 0; i < 3; i++) {
+            const a2 = (i * Math.PI) / 3;
+            ctx.beginPath();
+            ctx.moveTo(Math.cos(a2) * -9, Math.sin(a2) * -9);
+            ctx.lineTo(Math.cos(a2) * 9, Math.sin(a2) * 9);
+            ctx.stroke();
+          }
         }
-        ctx.lineWidth = lw * 0.8;
-        ctx.strokeStyle = '#e8fbff';
-        for (let i = 0; i < 3; i++) {
-          const a2 = (i * Math.PI) / 3;
+      } else if (id === 'waveSpikes') {
+        for (const [dx, hh] of [[-6, 12], [0, 18], [6, 11]]) {
           ctx.beginPath();
-          ctx.moveTo(Math.cos(a2) * -8, Math.sin(a2) * -8);
-          ctx.lineTo(Math.cos(a2) * 8, Math.sin(a2) * 8);
-          ctx.stroke();
+          ctx.moveTo(dx - 4, 9);
+          ctx.lineTo(dx, 9 - hh);
+          ctx.lineTo(dx + 4, 9);
+          ctx.closePath();
+          fs(ctx, '#d9b77a');
         }
-      } else if (id === 'waveShock') {
+      } else if (id === 'waveWind') {
+        for (const [w2, c2] of [[lw * 2.2, OUT], [lw * 1.1, '#eafff4']] as [number, string][]) {
+          ctx.lineWidth = w2;
+          ctx.strokeStyle = c2;
+          for (const yy of [-6, 1, 8]) {
+            ctx.beginPath();
+            ctx.moveTo(-9, yy);
+            ctx.quadraticCurveTo(0, yy - 6, 7, yy);
+            ctx.stroke();
+          }
+        }
+      } else if (id === 'waveRocks') {
         ctx.beginPath();
-        ctx.moveTo(2, -11);
-        ctx.lineTo(-6, 1);
-        ctx.lineTo(-1, 1);
-        ctx.lineTo(-3, 11);
-        ctx.lineTo(6, -2);
-        ctx.lineTo(1, -2);
+        for (let i = 0; i < 7; i++) {
+          const a2 = (i * Math.PI * 2) / 7;
+          const rr = i % 2 ? 8 : 10;
+          ctx.lineTo(Math.cos(a2) * rr, Math.sin(a2) * rr);
+        }
         ctx.closePath();
-        fs(ctx, col);
+        fs(ctx, '#a9a39a');
       } else {
         ctx.beginPath();
-        ctx.arc(0, 0, 8, 0, Math.PI * 2);
-        fs(ctx, '#1a0a2a');
+        ctx.moveTo(-9, -12);
+        ctx.lineTo(3, 2);
+        ctx.lineTo(-2, 5);
+        ctx.closePath();
+        ctx.fillStyle = '#ffb347';
+        ctx.fill();
         ctx.beginPath();
-        ctx.arc(0, 0, 8, 0, Math.PI * 2);
-        ctx.lineWidth = lw * 0.9;
-        ctx.strokeStyle = col;
-        ctx.stroke();
+        ctx.arc(2, 4, 6, 0, Math.PI * 2);
+        fs(ctx, '#7a2a3a');
       }
       ctx.restore();
       break;

@@ -88,8 +88,8 @@ console.log('Ввод на уровне');
   // кнопка волны: не готова — ничего; готова — фронт уходит вперёд от бобра и бьёт тех, кто впереди
   await page.evaluate(() => {
     const g = window.__game.g;
-    g.perks.waveBlast = 1;
-    g.waveCharge.waveBlast = 0.2;
+    g.perks.waveFire = 1;
+    g.waveCharge.waveFire = 0.2;
   });
   await page.waitForFunction(() => window.__game.ui().waves.length === 1, null, { timeout: 3000 });
   await tap(page, () => window.__game.ui().waves[0].r);
@@ -97,7 +97,7 @@ console.log('Ввод на уровне');
   const before = await page.evaluate(() => {
     const G = window.__game;
     G.pause(true);
-    G.g.waveCharge.waveBlast = 1.5;
+    G.g.waveCharge.waveFire = 1.5;
     const h = G.g.hero;
     const ahead = G.g.trees.filter((t) => t.state === 0 && t.u > h.u && t.u < h.u + 300);
     return { n: ahead.length, hp: ahead.reduce((a, t) => a + t.hp, 0), behind: G.g.trees.filter((t) => t.state === 0 && t.u < h.u - 60).reduce((a, t) => a + t.hp, 0) };
@@ -107,7 +107,7 @@ console.log('Ввод на уровне');
     const G = window.__game;
     const g = G.g;
     const w = g.waves[0];
-    const cast = { n: g.waves.length, ch: g.waveCharge.waveBlast, d: w ? w.u - g.hero.u : 999, joy: G.input.active };
+    const cast = { n: g.waves.length, ch: g.waveCharge.waveFire, d: w ? w.u - g.hero.u : 999, joy: G.input.active };
     const h = g.hero;
     const u0 = h.u;
     G.advance(0.6);
@@ -120,7 +120,7 @@ console.log('Ввод на уровне');
   check('волна бьёт тех, кто впереди, и не трогает тех, кто позади', before.n > 0 && m1.hp < before.hp && m1.behind === before.behind, `впереди ${before.hp} → ${m1.hp}, позади ${before.behind} → ${m1.behind}`);
   await page.evaluate(() => {
     const G = window.__game;
-    G.g.perks.waveBlast = 0;
+    G.g.perks.waveFire = 0;
     G.g.waves.length = 0;
     G.give(600);
     const p = G.g.stations[0].pads[0];
@@ -476,7 +476,7 @@ console.log('Скриншоты');
     G.skipIntro();
     G.g.save.seen = ['shooter', 'slammer', 'spawner', 'boomer', 'wall', 'cache', 'waves'];
     G.g.perks.waveFrost = 2;
-    G.g.perks.waveBlast = 1;
+    G.g.perks.waveFire = 1;
     window.__pb = undefined;
   });
   for (let i = 0; i < 300; i++) {

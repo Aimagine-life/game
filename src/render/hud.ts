@@ -83,7 +83,8 @@ export function drawHud(ctx: CanvasRenderingContext2D, g: Game, input: Input, ui
     const hurt = Math.min(1, h.hurtT / 0.35);
     const near = g.level.wall && g.wall.active && !h.dead ? Math.max(0, 1 - (h.u - g.wall.u) / 220) : 0;
     if (hurt > 0) vignette(ctx, W, H, `rgba(255,40,30,${0.5 * hurt})`);
-    if (near > 0) vignette(ctx, W, H, `rgba(120,40,160,${0.55 * near * (0.8 + 0.2 * Math.sin(t * 8))})`);
+    // Поросль рядом: края экрана наливаются её цветом — у каждого мира своим
+    if (near > 0) vignette(ctx, W, H, hexA(g.level.biome.wall.edge, 0.6 * near * (0.8 + 0.2 * Math.sin(t * 8))));
   }
 
   // Вспышка экрана
@@ -273,7 +274,7 @@ export function drawHud(ctx: CanvasRenderingContext2D, g: Game, input: Input, ui
     ctx.globalAlpha = 1;
   }
 
-  // Прогресс по уровню: герой, стена, станции, тайники, сундук
+  // Прогресс по уровню: герой, стена, станции, клады, сундук
   if (g.level.wall && g.phase !== 'intro' && g.phase !== 'menu' && !(g.boss && g.boss.active)) drawProgress(ctx, g, W);
   if (g.level.endless && (g.phase === 'play' || g.phase === 'cards' || g.phase === 'info')) drawMeters(ctx, g, W);
   // Полоска здоровья босса
@@ -428,12 +429,18 @@ function coinsLine(ctx: CanvasRenderingContext2D, n: number, y: number, xp = 0):
  * слева значок уровня, тёмный текст.
  */
 const LEVELUP_H = 50;
-/** Строка итога про клады: сколько открыто и что они принесли (в кошельке это уже лежит). Кладов нет — строки нет. */
+/** Строка итога про клады: сколько открыто из всех (добыча в кошельке уже лежит). Кладов нет — строки нет. */
+
 function lootRow(g: Game): [string, string, boolean][] {
   if (!g.caches.length) return [];
   const opened = g.caches.filter((c) => c.opened).length;
-  const got = g.loot.coins ? ` · +${fmt(g.loot.coins)} монет${g.loot.amber ? `, +${g.loot.amber} янтаря` : ''}` : '';
-  return [['Клады', `${opened} из ${g.caches.length}${got}`, false]];
+  return [['Клады', `${opened} из ${g.caches.length}`, false]];
+}
+
+/** «#rrggbb» с прозрачностью — для заливок, цвет которых приходит из реестра. */
+function hexA(hex: string, a: number): string {
+  const n = parseInt(hex.slice(1), 16);
+  return `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${a.toFixed(3)})`;
 }
 
 /** высота кнопки за ролик на карточках итога: она главная и самая крупная */
@@ -702,7 +709,8 @@ function drawLoseCard(ctx: CanvasRenderingContext2D, g: Game, ui: UiRects, W: nu
   const ups = g.result?.levelUps.length ?? 0;
   // в игре «Ещё шанс» — кнопка за ролик: главная, выше остальных
   const adRevive = canRevive && isGame(g);
-  const ch = (canRevive ? 330 : 270) + (adRevive ? AD_H - 52 : 0) + (buyout ? BUYOUT_H + 10 : 0) + (coins > 0 ? 34 : 0) + (ups ? LEVELUP_H + 14 : 0);
+  const lootRows = isGame(g) ? lootRow(g) : [];
+  const ch = (canRevive ? 330 : 270) + lootRows.length * 32 + (adRevive ? AD_H - 52 : 0) + (buyout ? BUYOUT_H + 10 : 0) + (coins > 0 ? 34 : 0) + (ups ? LEVELUP_H + 14 : 0);
   const s = easeOutBack(k);
   const cx = W / 2;
   const cy = H / 2;
@@ -724,11 +732,12 @@ function drawLoseCard(ctx: CanvasRenderingContext2D, g: Game, ui: UiRects, W: nu
     [
       ['Пройдено', `${progress}%`, false],
       ['Время', fmtTime(g.stats.time), false],
+      ...lootRows,
     ],
     cw,
     -ch / 2 + 130,
   );
-  let y = -ch / 2 + 196;
+  let y = -ch / 2 + 196 + lootRows.length * 32;
   if (coins > 0) {
     coinsLine(ctx, coins, y, g.result?.xp ?? 0);
     y += 34;
@@ -1197,7 +1206,7 @@ function drawBossBar(ctx: CanvasRenderingContext2D, g: Game, W: number): void {
   ctx.fillRect(x0 + bw * 0.5 - 1, y - 1, 2, 14);
 }
 
-/** Полоса прогресса: где герой, где Поросль, станции, тайники и сундук. */
+/** Полоса прогресса: где герой, где Поросль, станции, клады и сундук. */
 function drawProgress(ctx: CanvasRenderingContext2D, g: Game, W: number): void {
   const L0 = g.level.start.u;
   const L1 = g.chest.u;
@@ -1214,7 +1223,7 @@ function drawProgress(ctx: CanvasRenderingContext2D, g: Game, W: number): void {
   if (wx > x0) {
     ctx.beginPath();
     ctx.roundRect(x0, y - 3, wx - x0, 6, 3);
-    ctx.fillStyle = '#a86cc1';
+    ctx.fillStyle = g.level.biome.wall.edge;
     ctx.fill();
   }
   for (const st of g.stations) {

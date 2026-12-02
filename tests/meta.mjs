@@ -503,7 +503,7 @@ console.log('Клады');
         G.advance(0.2);
         if (G.g.phase === 'info') G.closeInfo();
       }
-      const res = { n, opened: G.g.caches.filter((c) => c.opened).length, phase: G.g.phase, coins: s.coins - before.coins, amber: s.amber - before.amber, loot: { ...G.g.loot }, perks: Object.values(G.g.perks).reduce((a, b) => a + b, 0) - perks0, stash: s.loot['w1-7'], lvCoins: G.g.level.coins };
+      const res = { n, opened: G.g.caches.filter((c) => c.opened).length, phase: G.g.phase, coins: s.coins - before.coins, amber: s.amber - before.amber, loot: { ...G.g.loot }, perks: Object.values(G.g.perks).reduce((a, b) => a + b, 0) - perks0, stash: s.chests['w1-7'], lvCoins: G.g.level.coins };
       G.pause(false);
       return res;
     });
@@ -512,6 +512,30 @@ console.log('Клады');
   await page.evaluate(() => window.__game.restart(11, 'w1-7'));
   await page.waitForTimeout(200);
   const again = await openAll();
+  // янтарь — за каждый клад отдельно: открыл в прошлый раз один, в этот — другой, янтарь положен за другой
+  const each = await page.evaluate(() => {
+    const G = window.__game;
+    const s = G.g.save;
+    // забег читает сохранение заново, поэтому сброс нужно записать
+    s.chests['w1-7'] = 0;
+    G.eco.meta.writeSave(s);
+    const open = (i) => {
+      G.restart(20 + i, 'w1-7');
+      G.pause(true);
+      G.skipIntro();
+      G.g.hero.maxHp = G.g.hero.hp = 99999;
+      const a0 = G.g.save.amber;
+      const c = G.g.caches[i];
+      G.teleport(c.u - 10, c.v);
+      G.advance(0.2);
+      if (G.g.phase === 'info') G.closeInfo();
+      const d = G.g.save.amber - a0;
+      G.pause(false);
+      return d;
+    };
+    return { first1: open(1), first0: open(0), again0: open(0), mask: G.g.save.chests['w1-7'] };
+  });
+  check('янтарь — за каждый клад уровня отдельно: за новый клад дают, за уже открытый — нет', each.first1 === 2 && each.first0 === 2 && each.again0 === 0 && each.mask === 3, JSON.stringify(each));
   check('повторный забег: клады снова дают монеты и бонус, но янтарь — только за первое открытие', again.opened === again.n && again.coins > 0 && again.amber === 0 && again.stash === first.stash, JSON.stringify(again));
   await page.close();
 }

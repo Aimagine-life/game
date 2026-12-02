@@ -3,7 +3,7 @@ import { COLORS, FONT } from '../config';
 import type { Game } from '../state';
 import { hasHp } from '../entities/hero';
 import { infoView, type InfoKey } from '../onboard';
-import { WAVE_COLORS, WAVE_KINDS, waveCap, type WaveKind } from '../entities/waves';
+import { WAVES, WAVE_KINDS, waveCap, type WaveKind } from '../entities/waves';
 import { K_BOOMER, K_SHOOTER, K_SLAMMER, K_SPAWNER } from '../entities/trees';
 import type { Stump } from '../entities/enemies';
 import type { Cache } from '../entities/caches';
@@ -29,7 +29,7 @@ export function drawWaveButton(
   dpr: number,
 ): void {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  const col = WAVE_COLORS[kind];
+  const col = WAVES[kind].color;
   const r = R * (ready > 0 ? 1 + 0.06 * Math.max(0, Math.sin(t * 6)) : 1);
   const circle = (x: number, y: number, rr: number): void => {
     ctx.beginPath();
@@ -379,7 +379,7 @@ function drawPicture(ctx: CanvasRenderingContext2D, g: Game, bank: SpriteBank, k
     }
     beaver(X(0.86), gy - 2, -1);
   } else if (key === 'waves') {
-    const kind = WAVE_KINDS.find((m) => g.perks[m] > 0) ?? 'waveBlast';
+    const kind = WAVE_KINDS.find((m) => g.perks[m] > 0) ?? WAVE_KINDS[0];
     const bx = X(0.22);
     const by = py + ph / 2 - 4;
     drawWaveButton(ctx, bx, by, 32, kind, 1, 1, t, dpr);
@@ -398,7 +398,7 @@ function drawPicture(ctx: CanvasRenderingContext2D, g: Game, bank: SpriteBank, k
     const my = gy - 4;
     // бобёр и три дуги фронта, уходящие от него вперёд
     beaver(mx - 14, my, 1);
-    const col = WAVE_COLORS[kind];
+    const col = WAVES[kind].color;
     for (let i = 0; i < 3; i++) {
       const ph2 = (t * 0.9 + i / 3) % 1;
       const x = mx + 8 + ph2 * 46;

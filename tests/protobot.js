@@ -12,7 +12,7 @@ window.__protoRun = function ({ profile, frames, hold = 0 }) {
   // метрика наземной метки — та же, что в игре (proj.groundDist)
   const gd = G.groundDist;
   const dist = (z, pu, pv) => (z.e ? gd(pu - z.u, pv - z.v) : Math.hypot(pu - z.u, pv - z.v));
-  const PRIORITY = ['weapon', 'hide', 'regen', 'waveFrost', 'rapid', 'range', 'ally', 'waveBlast', 'heavy', 'bark', 'waveShock', 'waveVoid', 'sap', 'ricochet', 'eye', 'burn', 'paws', 'greed'];
+  const PRIORITY = ['weapon', 'hide', 'regen', 'waveFrost', 'rapid', 'range', 'ally', 'waveFire', 'heavy', 'bark', 'waveSpikes', 'waveMeteor', 'sap', 'ricochet', 'eye', 'burn', 'paws', 'greed'];
   for (let f = 0; f < frames; f++) {
     if (g.phase === 'won' || g.phase === 'lost') return { done: true };
     if (g.phase === 'info') {
@@ -100,11 +100,11 @@ window.__protoRun = function ({ profile, frames, hold = 0 }) {
     }
     // волны: беспечный жмёт кнопку как только готова, остальные — когда впереди, в пределах хода фронта,
     // стоят враги или кучка деревьев
-    for (const k of ['waveBlast', 'waveFrost', 'waveShock', 'waveVoid']) {
+    for (const k of Object.keys(G.WAVES)) {
       if (!(g.perks[k] > 0) || g.waveCharge[k] < 1) continue;
       let use = profile === 'careless';
       if (!use) {
-        const R = G.CFG.waves.reach[k] * 0.8;
+        const R = G.WAVES[k].reach * 0.8;
         const front = (o) => o.state === 0 && o.u > h.u - 30 && o.u < h.u + R;
         let score = 0;
         for (const t of g.trees) {

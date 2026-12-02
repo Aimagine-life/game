@@ -6,9 +6,9 @@ import { spawnRing, spawnSparks, spawnText, P_STAR } from './effects';
 import { zoneOf } from './trees';
 import { WEAPONS, tierName, type WeaponId, powerName } from '../arsenal';
 import { logEvent } from '../log';
+import { WAVES, WAVE_KINDS, type WaveKind } from './waves';
 
-/** Счётчики взятых перков (стакаются). */
-export interface Perks {
+interface OwnPerks {
   ricochet: number;
   burn: number;
   rapid: number;
@@ -24,11 +24,10 @@ export interface Perks {
   sap: number;
   /** Поросль ползёт медленнее (только на уровнях, где она есть) */
   slowWall: number;
-  waveBlast: number;
-  waveFrost: number;
-  waveShock: number;
-  waveVoid: number;
 }
+
+/** Счётчики взятых перков (стакаются): свои перки и по одному на каждую волну из реестра. */
+export type Perks = OwnPerks & Record<WaveKind, number>;
 
 export type PerkId = keyof Perks;
 export type CardId = 'ally' | PerkId;
@@ -56,10 +55,8 @@ export const CARDS: Record<CardId, CardDef> = {
   range: { title: 'Дальнобойность', desc: 'Достаёт на 20% дальше', power: false, color: '#7ee05a' },
   sap: { title: 'Сок жизни', desc: 'Каждое срубленное дерево лечит 3', power: false, color: '#9be07a' },
   slowWall: { title: 'Соль на хвост', desc: 'Поросль ползёт на 18% медленнее. Суеверие, но работает', power: false, color: '#b48ad8' },
-  waveBlast: { title: 'Взрывная волна', desc: 'Кнопка: огненный вал уходит вперёд и бьёт всех на пути', power: false, color: '#ff7a3d' },
-  waveFrost: { title: 'Ледяная волна', desc: 'Кнопка: вал холода морозит всех впереди — деревья не атакуют', power: false, color: '#7ad8ff' },
-  waveShock: { title: 'Шоковая волна', desc: 'Кнопка: разряд бьёт всех впереди и парализует на 3 с', power: false, color: '#ffe14a' },
-  waveVoid: { title: 'Волна пустоты', desc: 'Редкая. Кнопка: обычные деревья впереди просто перестают быть', power: false, color: '#c77dff' },
+  // карточки волн — из реестра WAVES
+  ...(Object.fromEntries(WAVE_KINDS.map((k) => [k, { title: WAVES[k].title, desc: WAVES[k].desc, power: false, color: WAVES[k].color }])) as Record<WaveKind, CardDef>),
 };
 
 export const PERK_IDS: PerkId[] = [
@@ -76,17 +73,14 @@ export const PERK_IDS: PerkId[] = [
   'range',
   'sap',
   'slowWall',
-  'waveBlast',
-  'waveFrost',
-  'waveShock',
-  'waveVoid',
+  ...WAVE_KINDS,
 ];
 
 /** Сколько раз можно взять «Соль на хвост». */
 export const SLOW_WALL_MAX = 3;
 
-/** Вес выпадения: волна пустоты — редкая. */
-const PERK_WEIGHT: Partial<Record<PerkId, number>> = { waveVoid: 0.35 };
+/** Вес выпадения карточки: у волн он задан в записи (редкая волна выпадает реже), у остальных — 1. */
+const perkWeight = (p: PerkId): number => (p in WAVES ? WAVES[p as WaveKind].weight : 1);
 
 export function emptyPerks(): Perks {
   return {
@@ -103,10 +97,7 @@ export function emptyPerks(): Perks {
     range: 0,
     sap: 0,
     slowWall: 0,
-    waveBlast: 0,
-    waveFrost: 0,
-    waveShock: 0,
-    waveVoid: 0,
+    ...(Object.fromEntries(WAVE_KINDS.map((k) => [k, 0])) as Record<WaveKind, number>),
   };
 }
 
@@ -125,7 +116,7 @@ function randomPerks(g: Game, n: number, exclude: CardId[]): CardId[] {
   const pool = PERK_IDS.filter((p) => !exclude.includes(p) && (p !== 'slowWall' || (!!g.level.wall && g.perks.slowWall < SLOW_WALL_MAX)));
   const out: CardId[] = [];
   while (out.length < n && pool.length) {
-    const ws = pool.map((p) => PERK_WEIGHT[p] ?? 1);
+    const ws = pool.map(perkWeight);
     let x = g.rng() * ws.reduce((a, b) => a + b, 0);
     let i = 0;
     while (i < pool.length - 1 && x > ws[i]) x -= ws[i++];
@@ -179,9 +170,10 @@ export function applyCard(g: Game, id: CardId, station: number): void {
     addAlly(g, station >= 0 ? stationCap(g, station) : 1, h.u - 30, h.v);
   } else {
     g.perks[id]++;
-    if (id === 'waveBlast' || id === 'waveFrost' || id === 'waveShock' || id === 'waveVoid') {
+    if (id in WAVES) {
+      const k = id as WaveKind;
       // первая волна готова сразу, чтобы попробовать кнопку
-      g.waveCharge[id] = Math.max(g.waveCharge[id], 1);
+      g.waveCharge[k] = Math.max(g.waveCharge[k], 1);
       g.tipQueue.push('waves');
     }
     if (id === 'hide') {

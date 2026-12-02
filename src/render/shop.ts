@@ -4,7 +4,7 @@
 // Вкладка «Примочки» ставит зоны нажатия через zone()/uiBtn() (src/ui/kit.ts); старые вкладки — через UiRects.
 import { COLORS, FONT } from '../config';
 import type { Game } from '../state';
-import { RARITY_COLORS, RARITY_NAMES, LOOK_NEW, WEAPONS, WEAPON_IDS, WEAPON_MAX_LEVEL, WLV_RATE, nextLookLevel, tierName, trimRank, weaponLook, weaponPower, weaponUpCost, type WeaponId } from '../arsenal';
+import { RARITY_COLORS, RARITY_NAMES, GRADE_FROM, GRADE_NAMES, LOOK_NEW, WEAPONS, WEAPON_IDS, WEAPON_MAX_LEVEL, WLV_RATE, tierName, toNextGrade, trimRank, weaponLook, weaponPower, weaponUpCost, type WeaponId } from '../arsenal';
 import { LEVEL_DMG, LEVEL_HP, UPGRADES, buyUpgrade, canUnlock, canUnlockEarly, canUpgradeWeapon, earlyPrice, equipWeapon, unlockEarly, unlockWeapon, upgCost, upgradeWeapon, xpNeed, type UpgId, shopOffers } from '../meta';
 import { createHero } from '../entities/hero';
 import { eventLeft, trialWeapon, weaponUsable } from '../economy/events';
@@ -15,11 +15,11 @@ import { actBtn, amberIcon, currencyPlate, uiBtn, zone, type Frame } from '../ui
 import { grant } from '../economy/wallet';
 import { openPanel } from '../ui/panels';
 import { sfx } from '../audio';
-import { fmt } from '../util';
+import { fmt, plural } from '../util';
 import { drawHero } from './characters';
 import { drawGadgetIcon, gadgetIconSize } from './gadgets';
 import { drawPerkIcon, drawWeaponIcon } from './icons';
-import { coin, ctaPulse, mix, panelBody, plate, pressTint, solidTile, text, tone } from './util';
+import { coin, ctaPulse, mix, panelBody, plate, pressTint, solidTile, text } from './util';
 import { drawSilhouette, drawSolid, pedestal } from './solid';
 import { rays, sparkle } from '../ui/fx';
 import type { Rect, UiRects } from './hud';
@@ -67,21 +67,6 @@ function wrap(ctx: CanvasRenderingContext2D, s: string, maxW: number, size: numb
   }
   if (cur) lines.push(cur);
   return lines;
-}
-
-function lock(ctx: CanvasRenderingContext2D, x: number, y: number, s: number): void {
-  ctx.lineWidth = 2.4 * s;
-  ctx.strokeStyle = '#6b5a44';
-  ctx.beginPath();
-  ctx.arc(x, y - 3 * s, 4.2 * s, Math.PI, 0);
-  ctx.stroke();
-  ctx.beginPath();
-  ctx.roundRect(x - 6.5 * s, y - 3 * s, 13 * s, 10 * s, 2.5 * s);
-  ctx.fillStyle = '#8a7a62';
-  ctx.fill();
-  ctx.lineWidth = 2;
-  ctx.strokeStyle = COLORS.outline;
-  ctx.stroke();
 }
 
 /** Нарисовать мастерскую поверх карты мира и заполнить зоны нажатия. */
@@ -272,27 +257,23 @@ function drawArsenal(ctx: CanvasRenderingContext2D, g: Game, ui: UiRects, x0: nu
   // название, под ним — ступень и отделка
   const ny = top + bandH + 15;
   text(ctx, def.name, px + 12, ny, 16.5, COLORS.outline, { align: 'left', stroke: null, maxW: inner - 24 });
-  const next = nextLookLevel(lvl);
-  const note = !shown ? `вид откроется после покупки · сила ${weaponPower(def, 1)}%` : `${tierName(def, look)} · ${trial ? 'оружие недели, на пробу' : next ? `новый облик — на ${next} уровне` : 'облик последний, лучше не бывает'}`;
+  const note = !shown ? `вид откроется после покупки · сила ${weaponPower(def, 1)}%` : trial ? `${tierName(def, look)} · оружие недели, на пробу` : `Грейд ${GRADE_NAMES[look]} · ${tierName(def, look)}`;
   text(ctx, note, px + 12, ny + 17, 10.5, '#8a9a78', { align: 'left', stroke: null, weight: 800, maxW: inner - 24 });
   stageJoke(ctx, def.joke, def.how, px, inner, ny + 20, top + stageH);
 
   // --- прокачка и кнопки ---
   let yb = top + stageH + 8;
   if (owned) {
-    for (let j = 0; j < WEAPON_MAX_LEVEL; j++) {
-      ctx.beginPath();
-      ctx.roundRect(px + j * 13, yb + 2, 10, 7, 2.5);
-      ctx.fillStyle = j < lvl ? (j >= 9 ? '#f0a020' : j >= 5 ? '#ffd23f' : j >= 2 ? '#c98a4a' : '#58ad5a') : '#dccba6';
-      ctx.fill();
-    }
-    text(ctx, `Ур. ${lvl} · сила ${weaponPower(def, lvl)}% · темп +${Math.round(WLV_RATE * 100 * (lvl - 1))}%`, px + 136, yb + 6, 11.5, '#6b4a2b', { align: 'left', stroke: null, weight: 800, maxW: inner - 136 });
+    gradeBar(ctx, px, yb, inner, lvl, t);
+    const left = toNextGrade(lvl);
+    text(ctx, `Ур. ${lvl} · сила ${weaponPower(def, lvl)}% · темп +${Math.round(WLV_RATE * 100 * (lvl - 1))}%`, px, yb + 34, 11.5, '#6b4a2b', { align: 'left', stroke: null, weight: 800, maxW: inner * 0.56 });
+    text(ctx, left ? `новый облик через ${left} ${plural(left, 'улучшение', 'улучшения', 'улучшений')}` : 'грейд высший', px + inner, yb + 34, 11.5, left ? '#c9811c' : '#3f7a32', { align: 'right', stroke: null, weight: 800, maxW: inner * 0.44 - 6 });
   } else {
     const need = sv.level < def.needLevel;
     const note = trial ? `Оружие недели: дают подержать ещё ${fmtLeft(eventLeft(sv))}` : need ? `С ${def.needLevel} уровня бобра (сейчас ${sv.level}) или досрочно за янтарь` : 'Можно открыть — и сразу в бой';
     text(ctx, note, px, yb + 6, 11.5, trial ? '#7a3fb0' : need ? '#a05a3a' : '#2f6a32', { align: 'left', stroke: null, weight: 800, maxW: inner });
   }
-  yb += 18;
+  yb += owned ? 44 : 18;
   const bh = 50;
   const pulse = ctaPulse(t);
   if (owned) {
@@ -302,7 +283,7 @@ function drawArsenal(ctx: CanvasRenderingContext2D, g: Game, ui: UiRects, x0: nu
     if (lvl >= WEAPON_MAX_LEVEL) actBtn(ctx, r1, 'Максимум', null, 'off', 1);
     else {
       const can = canUpgradeWeapon(sv, st.sel);
-      actBtn(ctx, r1, next === lvl + 1 ? 'Новый облик' : 'Улучшить', { coins: weaponUpCost(def, lvl) }, can ? 'go' : 'poor', can ? pulse : 1);
+      actBtn(ctx, r1, toNextGrade(lvl) === 1 ? 'Новый облик' : 'Улучшить', { coins: weaponUpCost(def, lvl) }, can ? 'go' : 'poor', can ? pulse : 1);
       ui.shopActs.push({ r: r1, act: 'upgrade' });
     }
     if (sv.weapon === st.sel) actBtn(ctx, r2, 'В лапах', null, 'on', 1);
@@ -384,40 +365,65 @@ function drawArsenal(ctx: CanvasRenderingContext2D, g: Game, ui: UiRects, x0: nu
     }
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.restore();
-    // камешки редкости: один — обычное, четыре — легендарное
-    for (let j = 0; j <= w.rarity; j++) {
-      const gx = r.x + 9 + j * 7.5;
-      const gy = r.y + r.h - 8.5;
-      ctx.beginPath();
-      ctx.moveTo(gx, gy - 4);
-      ctx.lineTo(gx + 3.4, gy);
-      ctx.lineTo(gx, gy + 4);
-      ctx.lineTo(gx - 3.4, gy);
-      ctx.closePath();
-      ctx.fillStyle = wl > 0 ? tone(rc, 0.15) : mix(rc, '#cdbd98', 0.5);
-      ctx.fill();
-      ctx.lineWidth = 1.3;
-      ctx.strokeStyle = COLORS.outline;
-      ctx.stroke();
-    }
-    if (wl > 0) {
-      // уровень оружия и отметка «в лапах»
-      ctx.beginPath();
-      ctx.arc(r.x + r.w - 10, r.y + r.h - 10, 8, 0, Math.PI * 2);
-      ctx.fillStyle = '#a8693a';
-      ctx.fill();
-      ctx.lineWidth = 2;
-      ctx.strokeStyle = '#f4c430';
-      ctx.stroke();
-      text(ctx, String(wl), r.x + r.w - 10, r.y + r.h - 9.5, 10.5, '#ffffff', { lw: 2.5, maxW: 13 });
-      if (sv.weapon === id) checkMark(ctx, r.x + 10, r.y + 10);
-      if (canUpgradeWeapon(sv, id)) badge(ctx, r.x + r.w - 9, r.y + 9, t);
-    } else {
-      lock(ctx, r.x + r.w - 12, r.y + r.h - 11, 0.8);
-      if (canUnlock(sv, id)) badge(ctx, r.x + r.w - 9, r.y + 9, t);
-    }
+    // на плитке только само оружие (закрытое — силуэтом). Отметок две: галочка — оружие в лапах,
+    // красный значок — новое оружие, которое уже можно открыть. Улучшения значком не метим: при запасе монет
+    // он горел бы на каждой плитке; про улучшение говорит зелёная кнопка у выбранного оружия.
+    if (sv.weapon === id) checkMark(ctx, r.x + 10, r.y + 10);
+    if (wl === 0 && canUnlock(sv, id)) badge(ctx, r.x + r.w - 9, r.y + 9, t);
     pressTint(ctx, r.x, r.y, r.w, r.h, 11);
     ui.shopWeapons.push({ r, id });
+  });
+}
+
+/** Цвета грейдов на шкале прокачки: от простого к высшему. */
+const GRADE_COLORS = ['#58ad5a', '#c98a4a', '#e8b422', '#f0721c'] as const;
+
+/**
+ * Шкала прокачки оружия по грейдам. Каждый грейд — своя группа делений (уровни этого грейда) с римской цифрой
+ * перед ней; дошёл до группы — получил новый облик. Видно, где оружие сейчас и сколько осталось до следующего.
+ */
+function gradeBar(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, lvl: number, t: number): void {
+  const PIP = 14;
+  const GAPP = 3;
+  const TAG = 22;
+  const groups = GRADE_FROM.map((from, i) => ({ from, n: (GRADE_FROM[i + 1] ?? WEAPON_MAX_LEVEL + 1) - from }));
+  const natural = groups.reduce((a, g) => a + TAG + g.n * (PIP + GAPP), 0);
+  const gapG = Math.max(4, (w - natural) / (groups.length - 1));
+  let cx = x;
+  groups.forEach((g, i) => {
+    const reached = lvl >= g.from;
+    const current = reached && (i === groups.length - 1 || lvl < GRADE_FROM[i + 1]);
+    const col = GRADE_COLORS[i];
+    // метка грейда: кружок с римской цифрой; у следующего грейда — искра «здесь новый облик»
+    ctx.beginPath();
+    ctx.arc(cx + 10, y + 10, current ? 10 : 9, 0, Math.PI * 2);
+    ctx.fillStyle = reached ? col : '#e6d9bc';
+    ctx.fill();
+    ctx.lineWidth = current ? 2.6 : 1.6;
+    ctx.strokeStyle = reached ? COLORS.outline : '#c2b08a';
+    ctx.stroke();
+    text(ctx, GRADE_NAMES[i], cx + 10, y + 10.5, i === 2 ? 9 : 10.5, reached ? '#ffffff' : '#a8966e', reached ? { lw: 2.6, maxW: 17 } : { stroke: null, maxW: 17 });
+    if (!reached && lvl < g.from && (i === 0 || lvl >= GRADE_FROM[i - 1])) {
+      const k = 0.6 + 0.4 * Math.sin(t * 5);
+      ctx.beginPath();
+      for (let j = 0; j < 8; j++) {
+        const a = (j * Math.PI) / 4;
+        const rr = (j % 2 ? 1.6 : 5) * k;
+        ctx.lineTo(cx + 18 + Math.cos(a) * rr, y + 2 + Math.sin(a) * rr);
+      }
+      ctx.closePath();
+      ctx.fillStyle = '#ffb238';
+      ctx.fill();
+    }
+    cx += TAG;
+    for (let j = 0; j < g.n; j++) {
+      ctx.beginPath();
+      ctx.roundRect(cx, y + 5, PIP, 10, 3);
+      ctx.fillStyle = lvl >= g.from + j ? col : '#dccba6';
+      ctx.fill();
+      cx += PIP + GAPP;
+    }
+    cx += gapG - GAPP;
   });
 }
 

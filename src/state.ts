@@ -25,7 +25,7 @@ import { createWall, updateWall, type Wall } from './entities/wall';
 import { createCaches, updateCaches, type Cache } from './entities/caches';
 import { emptyPerks, type Choice, type Perks } from './entities/perks';
 import { createBoss, updateBoss, type Boss } from './entities/boss';
-import { updateWaves, type Wave, type WaveKind } from './entities/waves';
+import { WAVE_KINDS, updateWaves, type Wave, type WaveKind } from './entities/waves';
 import { infoView, seenKey, type InfoKey } from './onboard';
 import { sfx } from './audio';
 import { NO_BONUS, addXp, billCoins, loadSave, metaBonus, starsFor, winCoins, loseCoins, writeSave, type LevelResult, type MetaBonus, type Save } from './meta';
@@ -130,7 +130,7 @@ export interface Game {
 }
 
 export function createGame(seed: number, W: number, H: number, base: LevelDef, opts: { menu?: boolean; phase?: Phase } = {}): Game {
-  // у каждого забега своя раскладка уровня (сторона станций, места тайников)
+  // у каждого забега своя раскладка уровня (сторона станций, места кладов)
   const level = layoutLevel(base, seed + (base.seedOffset ?? 0));
   const gen = generateWorld(seed + (level.seedOffset ?? 0), level);
   const cam = new Camera();
@@ -172,7 +172,7 @@ export function createGame(seed: number, W: number, H: number, base: LevelDef, o
     chest: createChest(level),
     stumps: [],
     waves: [],
-    waveCharge: { waveBlast: 0, waveFrost: 0, waveShock: 0, waveVoid: 0 },
+    waveCharge: Object.fromEntries(WAVE_KINDS.map((k) => [k, 0])) as Record<WaveKind, number>,
     boss: null,
     cones: [],
     slams: [],

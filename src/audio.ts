@@ -374,6 +374,13 @@ class Sfx {
     this.tone('triangle', 160, 70, 0.1, 0.08);
   }
 
+  /** Порыв ветра: шум, который взлетает и уходит. */
+  gust(): void {
+    if (!this.gate('gust', 200)) return;
+    this.burst(0.5, 0.14, 'bandpass', 500, 2600);
+    this.burst(0.35, 0.08, 'highpass', 1800, 4200, 0.12);
+  }
+
   /** Янтарь в награде: хрустальный перезвон вверх и долгий верхний тон. */
   gem(): void {
     if (!this.gate('gem', 300)) return;

@@ -41,8 +41,8 @@ export interface Save {
   wlv: Record<WeaponId, number>;
   /** уже показанные окна-подсказки (враги, механики) */
   seen: string[];
-  /** клады: сколько кладов уровня уже отдали янтарь за первое открытие (id уровня → число) */
-  loot: Record<string, number>;
+  /** клады, которые уже отдали янтарь за первое открытие: id уровня → биты по номерам кладов уровня */
+  chests: Record<string, number>;
   // ---------- экономика и мета (src/economy/) ----------
   /** янтарь — твёрдая валюта */
   amber: number;
@@ -93,7 +93,7 @@ function empty(): Save {
     firstSeen: 0,
     sessions: 0,
     clockFixes: 0,
-    loot: {},
+    chests: {},
     daily: { day: -1, count: 0 },
     quests: { day: -1, list: [], chest: false },
     ach: {},
@@ -174,7 +174,9 @@ function loadMeta(s: Save, d: Partial<Save>): void {
   s.firstSeen = num(d.firstSeen) ?? 0;
   s.sessions = Math.floor(num(d.sessions) ?? 0);
   s.clockFixes = Math.floor(num(d.clockFixes) ?? 0);
-  s.loot = numMap(d.loot);
+  s.chests = numMap(d.chests);
+  // до chests был счётчик loot («сколько кладов уровня отдали янтарь»): считаем, что это были первые по порядку
+  for (const [id, n] of Object.entries(numMap((d as { loot?: unknown }).loot))) if (s.chests[id] === undefined && n > 0) s.chests[id] = (1 << Math.min(8, Math.floor(n))) - 1;
   if (d.daily && typeof d.daily === 'object') s.daily = { day: num(d.daily.day, -1) ?? -1, count: Math.floor(num(d.daily.count) ?? 0) };
   if (d.quests && typeof d.quests === 'object' && Array.isArray(d.quests.list)) {
     s.quests = {
@@ -388,7 +390,7 @@ export interface LevelResult {
 
 /**
  * Звёзды: ★ — пройти; ★★ — и закончить с половиной здоровья;
- * ★★★ — ещё и без «Ещё шанса», открыв все тайники (на уровне без тайников — с 80% здоровья).
+ * ★★★ — ещё и без «Ещё шанса», открыв все клады (на уровне без кладов — с 80% здоровья).
  */
 export function starsFor(level: LevelDef, hpFrac: number, revived: boolean, cachesOpened: number): number {
   let s = 1;

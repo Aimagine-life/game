@@ -1,11 +1,12 @@
 // Клады в чаще: к ним надо прорубиться. Клад — это добыча, а не выбор: крышка распахивается, и бобёр сразу
-// получает монеты в кошелёк, случайный бонус на этот забег и янтарь, если этот клад уровня открыт впервые.
+// получает монеты в кошелёк, случайный бонус на этот забег и янтарь, если именно этот клад уровня открыт впервые.
 // Этим клад и отличается от станции: на станции игрок платит купюрами и выбирает один бонус из трёх.
 import { CFG } from '../config';
 import type { Game } from '../state';
 import { emit } from '../bus';
 import { sfx } from '../audio';
 import { grant } from '../economy/wallet';
+import { logEvent } from '../log';
 import type { LevelDef } from '../levels';
 import { applyCard, rollLootPerk } from './perks';
 import { spawnRing, spawnSparks, spawnText, P_COIN, P_STAR } from './effects';
@@ -31,11 +32,12 @@ function loot(g: Game, c: Cache): void {
   const s = g.save;
   const id = g.level.id;
   const coins = Math.max(L.coinsMin, Math.round(g.level.coins * L.coinsK));
-  // янтарь — за каждый клад уровня один раз за всё время: повторные забеги его не приносят
-  const openedNow = g.caches.filter((x) => x.opened).length;
-  const first = !g.level.endless && openedNow > (s.loot[id] ?? 0);
+  // янтарь — за каждый клад уровня один раз за всё время. Клады уровня различаются по номеру: число кладов
+  // задаёт план мира, а сдвиг места от сида их порядка не меняет
+  const bit = 1 << g.caches.indexOf(c);
+  const first = !g.level.endless && !((s.chests[id] ?? 0) & bit);
   const amber = first ? L.amber : 0;
-  if (first) s.loot[id] = openedNow;
+  if (first) s.chests[id] = (s.chests[id] ?? 0) | bit;
   grant(s, amber ? { coins, amber } : { coins }, `loot:${id}`);
   g.loot.coins += coins;
   g.loot.amber += amber;
@@ -50,7 +52,9 @@ function loot(g: Game, c: Cache): void {
   g.shake = Math.max(g.shake, 0.2);
   if (amber) sfx.gem();
   // и бонус на этот забег — случайный, без выбора
-  applyCard(g, rollLootPerk(g), -1);
+  const perk = rollLootPerk(g);
+  logEvent('loot', { id, chest: g.caches.indexOf(c), coins, amber, perk });
+  applyCard(g, perk, -1);
 }
 
 export function updateCaches(g: Game, dt: number): void {

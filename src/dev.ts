@@ -3,7 +3,7 @@
 import { CFG } from './config';
 import { groundDist, scrX, scrY } from './proj';
 import { skipIntro, hintTarget, revive, closeInfo, type Game } from './state';
-import { castWave, type WaveKind } from './entities/waves';
+import { WAVES, castWave, type WaveKind } from './entities/waves';
 import { cardView, choose, rollStationCards, type CardId } from './entities/perks';
 import type { Input } from './input';
 import type { UiRects } from './render/hud';
@@ -119,6 +119,8 @@ export function installDevHook(api: DevApi): void {
     /** Эффекты кошелька (для теста «награда долетает до плашки»). */
     fx: { shown },
     /** Реестры меты (для test:content): примочки с рисунками и панели; остальные — в модулях eco. */
+    /** Реестр волн (для ботов и тестов). */
+    WAVES,
     GADGETS,
     hasGadgetArt,
     PANELS,
