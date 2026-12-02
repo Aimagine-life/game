@@ -323,6 +323,68 @@ console.log('Лавка');
   await page.close();
 }
 
+// ---------- 5а. Настоящий магазин: выдача ровно один раз и восстановление ----------
+console.log('Магазин с номерами покупок (RuStore Pay)');
+{
+  const page = await fresh();
+  // поставщик-заглушка с поведением RuStore Pay: номер покупки, подтверждение «выдано», список оплаченного
+  const run = (steps) =>
+    page.evaluate(async (steps) => {
+      const G = window.__game;
+      const st = G.eco.store;
+      const s = G.g.save;
+      const out = [];
+      const shop = { paid: [], confirmed: [] };
+      const restored = [];
+      st.setRestoredHandler((got) => restored.push(got));
+      st.setStoreProvider({
+        name: 'stub-pay',
+        price: () => '1 ₽',
+        buy: (id, done) => done(true, `p-${id}-${shop.paid.length + 1}`),
+        confirm: (pid) => shop.confirmed.push(pid),
+        paid: async () => shop.paid.map((p) => ({ ...p, confirmed: shop.confirmed.includes(p.purchaseId) })),
+      });
+      for (const step of steps) {
+        if (step.do === 'buy') await new Promise((r) => st.purchase(s, step.id, () => r()));
+        if (step.do === 'paid') shop.paid.push({ id: step.id, purchaseId: step.purchaseId });
+        if (step.do === 'confirm') shop.confirmed.push(step.purchaseId);
+        if (step.do === 'wipe') Object.assign(s, { bought: {}, receipts: [], premium: false });
+        if (step.do === 'restore') {
+          st.restorePurchases(s);
+          await new Promise((r) => setTimeout(r, 30));
+        }
+        out.push({ amber: s.amber, premium: s.premium, bought: { ...s.bought }, receipts: s.receipts.length, confirmed: shop.confirmed.length, restored: restored.length });
+      }
+      st.setStoreProvider(st.mockStore);
+      return out;
+    }, steps);
+
+  const a = await run([{ do: 'buy', id: 'amber_s' }]);
+  check('покупка с номером: янтарь выдан, квитанция записана, магазину сообщено «выдано»', a[0].amber === 80 && a[0].receipts === 1 && a[0].confirmed === 1, JSON.stringify(a[0]));
+
+  // оплачено, пока игра была закрыта: магазин знает покупку, игра — нет
+  const b = await run([{ do: 'paid', id: 'amber_m', purchaseId: 'x1' }, { do: 'restore' }, { do: 'restore' }]);
+  check('оплаченное, пока игра была закрыта, выдаётся при сверке — и только один раз', b[1].amber - b[0].amber === 250 && b[2].amber === b[1].amber && b[1].restored === 1 && b[2].restored === 1, JSON.stringify(b));
+
+  // выдали, а «выдано» до магазина не дошло: при сверке не выдаём второй раз, только повторяем подтверждение
+  const c = await run([{ do: 'paid', id: 'amber_l', purchaseId: 'x2' }]);
+  await page.evaluate(() => window.__game.g.save.receipts.push('x2'));
+  const c2 = await run([{ do: 'paid', id: 'amber_l', purchaseId: 'x2' }, { do: 'restore' }]);
+  check('выданная, но не подтверждённая покупка не выдаётся повторно', c2[1].amber === c[0].amber && c2[1].confirmed === 1, JSON.stringify(c2));
+
+  // переустановка: сохранение пустое; разовый товар возвращается, расходуемый, уже выданный, — нет
+  const d = await run([
+    { do: 'paid', id: 'premium', purchaseId: 'x3' },
+    { do: 'confirm', purchaseId: 'x3' },
+    { do: 'paid', id: 'amber_xl', purchaseId: 'x4' },
+    { do: 'confirm', purchaseId: 'x4' },
+    { do: 'wipe' },
+    { do: 'restore' },
+  ]);
+  check('после переустановки премиум восстанавливается, а выданный янтарь второй раз не приходит', d[5].premium === true && d[5].amber === d[4].amber + 100, JSON.stringify(d[5]));
+  await page.close();
+}
+
 // ---------- 6. Задания, достижения, событие ----------
 console.log('Задания, достижения, событие');
 {

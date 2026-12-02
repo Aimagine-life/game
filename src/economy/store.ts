@@ -1,9 +1,11 @@
 // Магазин: товары за настоящие деньги и то, на что тратится янтарь.
 // Покупка идёт через поставщика (StoreProvider): настоящий биллинг магазина приложений или тестовая заглушка.
 // Игра выдаёт товар только после подтверждения поставщика — и только через grant().
+// Настоящий магазин присылает purchaseId: по нему покупка выдаётся ровно один раз (квитанция в сохранении пишется
+// до того, как магазину сообщают «выдано»), а оплаченное, пока игра была закрыта, выдаёт restorePurchases().
 import { emit } from '../bus';
 import { logEvent } from '../log';
-import { writeSave, type Save } from '../meta';
+import { RECEIPTS_MAX, writeSave, type Save } from '../meta';
 import { DAY, now } from '../time';
 import { grant, type Reward } from './wallet';
 import { byId } from '../util';
@@ -57,8 +59,19 @@ export interface StoreProvider {
   name: string;
   /** цена от магазина (с валютой игрока); null — магазин ещё не ответил, показываем цену из записи */
   price(id: string): string | null;
-  /** начать покупку; done(true) — оплата подтверждена */
-  buy(id: string, done: (paid: boolean) => void): void;
+  /** начать покупку; done(true) — оплата подтверждена; purchaseId — номер покупки у настоящего магазина */
+  buy(id: string, done: (paid: boolean, purchaseId?: string) => void): void;
+  /** сообщить магазину, что покупка выдана (после записи квитанции в сохранение) */
+  confirm?(purchaseId: string): void;
+  /** оплаченные покупки игрока у магазина: для выдачи пропущенного и восстановления после переустановки */
+  paid?(): Promise<PaidPurchase[]>;
+}
+
+/** Оплаченная покупка у магазина. confirmed — магазину уже сообщили, что она выдана. */
+export interface PaidPurchase {
+  id: string;
+  purchaseId: string;
+  confirmed: boolean;
 }
 
 /**
@@ -80,6 +93,14 @@ export const mockStore: StoreProvider = {
 };
 
 let provider: StoreProvider = mockStore;
+/** идёт оплата у настоящего магазина: вторую покупку не начинаем */
+let buying = false;
+/** куда показать то, что выдано восстановлением (окно «Получено»); ставит main.ts */
+let onRestored: ((got: Reward) => void) | null = null;
+
+export function setRestoredHandler(fn: (got: Reward) => void): void {
+  onRestored = fn;
+}
 
 /** Подключить настоящий биллинг (один раз при старте, если он есть). */
 export function setStoreProvider(p: StoreProvider): void {
@@ -118,27 +139,74 @@ export function canBuy(s: Save, p: Product): boolean {
   return true;
 }
 
+/**
+ * Выдать оплаченный товар. С purchaseId — ровно один раз: уже выданную покупку только подтверждаем магазину.
+ * null — выдавать нечего (повтор).
+ */
+function deliver(s: Save, p: Product, purchaseId: string | undefined, src: string): Reward | null {
+  if (purchaseId && s.receipts.includes(purchaseId)) {
+    provider.confirm?.(purchaseId);
+    return null;
+  }
+  s.bought[p.id] = (s.bought[p.id] ?? 0) + 1;
+  const got = grant(s, p.reward, `${src}:${p.id}`);
+  emit(s, 'purchase', 1, p.id);
+  if (purchaseId) s.receipts = [...s.receipts, purchaseId].slice(-RECEIPTS_MAX);
+  writeSave(s);
+  logEvent('buy', { id: p.id, src, purchaseId: purchaseId ?? null, provider: provider.name });
+  if (purchaseId) provider.confirm?.(purchaseId);
+  return got;
+}
+
 /** Купить товар. onDone получает то, что реально выдано, или null, если покупка не состоялась. */
 export function purchase(s: Save, id: string, onDone: (got: Reward | null) => void): void {
   const p = PRODUCT_BY_ID[id];
-  if (!p || !canBuy(s, p) || storeState.pending) {
+  if (!p || !canBuy(s, p) || storeState.pending || buying) {
     onDone(null);
     return;
   }
-  provider.buy(id, (paid) => {
+  buying = true;
+  provider.buy(id, (paid, purchaseId) => {
+    buying = false;
     storeState.pending = null;
     storeState.done = null;
     if (!paid) {
       logEvent('buyCancel', { id });
       onDone(null);
+      // «отменено» могло прийти, когда деньги уже списаны (закрыли окно банка после оплаты): сверяемся с магазином
+      restorePurchases(s);
       return;
     }
-    s.bought[id] = (s.bought[id] ?? 0) + 1;
-    const got = grant(s, p.reward, `store:${id}`);
-    emit(s, 'purchase', 1, id);
-    writeSave(s);
-    onDone(got);
+    onDone(deliver(s, p, purchaseId, 'store'));
   });
+}
+
+/**
+ * Сверить покупки с магазином и выдать оплаченное, но не выданное: оплату, которая прошла, пока игра была закрыта,
+ * и разовые товары (премиум, набор) после переустановки. Расходуемое, о выдаче которого магазин уже знает, повторно
+ * не выдаётся. Выданное показывается окном «Получено» через setRestoredHandler().
+ */
+export function restorePurchases(s: Save): void {
+  const list = provider.paid?.();
+  if (!list) return;
+  void list.then(
+    (items) => {
+      for (const it of items) {
+        const p = PRODUCT_BY_ID[it.id];
+        if (!p) continue;
+        // разовый товар — по факту владения; расходуемый — пока магазин не знает, что он выдан
+        const owed = p.once ? !s.bought[p.id] : !it.confirmed;
+        if (!owed) {
+          // выдано, а «выдано» до магазина не дошло (у разовых товаров сюда попадаем и при повторной сверке)
+          if (!it.confirmed && s.receipts.includes(it.purchaseId)) provider.confirm?.(it.purchaseId);
+          continue;
+        }
+        const got = deliver(s, p, it.purchaseId, 'restore');
+        if (got) onRestored?.(got);
+      }
+    },
+    (e: unknown) => logEvent('restoreFail', { provider: provider.name, msg: String((e as { message?: string })?.message ?? e) }),
+  );
 }
 
 /** Тестовый магазин: игрок подтвердил или отменил покупку. */

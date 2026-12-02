@@ -29,6 +29,8 @@ allprojects {
                 includeGroupAndSubgroups("com.yandex.ads")
             }
         }
+        // RuStore Pay SDK
+        maven { url = uri("https://nexus-external.rustore.ru/repository/maven-rustore-exposed") }
     }
 }
 

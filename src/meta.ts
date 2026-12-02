@@ -62,6 +62,8 @@ export interface Save {
   premium: boolean;
   /** сколько раз куплен товар (id → число) */
   bought: Record<string, number>;
+  /** выданные покупки магазина (purchaseId): по ним оплаченное выдаётся ровно один раз */
+  receipts: string[];
   /** первая сессия, мс, и число сессий — для стартового набора */
   firstSeen: number;
   sessions: number;
@@ -82,6 +84,8 @@ export interface Save {
 }
 
 const KEY = 'lesoproryv.save.v1';
+/** сколько последних квитанций магазина хранить: старые уже подтверждены магазину и второй раз не придут */
+export const RECEIPTS_MAX = 100;
 
 function empty(): Save {
   const wlv = Object.fromEntries(WEAPON_IDS.map((id) => [id, id === 'cone' ? 1 : 0])) as Record<WeaponId, number>;
@@ -99,6 +103,7 @@ function empty(): Save {
     gear: { head: null, back: null, charm: null },
     premium: false,
     bought: {},
+    receipts: [],
     firstSeen: 0,
     sessions: 0,
     clockFixes: 0,
@@ -184,6 +189,7 @@ function loadMeta(s: Save, d: Partial<Save>): void {
   }
   s.premium = d.premium === true;
   s.bought = numMap(d.bought);
+  s.receipts = Array.isArray(d.receipts) ? d.receipts.filter((x): x is string => typeof x === 'string').slice(-RECEIPTS_MAX) : [];
   s.firstSeen = num(d.firstSeen) ?? 0;
   s.sessions = Math.floor(num(d.sessions) ?? 0);
   s.clockFixes = Math.floor(num(d.clockFixes) ?? 0);

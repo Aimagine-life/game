@@ -1,7 +1,7 @@
 import { CFG } from './config';
 import { closeInfo, createGame, endRun, revive, skipIntro, update, type Game } from './state';
 import { MODES } from './content/modes';
-import { showNotice } from './ui/panels';
+import { showNotice, showReward } from './ui/panels';
 import { LEVELS, DEMO, type LevelDef } from './levels';
 import { WORLDS, worldUnlocked, type WorldDef } from './content/worlds';
 import { mapActions } from './ui/mapbar';
@@ -14,6 +14,8 @@ import { cloudSwap } from './render/clouds';
 import { tapZones } from './ui/kit';
 import { adHooks, requestAd, setAdProvider } from './economy/ads';
 import { yandexAds } from './economy/yandexAds';
+import { restorePurchases, setRestoredHandler, setStoreProvider } from './economy/store';
+import { rustorePay } from './economy/rustorePay';
 import { uiBusy } from './ui/panels';
 import { startSession, syncMeta } from './economy/session';
 import { music, type MusicScene } from './music';
@@ -300,6 +302,13 @@ if (__GAME__) {
   // в Android-обёртке — настоящая реклама Яндекса; в браузере остаётся тестовая
   const ads = yandexAds();
   if (ads) setAdProvider(ads);
+  // покупки — RuStore Pay, если RuStore разрешает платить; иначе лавка закрыта (storeOpen())
+  setRestoredHandler((got) => showReward('Покупка', got));
+  void rustorePay().then((pay) => {
+    if (!pay) return;
+    setStoreProvider(pay);
+    restorePurchases(g.save);
+  });
   // карта: показать другой мир (фоном — его уровень)
   // режим из реестра: уровень собирается в биоме самого дальнего открытого мира
   mapActions.startMode = (id) => {

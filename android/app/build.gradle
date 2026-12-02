@@ -15,6 +15,9 @@ android {
         minSdkVersion rootProject.ext.minSdkVersion
         versionCode 1
         versionName "1.0"
+        // RuStore Pay: ID приложения в консоли RuStore и схема возврата из СБП/SberPay (только латиница)
+        buildConfigField "String", "RUSTORE_APP_ID", '"2063798864"'
+        manifestPlaceholders = [rustoreAppId: "2063798864", rustorePayScheme: "lesoproryvpay"]
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -66,6 +69,9 @@ dependencies {
     // VK Реклама через медиацию Яндекса (In-App Bidding). Версия адаптера привязана к версии mobileads:
     // 5.51.2.x требует mobileads [8.7.0, 8.8.0) и сам тянет mytarget-sdk. Обновляя mobileads, обновить и адаптер.
     implementation 'com.yandex.ads.mediation:mobileads-mytarget:5.51.2.3'
+    // RuStore Pay SDK (покупки). Версии — из BOM RuStore
+    implementation platform('ru.rustore.sdk:bom:2026.10.01')
+    implementation 'ru.rustore.sdk:pay'
     testImplementation "junit:junit:$junitVersion"
     androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
     androidTestImplementation "androidx.test.espresso:espresso-core:$androidxEspressoCoreVersion"

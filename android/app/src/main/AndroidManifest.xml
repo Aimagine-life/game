@@ -23,7 +23,19 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
 
+            <!-- RuStore Pay: возврат в игру из СБП и SberPay после оплаты -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="${rustorePayScheme}" />
+            </intent-filter>
+
         </activity>
+
+        <!-- RuStore Pay SDK: приложение в консоли и схема возврата (android/app/build.gradle) -->
+        <meta-data android:name="console_app_id_value" android:value="${rustoreAppId}" />
+        <meta-data android:name="sdk_pay_scheme_value" android:value="${rustorePayScheme}" />
 
         <provider
             android:name="androidx.core.content.FileProvider"
